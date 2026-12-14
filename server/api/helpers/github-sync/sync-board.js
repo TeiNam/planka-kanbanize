@@ -175,6 +175,8 @@ module.exports = {
           actorUser: actorUser || undefined,
           remoteIssue,
           isRepositoryChecked: true,
+          // 목록을 상한까지만 받았으면 못 본 이슈는 그사이 GitHub 에서 바뀌었을 수 있다(다 받은 다음 주기에 보낸다)
+          isIssueStateKnown: !resumeSince || !!remoteIssue,
         });
       } catch (error) {
         // 남은 카드도 같은 이유로 실패할 테니(요청마다 타임아웃이 쌓인다) 이번 주기를 접는다
@@ -193,9 +195,12 @@ module.exports = {
       return { isCompleted };
     }
 
-    // 목록 상한에 걸려 다 못 받았으면 이어 받을 시각부터 다시 본다
+    // 목록 상한에 걸려 다 못 받았으면 다음 주기는 이어 받을 시각부터 정확히 받는다. 다음 주기가 겹침(5분)을
+    // 빼므로 그만큼 더해 둔다(그대로 두면 5분 안에 1,000건 넘게 바뀐 구간에서 같은 앞부분만 계속 읽는다).
     const updatedBoard = await saveBoard(board, {
-      githubSyncedAt: resumeSince || startedAt.toISOString(),
+      githubSyncedAt: resumeSince
+        ? new Date(Date.parse(resumeSince) + SINCE_OVERLAP_MS).toISOString()
+        : startedAt.toISOString(),
     });
 
     return { isCompleted: !!updatedBoard };

@@ -237,14 +237,44 @@ describe('helpers/github-sync/sync-board', () => {
     expect((await Card.qm.getOneById(card.id)).listId).to.equal(fixture.closed.id);
   });
 
-  it('목록이 페이지 상한에 걸리면 이어 받을 시각을 조회 시각으로 저장한다', async () => {
+  it('목록이 페이지 상한에 걸리면 다음 주기는 이어 받을 시각부터 정확히 받는다(겹침을 또 빼면 같은 앞부분만 읽는다)', async () => {
     const fixture = await createFixture();
-    github.resumeSince = new Date(Date.now() - 30 * MINUTE_MS).toISOString();
+    const resumeSince = new Date(Date.now() - 30 * MINUTE_MS).toISOString();
+    github.resumeSince = resumeSince;
 
     const result = await syncBoard(fixture);
 
     expect(result.isCompleted).to.equal(true);
-    expect((await reloadBoard(fixture)).githubSyncedAt.toISOString()).to.equal(github.resumeSince);
+    github.calls.length = 0;
+    github.resumeSince = null;
+    await sails.helpers.githubSync.syncBoard.with({
+      board: await reloadBoard(fixture),
+      client: github,
+    });
+    expect(listCall().since).to.equal(resumeSince);
+  });
+
+  it('목록을 다 받지 못한 주기에는 이번에 못 본 이슈에 상태를 보내지 않는다(그사이 GitHub 변경을 덮지 않게)', async () => {
+    // 조회 시각이 이슈 갱신 시각보다 뒤라 이번 목록에 이 이슈가 없다
+    const fixture = await createFixture({ syncedAt: Date.now() + HOUR_MS });
+    await createLinkedCard(fixture, fixture.discard);
+    github.calls.length = 0;
+    github.resumeSince = new Date(Date.now() + HOUR_MS).toISOString();
+
+    await syncBoard(fixture);
+
+    expect(github.writes()).to.deep.equal([]);
+
+    // 목록을 끝까지 받았으면(그사이 이 이슈가 안 바뀐 게 확실하다) 보낸다
+    github.resumeSince = null;
+    await sails.helpers.githubSync.syncBoard.with({
+      board: await reloadBoard(fixture),
+      client: github,
+    });
+
+    expect(github.writeCalls().map(({ fields }) => fields)).to.deep.equal([
+      { state: 'closed', state_reason: 'not_planned' },
+    ]);
   });
 
   it('네트워크 장애면 남은 카드를 건너뛰고 githubSyncedAt을 바꾸지 않는다', async () => {

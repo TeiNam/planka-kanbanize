@@ -285,7 +285,8 @@ const applyStateAction = async (card, context) => {
     case 'clearPending':
       return saveGithubIssue(card, { ...card.githubIssue, pending: false });
     case 'patchGithub': {
-      if (!(await canWrite())) {
+      // 이슈의 지금 상태를 모르면(주기 작업이 목록을 다 받지 못함) 그사이 GitHub 변경을 덮을 수 있어 미룬다
+      if (!context.isIssueStateKnown || !(await canWrite())) {
         return card;
       }
 
@@ -314,6 +315,7 @@ const syncCard = async ({
   remoteIssue,
   isListChanged,
   isRepositoryChecked,
+  isIssueStateKnown,
 }) => {
   let card = await Card.qm.getOneById(cardId);
 
@@ -354,6 +356,7 @@ const syncCard = async ({
     remoteIssue,
     desiredState: getDesiredIssueState(list.type),
     canWrite: createWriteCheck({ board, client, isRepositoryChecked }),
+    isIssueStateKnown,
   };
 
   try {
@@ -419,6 +422,10 @@ module.exports = {
     isRepositoryChecked: {
       type: 'boolean',
       defaultsTo: false,
+    },
+    isIssueStateKnown: {
+      type: 'boolean',
+      defaultsTo: true,
     },
   },
 
