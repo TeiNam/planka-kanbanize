@@ -74,6 +74,9 @@ export default class extends BaseModel {
     githubRepository: attr({
       getDefault: () => null,
     }),
+    githubRepositoryId: attr({
+      getDefault: () => null,
+    }),
     githubLinkedAt: attr({
       getDefault: () => null,
     }),

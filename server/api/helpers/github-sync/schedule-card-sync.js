@@ -21,7 +21,6 @@ const syncLater = async ({ cardId }) => {
   }
 
   const project = await Project.qm.getOneById(board.projectId);
-  const lists = await List.qm.getByBoardId(board.id);
   const actorUser = board.githubLinkedByUserId
     ? await User.qm.getOneById(board.githubLinkedByUserId)
     : null;
@@ -30,7 +29,6 @@ const syncLater = async ({ cardId }) => {
     cardId,
     board,
     project,
-    lists,
     actorUser: actorUser || undefined,
     client: createGithubClient({
       token: sails.config.custom.githubSyncToken,

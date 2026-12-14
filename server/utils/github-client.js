@@ -12,6 +12,10 @@ const PER_PAGE = 100;
 // 한 번에 받는 이슈 목록 페이지 수 상한(오래 끊겼다가 붙어도 주기 하나가 끝없이 길어지지 않게)
 const MAX_PAGES = 10;
 const SECOND_MS = 1000;
+// 한 초 안에 한 페이지보다 많이 바뀐 구간은 Link 로만 넘어간다. 그 페이지는 MAX_PAGES 에 세지 않고(세면 한 초에
+// 1,000건 넘게 바뀐 구간에서 매 주기 같은 앞부분만 읽는다) 이 상한으로만 막는다.
+// shortcut: 한 초에 10,000건 넘게 바뀌면 그 구간을 넘지 못한다. 그만큼 바쁜 저장소면 웹훅으로.
+const MAX_SAME_SECOND_PAGES = 100;
 const NEXT_LINK_REGEX = /<([^>]+)>;\s*rel="next"/;
 // 2차 한도는 남은 횟수가 있어도 403·429 와 본문 메시지로만 알려 줄 때가 있다
 const SECONDARY_RATE_LIMIT_REGEX = /secondary rate limit/i;
@@ -70,11 +74,14 @@ const readJson = async (response, method, pathname) => {
 
 const toRepositoryPath = (fullName) => fullName.split('/').map(encodeURIComponent).join('/');
 
-// 토큰이 다른 호스트로 새지 않게 api.github.com 주소만 따라간다
-const getNextUrl = (response) => {
+// 다음 페이지 주소(Link 헤더의 rel="next"). 없으면 마지막 페이지다.
+const getNextLink = (response) => {
   const match = NEXT_LINK_REGEX.exec(response.headers.get('link') || '');
-  return match && match[1].startsWith(`${GITHUB_API_BASE_URL}/`) ? match[1] : null;
+  return match ? match[1] : null;
 };
+
+// 토큰이 다른 호스트로 새지 않게 api.github.com 주소만 따라간다
+const isGithubApiUrl = (url) => url.startsWith(`${GITHUB_API_BASE_URL}/`);
 
 const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
   const dispatcher = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
@@ -148,8 +155,10 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
     let since = sinceIso;
     let url = buildUrl(since);
     let issueByNumber = {};
+    let pageCount = 0;
+    let sameSecondPageCount = 0;
 
-    for (let pageCount = 0; pageCount < maxPages; pageCount += 1) {
+    for (;;) {
       // 다음 요청은 앞 응답을 봐야 정할 수 있어 차례로 받는다
       // eslint-disable-next-line no-await-in-loop
       const response = await send('GET', url);
@@ -174,20 +183,32 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
         ...Object.fromEntries(issues.map((issue) => [issue.number, issue])),
       };
 
-      if (page.length < PER_PAGE) {
+      const nextLink = getNextLink(response);
+
+      // 다음 페이지가 없으면 다 받았다(마지막 페이지가 딱 100건이어도)
+      if (page.length < PER_PAGE || !nextLink) {
         return { issues: Object.values(issueByNumber), resumeSince: null };
       }
 
       const nextSince = Date.parse(page[page.length - 1].updated_at) - SECOND_MS;
 
       if (nextSince > Date.parse(since)) {
+        pageCount += 1;
+        sameSecondPageCount = 0;
         since = new Date(nextSince).toISOString();
         url = buildUrl(since);
-      } else {
-        // 한 초 안에 한 페이지보다 많이 바뀌었으면 시각으로는 넘어갈 수 없어 Link 로 잇는다
-        url = getNextUrl(response);
 
-        if (!url) {
+        if (pageCount >= maxPages) {
+          break;
+        }
+      } else {
+        // 한 초 안에 한 페이지보다 많이 바뀌었으면 시각으로는 넘어갈 수 없어 Link 로 잇는다.
+        // shortcut: Link 는 offset 이라 그사이 그 초의 이슈가 또 바뀌면 하나를 건너뛸 수 있다(REST 목록에 안정된
+        // 커서가 없다). 그 초가 다음 주기의 겹침(5분) 안이면 다시 받는다. 그래도 놓치면 안 되는 저장소면 웹훅으로.
+        sameSecondPageCount += 1;
+        url = nextLink;
+
+        if (!isGithubApiUrl(url) || sameSecondPageCount >= MAX_SAME_SECOND_PAGES) {
           break;
         }
       }
