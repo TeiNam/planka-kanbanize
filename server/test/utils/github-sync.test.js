@@ -20,6 +20,7 @@ const {
   isStaleIssue,
   isCreatedAfterLink,
   pickOriginalIssue,
+  isSameRepository,
   needsSync,
   getRepositorySyncError,
   isBlockingSyncError,
@@ -269,6 +270,28 @@ describe('github-sync', () => {
     expect(
       isCreatedAfterLink({ createdAt: '2026-12-15T10:00:00.000Z' }, { githubLinkedAt: null }),
     ).to.equal(false);
+  });
+
+  describe('isSameRepository', () => {
+    const issue = (values) => ({ repository: 'o/r', number: 1, ...values });
+    const board = (values) => ({ githubRepository: 'o/r', githubRepositoryId: '1', ...values });
+
+    it('둘 다 저장소 id 를 알면 id 로 본다(이름을 바꿔도 같은 저장소, 이름을 다시 써도 다른 저장소)', () => {
+      expect(
+        isSameRepository(issue({ repositoryId: '1' }), board({ githubRepository: 'o/renamed' })),
+      ).to.equal(true);
+      expect(
+        isSameRepository(issue({ repositoryId: '1' }), board({ githubRepositoryId: '2' })),
+      ).to.equal(false);
+    });
+
+    it('한쪽이라도 id 를 모르면(이전 버전에서 저장) 이름으로 본다', () => {
+      expect(isSameRepository(issue(), board())).to.equal(true);
+      expect(
+        isSameRepository(issue({ repositoryId: '1' }), board({ githubRepositoryId: null })),
+      ).to.equal(true);
+      expect(isSameRepository(issue(), board({ githubRepository: 'o/other' }))).to.equal(false);
+    });
   });
 
   describe('needsSync', () => {

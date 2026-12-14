@@ -158,12 +158,10 @@ module.exports = {
         await sails.helpers.githubSync.syncCard.with({
           board: currentBoard,
           project,
-          lists,
           client,
           cardId: card.id,
           actorUser: actorUser || undefined,
           remoteIssue,
-          isRepositoryChecked: true,
           canCreateIssue,
           // 목록을 상한까지만 받았으면 못 본 이슈는 그사이 GitHub 에서 바뀌었을 수 있다(다 받은 다음 주기에 보낸다)
           isIssueStateKnown: !resumeSince || !!remoteIssue,

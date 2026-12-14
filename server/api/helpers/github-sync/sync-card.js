@@ -31,6 +31,8 @@ const { createExclusiveRunner } = require('../../../utils/run-exclusive');
 // 이슈가 두 번 만들어지거나 서로 덮어쓰고, 여러 카드의 변경 요청이 겹치면 GitHub 2차 한도에 걸린다.
 const runExclusive = createExclusiveRunner();
 const EXCLUSIVE_KEY = 'github-sync';
+// 이슈 정보를 저장하려는 순간 카드가 옮겨지면 다시 읽어 저장한다(그만큼 연달아 옮겨지면 포기)
+const MAX_SAVE_ATTEMPTS = 3;
 
 const buildCardUrl = (card) => `${sails.config.custom.baseUrl}/cards/${card.id}`;
 
@@ -49,37 +51,44 @@ const isRecoverableIssue = (card, board, remoteIssue) =>
   isCreatedAfterLink(card, board) &&
   extractCardIdFromBody(remoteIssue.body, sails.config.session.secret) === card.id;
 
-// 저장소 쪽 오류(404·권한 등)는 기록만 하고 넘어간다. rate limit·네트워크 오류는 주기를 멈추도록 던진다.
-const isSkippableError = (error) => error instanceof GithubApiError && !error.isRateLimited;
+// 저장소 쪽 오류(404·권한 등)는 기록만 하고 넘어간다. rate limit·네트워크·GitHub 장애(5xx)는 던진다
+// (주기 작업이 조회 시각을 저장하지 않아 받아 둔 변경을 다음 주기에 다시 받는다).
+const isSkippableError = (error) =>
+  error instanceof GithubApiError && !error.isRateLimited && !(error.status >= 500);
 
-// 공개 동의 없이 연결한 보드는 GitHub 에 쓰기 전에 저장소를 다시 본다. 주기 검사 사이에 공개로 바뀌었으면
-// 동의 없이 카드 내용이 공개된다. 주기 작업은 주기를 시작할 때 이미 봤다(isRepositoryChecked). 한 번 실행에 한 번만 묻는다.
-const createWriteCheck = ({ board, client, isRepositoryChecked }) => {
-  let check = isRepositoryChecked || board.githubPublicConfirmed ? Promise.resolve(true) : null;
+// GitHub 에 쓰기 직전마다 본다. 응답을 기다리는 사이 연결이 끊기거나 바뀌었거나, 주기 작업이 동기화를 멈췄거나,
+// 카드가 다른 보드로 갔을 수 있다. 저장소(공개 전환·이름 재사용·보관 등)는 한 번 실행에 한 번 묻는다
+// (주기를 시작할 때 본 결과나 공개 동의만 믿으면 그 뒤 바뀐 저장소에 카드 내용을 쓴다).
+const createWriteCheck = ({ board, cardId, client }) => {
+  let repositoryCheck = null;
 
-  return () => {
-    check =
-      check ||
+  return async () => {
+    const [currentBoard, currentCard] = await Promise.all([
+      Board.qm.getOneById(board.id),
+      Card.qm.getOneById(cardId),
+    ]);
+
+    if (
+      !currentBoard ||
+      !isSameLink(currentBoard, board) ||
+      isBlockingSyncError(currentBoard.githubSyncError) ||
+      !currentCard ||
+      currentCard.boardId !== board.id
+    ) {
+      return false;
+    }
+
+    repositoryCheck =
+      repositoryCheck ||
       client
         .getRepository(board.githubRepository)
         .then(
           (githubRepository) =>
-            !isBlockingSyncError(getRepositorySyncError(githubRepository, board)),
+            !isBlockingSyncError(getRepositorySyncError(githubRepository, currentBoard)),
         );
 
-    return check;
+    return repositoryCheck;
   };
-};
-
-// 표식을 찾는 사이(여러 페이지) 연결이 끊기거나 바뀌었거나 주기 작업이 동기화를 멈췄을 수 있다
-const isStillLinked = async (board) => {
-  const currentBoard = await Board.qm.getOneById(board.id);
-
-  return (
-    !!currentBoard &&
-    isSameLink(currentBoard, board) &&
-    !isBlockingSyncError(currentBoard.githubSyncError)
-  );
 };
 
 // GitHub 응답(조회·수정)으로 알게 된 이슈 상태를 반영한다. GitHub 쪽이 바뀌었고 리스트와 다르면 반영 대기.
@@ -99,20 +108,29 @@ const absorbIssue = (githubIssue, issue, desiredState) => {
 const isMovedSince = (current, card) =>
   current.listId !== card.listId || !_.isEqual(current.githubIssue, card.githubIssue);
 
-const saveGithubIssue = async (card, githubIssue) => {
+// GitHub 응답을 기다리는 사이 사람이 옮겼을 수 있어, 지금 카드와 그 리스트로 저장할 값을 다시 만들고(build)
+// 그사이 또 옮겨지지 않았을 때만 쓴다. 옮긴 이동이 끈 반영 대기를 되살리지도, 그 뒤에 알게 된 GitHub 변경을
+// 지우지도 않는다.
+const saveGithubIssue = async (card, build, attemptsLeft = MAX_SAVE_ATTEMPTS) => {
   const current = await Card.qm.getOneById(card.id);
 
   if (!current) {
     return card;
   }
 
-  // 그사이 사람이 옮겼으면 그 이동을 따른다(반영 대기를 되살리지 않는다). 그 이동의 훅이 새 리스트로 다시 맞춘다.
-  const { card: updatedCard } = await Card.qm.updateOne(card.id, {
-    githubIssue: isMovedSince(current, card) ? { ...githubIssue, pending: false } : githubIssue,
-  });
+  if (attemptsLeft === 0) {
+    sails.log.warn(`[github-sync] 카드 ${card.id}: 계속 옮겨지는 중이라 이슈 정보를 저장하지 못함`);
+    return current;
+  }
+
+  const list = await List.qm.getOneById(current.listId);
+  const { card: updatedCard } = await Card.qm.updateOne(
+    { id: current.id, listId: current.listId },
+    { githubIssue: build(current.githubIssue, list ? getDesiredIssueState(list.type) : null) },
+  );
 
   if (!updatedCard) {
-    return card;
+    return saveGithubIssue(card, build, attemptsLeft - 1);
   }
 
   // GitHub 요청 중에 카드가 다른 보드로 갔을 수 있어, 읽어 둔 보드가 아니라 지금 보드에 알린다
@@ -123,11 +141,43 @@ const saveGithubIssue = async (card, githubIssue) => {
   return updatedCard;
 };
 
+// 저장소 id 가 없는 옛 링크(이전 버전에서 저장)는 같은 이름을 다시 쓴 다른 저장소의 이슈일 수 있다. 이슈의
+// 서명 표식이 이 카드 것일 때만 지금 저장소 id 를 채우고 이어 가고, 아니면 null(건드리지 않는다).
+// id 로 같은 저장소인데 이름이 다르면 저장소 이름이 바뀐 것이라 지금 이름으로 고친다.
+const confirmIssueRepository = async (card, { board, repository, client }) => {
+  const { githubIssue } = card;
+
+  if (!githubIssue || !board.githubRepositoryId) {
+    return card;
+  }
+
+  if (githubIssue.repositoryId) {
+    return githubIssue.repository === repository
+      ? card
+      : saveGithubIssue(card, (currentIssue) => ({ ...currentIssue, repository }));
+  }
+
+  const issue = await client.getIssue(repository, githubIssue.number);
+
+  if (extractCardIdFromBody(issue.body, sails.config.session.secret) !== card.id) {
+    sails.log.warn(
+      `[github-sync] 카드 ${card.id}: 링크한 이슈의 표식이 이 카드 것이 아니어서(다른 저장소일 수 있음) 건너뜀`,
+    );
+    return null;
+  }
+
+  return saveGithubIssue(card, (currentIssue) => ({
+    ...currentIssue,
+    repository,
+    repositoryId: board.githubRepositoryId,
+  }));
+};
+
 const isSameSecond = (remoteIssue, githubIssue) =>
   new Date(remoteIssue.updated_at).getTime() === new Date(githubIssue.updatedAt).getTime();
 
 const ingestRemoteIssue = async (card, context) => {
-  const { board, repository, client, desiredState } = context;
+  const { board, repository, client } = context;
   let { remoteIssue } = context;
 
   if (!remoteIssue || isStaleIssue(remoteIssue, card.githubIssue)) {
@@ -150,7 +200,9 @@ const ingestRemoteIssue = async (card, context) => {
       contentHash: null,
     };
 
-    return saveGithubIssue(card, absorbIssue(createdIssue, remoteIssue, desiredState));
+    return saveGithubIssue(card, (currentIssue, desiredState) =>
+      absorbIssue(createdIssue, remoteIssue, desiredState),
+    );
   }
 
   if (
@@ -170,7 +222,9 @@ const ingestRemoteIssue = async (card, context) => {
     }
   }
 
-  return saveGithubIssue(card, absorbIssue(card.githubIssue, remoteIssue, desiredState));
+  return saveGithubIssue(card, (currentIssue, desiredState) =>
+    absorbIssue(currentIssue, remoteIssue, desiredState),
+  );
 };
 
 // 앞선 생성 요청이 GitHub 에는 닿았는데 응답을 못 받았을 수 있다(타임아웃 등). 만들기 전에 표식으로 찾는다.
@@ -200,7 +254,7 @@ const createIssueIfMissing = async (card, context) => {
     return ingestRemoteIssue(card, { ...context, remoteIssue: createdIssue });
   }
 
-  if (!(await isStillLinked(board)) || !(await context.canWrite())) {
+  if (!(await context.canWrite())) {
     return card;
   }
 
@@ -220,7 +274,7 @@ const createIssueIfMissing = async (card, context) => {
     throw error;
   }
 
-  return saveGithubIssue(card, {
+  return saveGithubIssue(card, () => ({
     repository,
     repositoryId: board.githubRepositoryId || null,
     number: issue.number,
@@ -228,10 +282,10 @@ const createIssueIfMissing = async (card, context) => {
     pending: false,
     contentHash: buildContentHash(card),
     updatedAt: issue.updated_at,
-  });
+  }));
 };
 
-const pushContentIfChanged = async (card, { repository, client, desiredState, canWrite }) => {
+const pushContentIfChanged = async (card, { repository, client, canWrite }) => {
   const contentHash = buildContentHash(card);
 
   if (contentHash === card.githubIssue.contentHash || !(await canWrite())) {
@@ -252,10 +306,10 @@ const pushContentIfChanged = async (card, { repository, client, desiredState, ca
     return card;
   }
 
-  return saveGithubIssue(card, {
-    ...absorbIssue(card.githubIssue, issue, desiredState),
+  return saveGithubIssue(card, (currentIssue, desiredState) => ({
+    ...absorbIssue(currentIssue, issue, desiredState),
     contentHash,
-  });
+  }));
 };
 
 // 다시 열림 대상: 카드가 마지막으로 떠난 열린 리스트(같은 보드에 남아 있는 것)
@@ -326,7 +380,7 @@ const applyStateAction = async (card, context) => {
 
   switch (action) {
     case 'clearPending':
-      return saveGithubIssue(card, { ...card.githubIssue, pending: false });
+      return saveGithubIssue(card, (currentIssue) => ({ ...currentIssue, pending: false }));
     case 'patchGithub': {
       // 이슈의 지금 상태를 모르면(주기 작업이 목록을 다 받지 못함) 그사이 GitHub 변경을 덮을 수 있어 미룬다
       if (!context.isIssueStateKnown || !(await canWrite())) {
@@ -339,7 +393,13 @@ const applyStateAction = async (card, context) => {
         toIssueStatePatch(desiredState),
       );
 
-      return saveGithubIssue(card, absorbIssue(card.githubIssue, issue, desiredState));
+      // 우리가 바꾼 상태라 반영 대기가 아니다. 그사이 사람이 옮겼으면 그 이동의 훅이 새 리스트로 다시 보낸다.
+      return saveGithubIssue(card, (currentIssue) => ({
+        ...currentIssue,
+        state: normalizeIssueState(issue),
+        pending: false,
+        updatedAt: issue.updated_at,
+      }));
     }
     case 'movePlanka':
       return moveCard(card, context);
@@ -350,27 +410,31 @@ const applyStateAction = async (card, context) => {
 
 const syncCard = async ({
   cardId,
-  board: { id: boardId },
+  board: queuedBoard,
   project,
-  lists,
   actorUser,
   client,
   remoteIssue,
-  isRepositoryChecked,
   isIssueStateKnown,
   canCreateIssue,
 }) => {
   let card = await Card.qm.getOneById(cardId);
 
-  if (!card || card.boardId !== boardId) {
+  if (!card || card.boardId !== queuedBoard.id) {
     return null;
   }
 
-  // 앞 작업을 기다리는 사이 연결이 끊기거나 바뀌었거나, 주기 작업이 저장소 문제(공개 전환 등)를 찾아
-  // 동기화를 멈췄을 수 있어 카드를 읽은 뒤 보드를 다시 읽는다
-  const board = await Board.qm.getOneById(boardId);
+  // 앞 작업을 기다리는 사이 연결이 끊기거나 바뀌었거나(다시 연결하면 연결한 사용자도 바뀐다), 주기 작업이
+  // 저장소 문제(공개 전환 등)를 찾아 동기화를 멈췄을 수 있어 카드를 읽은 뒤 보드를 다시 읽는다.
+  // 연결이 바뀌었으면 새 연결의 훅·주기 작업이 맞춘다.
+  const board = await Board.qm.getOneById(queuedBoard.id);
 
-  if (!board || !board.githubRepository || isBlockingSyncError(board.githubSyncError)) {
+  if (
+    !board ||
+    !board.githubRepository ||
+    !isSameLink(board, queuedBoard) ||
+    isBlockingSyncError(board.githubSyncError)
+  ) {
     return card;
   }
 
@@ -382,6 +446,8 @@ const syncCard = async ({
     return card;
   }
 
+  // 작업이 잡힌 뒤 만든 리스트로 옮겼을 수 있어 리스트는 지금 읽는다
+  const lists = await List.qm.getByBoardId(board.id);
   const list = lists.find(({ id }) => id === card.listId);
 
   if (!list) {
@@ -398,13 +464,19 @@ const syncCard = async ({
     repository,
     remoteIssue,
     desiredState: getDesiredIssueState(list.type),
-    canWrite: createWriteCheck({ board, client, isRepositoryChecked }),
+    canWrite: createWriteCheck({ board, cardId: card.id, client }),
     isIssueStateKnown,
     canCreateIssue,
   };
 
   try {
-    card = await ingestRemoteIssue(card, context);
+    const confirmedCard = await confirmIssueRepository(card, context);
+
+    if (!confirmedCard) {
+      return card;
+    }
+
+    card = await ingestRemoteIssue(confirmedCard, context);
     card = await createIssueIfMissing(card, context);
 
     if (!card.githubIssue) {
@@ -448,10 +520,6 @@ module.exports = {
       type: 'ref',
       required: true,
     },
-    lists: {
-      type: 'ref',
-      required: true,
-    },
     actorUser: {
       type: 'ref',
     },
@@ -461,10 +529,6 @@ module.exports = {
     },
     remoteIssue: {
       type: 'ref',
-    },
-    isRepositoryChecked: {
-      type: 'boolean',
-      defaultsTo: false,
     },
     isIssueStateKnown: {
       type: 'boolean',

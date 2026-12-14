@@ -53,7 +53,8 @@ describe('helpers/github-sync/sync-board', () => {
       secret: sails.config.session.secret,
     });
 
-  // 이슈가 이미 연결돼 있고 내용도 보낸 상태의 카드(생성·내용 PATCH 가 일어나지 않게)
+  // 이슈가 이미 연결돼 있고 내용도 보낸 상태의 카드(생성·내용 PATCH 가 일어나지 않게).
+  // 지금 버전이 만든 링크라 가짜 GitHub 저장소(id 1)의 id 를 함께 갖는다.
   const createLinkedCard = async (fixture, list, values = {}) => {
     const issue = await github.createIssue('o/r', { title: '카드', body: '' });
 
@@ -61,6 +62,7 @@ describe('helpers/github-sync/sync-board', () => {
       ...values,
       githubIssue: {
         repository: 'o/r',
+        repositoryId: '1',
         number: issue.number,
         state: 'open',
         pending: false,
@@ -195,6 +197,23 @@ describe('helpers/github-sync/sync-board', () => {
 
     expect(github.writeCalls().filter(({ repository }) => repository === 'o/r')).to.deep.equal([]);
     expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
+  });
+
+  it('주기 도중 저장소가 공개로 바뀌면(공개 동의 없음) 그 뒤 카드는 게시하지 않는다', async () => {
+    const fixture = await createFixture();
+    await createCard(fixture, fixture.task, { description: '비공개 내용' });
+    // 주기를 시작할 때는 비공개였다가 카드를 게시하기 직전에 공개로 바뀌었다
+    const { getRepository } = github;
+    let callCount = 0;
+    github.getRepository = async (...args) => {
+      callCount += 1;
+      const repository = await getRepository(...args);
+      return callCount === 1 ? repository : { ...repository, private: false };
+    };
+
+    await syncBoard(fixture);
+
+    expect(github.writes()).to.deep.equal([]);
   });
 
   it('표식이 다른 이슈에 복사돼도 원본(먼저 만든) 이슈에 묶는다', async () => {

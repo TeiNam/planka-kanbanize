@@ -38,4 +38,33 @@ describe('isGithubIssueSyncing', () => {
       isGithubIssueSyncing({ board: BOARD, githubIssue: null, isGithubSyncEnabled: true }),
     ).toBe(false);
   });
+
+  it('보드와 이슈가 저장소 id 를 알면 id 로 본다(이름을 바꿔도 동기화 중, 이름을 다시 쓴 다른 저장소면 아님)', () => {
+    const githubIssue = { ...ISSUE, repositoryId: '1' };
+    const renamed = { githubRepository: 'o/renamed', githubRepositoryId: '1' };
+    const replaced = { githubRepository: 'o/r', githubRepositoryId: '2' };
+
+    expect(isGithubIssueSyncing({ board: renamed, githubIssue, isGithubSyncEnabled: true })).toBe(
+      true,
+    );
+    expect(isGithubIssueSyncing({ board: replaced, githubIssue, isGithubSyncEnabled: true })).toBe(
+      false,
+    );
+  });
+
+  it('저장소 문제로 동기화가 멈춘 보드는 동기화 중이 아니다(연결한 사용자 문제는 GitHub 로 보내는 건 계속한다)', () => {
+    const paused = { ...BOARD, githubSyncError: 'publicRepositoryNotConfirmed' };
+    const userUnavailable = { ...BOARD, githubSyncError: 'linkedUserUnavailable' };
+
+    expect(
+      isGithubIssueSyncing({ board: paused, githubIssue: ISSUE, isGithubSyncEnabled: true }),
+    ).toBe(false);
+    expect(
+      isGithubIssueSyncing({
+        board: userUnavailable,
+        githubIssue: ISSUE,
+        isGithubSyncEnabled: true,
+      }),
+    ).toBe(true);
+  });
 });

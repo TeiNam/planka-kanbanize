@@ -220,6 +220,31 @@ describe('github-client', () => {
     expect(Date.parse(resumeSince)).to.be.at.most(lastUpdated);
   });
 
+  it('listIssuesSince: 마지막 페이지가 딱 100건이어도 다음 페이지가 없으면 다 받은 것이다', async () => {
+    const { client } = createIssueListServer(makeIssues(100, () => at(10)));
+
+    const { issues, resumeSince } = await client.listIssuesSince('o/r', at(0));
+
+    expect(issues).to.have.lengthOf(100);
+    expect(resumeSince).to.equal(null);
+  });
+
+  it('listIssuesSince: 한 초에 1,000건 넘게 바뀌어도 페이지 상한에 막히지 않고 끝까지 받는다', async () => {
+    const issues = [
+      ...makeIssues(1050, () => at(10)),
+      ...makeIssues(5, (index) => at(11 + index)).map((issue) => ({
+        ...issue,
+        number: issue.number + 1050,
+      })),
+    ];
+    const { client } = createIssueListServer(issues);
+
+    const result = await client.listIssuesSince('o/r', at(0));
+
+    expect(result.issues).to.have.lengthOf(1055);
+    expect(result.resumeSince).to.equal(null);
+  });
+
   it('createIssue·updateIssue: 번호·상태가 없는 응답은 invalid-response 오류', async () => {
     const { client } = setup([
       { status: 201, body: { message: 'unexpected payload' } },
@@ -253,18 +278,20 @@ describe('github-client', () => {
     expect(forbidden.isRateLimited).to.equal(false);
   });
 
-  it('다음 페이지 주소가 api.github.com이 아니면 따라가지 않는다', async () => {
+  it('다음 페이지 주소가 api.github.com이 아니면 따라가지 않고 다 받지 못한 것으로 알린다', async () => {
     const { client, calls } = setup([
       {
         status: 200,
-        body: [{ number: 1, state: 'open', updated_at: at(1) }],
+        // 한 초 안에 한 페이지가 꽉 차 Link 로만 이어 받을 수 있다
+        body: makeIssues(100, () => at(0)),
         headers: { link: '<https://evil.example/x>; rel="next"' },
       },
     ]);
 
-    await client.listIssuesSince('o/r', '2026-12-15T00:00:00.000Z');
+    const { resumeSince } = await client.listIssuesSince('o/r', at(0));
 
     expect(calls).to.have.lengthOf(1);
+    expect(resumeSince).to.be.a('string');
   });
 
   it('403 + x-ratelimit-remaining: 0 → isRateLimited', async () => {
