@@ -120,11 +120,13 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
     try {
       text = redact(await response.text(), apiKey);
     } catch (error) {
-      // 상태는 이미 받았다. 2xx 였다면 서버에서는 처리됐을 수 있으므로 상태를 알린다.
+      // 상태는 이미 받았다. 2xx 면 서버에서는 처리됐을 수 있어 다시 보내기 전에 확인하라고 알린다.
+      const hint = response.ok ? ' The request may have been applied; check before retrying.' : '';
+
       throw new PlankaApiError({
         status: response.status,
         code: null,
-        message: `${normalizedMethod} ${path} failed: ${response.status} (reading the response failed: ${describeNetworkError(error)})`,
+        message: `${normalizedMethod} ${path} failed: ${response.status} (reading the response failed: ${describeNetworkError(error)}).${hint}`,
         problems: null,
       });
     }

@@ -490,6 +490,24 @@ describe('registerTools', () => {
     assert.match(text, /succeeded/);
   });
 
+  it('결과를 자를 때 이모지 같은 서로게이트 쌍을 반으로 가르지 않는다', async () => {
+    // 상한 바로 앞에서 이모지(UTF-16 두 단위)가 시작하는 문자열 결과
+    const client = createFakeClient({
+      'GET /api/emoji': `${'x'.repeat(99999)}😀${'y'.repeat(10)}`,
+    });
+    const mcpClient = await connect(client);
+
+    const result = await mcpClient.callTool({
+      name: 'planka_request',
+      arguments: { method: 'GET', path: '/api/emoji' },
+    });
+    const [kept] = result.content[0].text.split('\n…[truncated');
+
+    // 실패 시 10만 자를 찍지 않게 길이와 끝 글자만 본다
+    assert.equal(kept.length, 99999);
+    assert.ok(!/[\uD800-\uDBFF]$/.test(kept));
+  });
+
   it('planka_list_endpoints 는 검색어로 거른 엔드포인트를 줄마다 하나씩 돌려준다', async () => {
     const catalog = [
       {

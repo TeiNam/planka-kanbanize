@@ -45,10 +45,17 @@ const toErrorResult = (error) => {
 };
 
 // 잘라도 요청은 이미 끝났다. 쓰기 요청을 실패로 알고 다시 보내지 않게 성공했다고 밝힌다.
-const truncate = (text) =>
-  text.length <= MAX_RESULT_CHARS
-    ? text
-    : `${text.slice(0, MAX_RESULT_CHARS)}\n…[truncated: showing ${MAX_RESULT_CHARS} of ${text.length} characters. The request itself succeeded; read less with a narrower endpoint or query.]`;
+// 이모지 같은 서로게이트 쌍은 반으로 가르지 않는다.
+const truncate = (text) => {
+  if (text.length <= MAX_RESULT_CHARS) {
+    return text;
+  }
+
+  const sliced = text.slice(0, MAX_RESULT_CHARS);
+  const kept = /[\uD800-\uDBFF]$/.test(sliced) ? sliced.slice(0, -1) : sliced;
+
+  return `${kept}\n…[truncated: showing ${kept.length} of ${text.length} characters. The request itself succeeded; read less with a narrower endpoint or query.]`;
+};
 
 // 실패는 모델이 읽고 고칠 수 있는 오류 결과로 돌려준다(MCP 프로세스는 계속 산다)
 const handle = (fn) => async (args) => {

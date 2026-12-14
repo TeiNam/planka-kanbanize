@@ -164,6 +164,33 @@ describe('createPlankaClient', () => {
     });
   });
 
+  it('2xx 응답의 본문을 못 읽으면 서버에서 이미 처리됐을 수 있다고 알린다', async () => {
+    // 카드 생성 POST 가 서버에서는 끝났는데 오류만 보고 다시 보내면 카드가 겹친다
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 201,
+      text: async () => {
+        throw new TypeError('terminated', {
+          cause: Object.assign(new Error('other side closed'), { code: 'ECONNRESET' }),
+        });
+      },
+    });
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(
+      client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } }),
+      (error) => {
+        assert.equal(error.status, 201);
+        assert.match(error.message, /may have been applied/);
+        return true;
+      },
+    );
+  });
+
   it('GET 에 본문을 주면 요청 전에 query 를 쓰라고 거부한다', async () => {
     const { calls, fetchImpl } = createRecorder(jsonResponse(200, {}));
     const client = createPlankaClient({
