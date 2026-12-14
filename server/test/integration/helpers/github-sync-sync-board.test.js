@@ -385,14 +385,33 @@ describe('helpers/github-sync/sync-board', () => {
   });
 
   describe('저장소 상태 확인', () => {
-    it('저장소 id 가 비어 있으면(이전 버전 연결) 채운다', async () => {
-      const fixture = await createFixture();
+    it('저장소 id 가 비어 있으면(이전 버전 연결) 채우고 그 주기에 카드도 맞춘다', async () => {
+      const fixture = await createFixture({ repositoryId: null });
+      const card = await createCard(fixture, fixture.task);
 
       await syncBoard(fixture);
 
       const board = await reloadBoard(fixture);
       expect(board.githubRepositoryId).to.equal('1');
       expect(board.githubSyncError).to.equal(null);
+      expect((await Card.qm.getOneById(card.id)).githubIssue).to.include({
+        number: 1,
+        repositoryId: '1',
+      });
+    });
+
+    it('저장소 이름을 바꿔 새 이름으로 다시 연결하면 바뀐 게 없는 카드의 링크 이름도 고친다', async () => {
+      const fixture = await createFixture();
+      const card = await createLinkedCard(fixture, fixture.task);
+      github.repository = { ...github.repository, full_name: 'o/renamed' };
+      const relinked = await Board.qm.updateOne(fixture.board.id, {
+        githubRepository: 'o/renamed',
+      });
+
+      await syncBoard({ ...fixture, board: relinked });
+
+      expect((await Card.qm.getOneById(card.id)).githubIssue.repository).to.equal('o/renamed');
+      expect(github.writes()).to.deep.equal(['createIssue']);
     });
 
     it('토큰이 거절되면(401) unauthorized 를 남기고 아무것도 받거나 쓰지 않는다', async () => {

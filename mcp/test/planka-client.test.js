@@ -191,6 +191,33 @@ describe('createPlankaClient', () => {
     );
   });
 
+  it('쓰기 요청이 5xx 를 받고 본문을 읽다 끊겨도 반영됐을 수 있다고 알린다', async () => {
+    // 게이트웨이가 504 헤더를 보낸 뒤 연결이 끊겼다(서버에서는 카드가 만들어졌을 수 있다)
+    const fetchImpl = async () => ({
+      ok: false,
+      status: 504,
+      text: async () => {
+        throw new TypeError('terminated', {
+          cause: Object.assign(new Error('other side closed'), { code: 'ECONNRESET' }),
+        });
+      },
+    });
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(
+      client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } }),
+      (error) => {
+        assert.equal(error.status, 504);
+        assert.match(error.message, /may have been applied/);
+        return true;
+      },
+    );
+  });
+
   it('GET 에 본문을 주면 요청 전에 query 를 쓰라고 거부한다', async () => {
     const { calls, fetchImpl } = createRecorder(jsonResponse(200, {}));
     const client = createPlankaClient({
@@ -296,7 +323,8 @@ describe('createPlankaClient', () => {
 
     await assert.rejects(createCard(respondWith(504)), (error) => {
       assert.equal(error.status, 504);
-      assert.match(error.message, /Upstream failed\. The request may have been applied/);
+      // 메시지가 길어 결과가 잘려도 남도록 안내가 앞에 온다
+      assert.match(error.message, /^The request may have been applied; check before retrying\. Upstream failed/);
       return true;
     });
     await assert.rejects(createCard(respondWith(500)), /may have been applied/);

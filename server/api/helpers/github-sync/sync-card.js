@@ -51,43 +51,44 @@ const isRecoverableIssue = (card, board, remoteIssue) =>
   isCreatedAfterLink(card, board) &&
   extractCardIdFromBody(remoteIssue.body, sails.config.session.secret) === card.id;
 
-// 저장소 쪽 오류(404·권한 등)는 기록만 하고 넘어간다. rate limit·네트워크·GitHub 장애(5xx)는 던진다
-// (주기 작업이 조회 시각을 저장하지 않아 받아 둔 변경을 다음 주기에 다시 받는다).
-const isSkippableError = (error) =>
-  error instanceof GithubApiError && !error.isRateLimited && !(error.status >= 500);
+// 저장소 쪽 오류(404·권한 등)와 GitHub 장애(5xx)는 기록만 하고 넘어간다(보내지 못한 쓰기는 다음 주기·훅이 다시
+// 보낸다). rate limit·네트워크 오류는 던진다(주기 작업이 이번 주기를 접는다). 받아 둔 GitHub 변경을 잃을 수 있는
+// 실패는 일반 Error 로 던진다(getIssueOrThrow·saveGithubIssue).
+const isSkippableError = (error) => error instanceof GithubApiError && !error.isRateLimited;
 
 // GitHub 에 쓰기 직전마다 본다. 응답을 기다리는 사이 연결이 끊기거나 바뀌었거나, 주기 작업이 동기화를 멈췄거나,
 // 카드가 다른 보드로 갔을 수 있다. 저장소(공개 전환·이름 재사용·보관 등)는 한 번 실행에 한 번 묻는다
 // (주기를 시작할 때 본 결과나 공개 동의만 믿으면 그 뒤 바뀐 저장소에 카드 내용을 쓴다).
+// 저장소를 묻는 사이에도 연결이 끊길 수 있어 DB 는 GitHub 응답 뒤에 읽는다.
 const createWriteCheck = ({ board, cardId, client }) => {
   let repositoryCheck = null;
 
   return async () => {
-    const [currentBoard, currentCard] = await Promise.all([
-      Board.qm.getOneById(board.id),
-      Card.qm.getOneById(cardId),
-    ]);
-
-    if (
-      !currentBoard ||
-      !isSameLink(currentBoard, board) ||
-      isBlockingSyncError(currentBoard.githubSyncError) ||
-      !currentCard ||
-      currentCard.boardId !== board.id
-    ) {
-      return false;
-    }
-
     repositoryCheck =
       repositoryCheck ||
       client
         .getRepository(board.githubRepository)
         .then(
           (githubRepository) =>
-            !isBlockingSyncError(getRepositorySyncError(githubRepository, currentBoard)),
+            !isBlockingSyncError(getRepositorySyncError(githubRepository, board)),
         );
 
-    return repositoryCheck;
+    if (!(await repositoryCheck)) {
+      return false;
+    }
+
+    const [currentBoard, currentCard] = await Promise.all([
+      Board.qm.getOneById(board.id),
+      Card.qm.getOneById(cardId),
+    ]);
+
+    return (
+      !!currentBoard &&
+      isSameLink(currentBoard, board) &&
+      !isBlockingSyncError(currentBoard.githubSyncError) &&
+      !!currentCard &&
+      currentCard.boardId === board.id
+    );
   };
 };
 
@@ -118,9 +119,9 @@ const saveGithubIssue = async (card, build, attemptsLeft = MAX_SAVE_ATTEMPTS) =>
     return card;
   }
 
+  // 넘기면 주기 작업이 이 카드를 맞춘 것으로 보고 조회 시각을 저장해 받아 둔 GitHub 변경을 잃는다
   if (attemptsLeft === 0) {
-    sails.log.warn(`[github-sync] 카드 ${card.id}: 계속 옮겨지는 중이라 이슈 정보를 저장하지 못함`);
-    return current;
+    throw new Error(`카드 ${card.id}: 계속 옮겨지는 중이라 이슈 정보를 저장하지 못함`);
   }
 
   const list = await List.qm.getOneById(current.listId);
@@ -143,11 +144,12 @@ const saveGithubIssue = async (card, build, attemptsLeft = MAX_SAVE_ATTEMPTS) =>
 
 // 저장소 id 가 없는 옛 링크(이전 버전에서 저장)는 같은 이름을 다시 쓴 다른 저장소의 이슈일 수 있다. 이슈의
 // 서명 표식이 이 카드 것일 때만 지금 저장소 id 를 채우고 이어 가고, 아니면 null(건드리지 않는다).
+// 주기 작업이 받아 둔 목록에 그 이슈가 있으면 그 본문을 쓴다(따로 읽다 실패해 받아 둔 변경을 놓치지 않는다).
 // id 로 같은 저장소인데 이름이 다르면 저장소 이름이 바뀐 것이라 지금 이름으로 고친다.
-const confirmIssueRepository = async (card, { board, repository, client }) => {
+const confirmIssueRepository = async (card, { board, repository, client, remoteIssue }) => {
   const { githubIssue } = card;
 
-  if (!githubIssue || !board.githubRepositoryId) {
+  if (!githubIssue) {
     return card;
   }
 
@@ -157,7 +159,10 @@ const confirmIssueRepository = async (card, { board, repository, client }) => {
       : saveGithubIssue(card, (currentIssue) => ({ ...currentIssue, repository }));
   }
 
-  const issue = await client.getIssue(repository, githubIssue.number);
+  const issue =
+    remoteIssue && remoteIssue.number === githubIssue.number
+      ? remoteIssue
+      : await client.getIssue(repository, githubIssue.number);
 
   if (extractCardIdFromBody(issue.body, sails.config.session.secret) !== card.id) {
     sails.log.warn(
@@ -176,6 +181,20 @@ const confirmIssueRepository = async (card, { board, repository, client }) => {
 const isSameSecond = (remoteIssue, githubIssue) =>
   new Date(remoteIssue.updated_at).getTime() === new Date(githubIssue.updatedAt).getTime();
 
+// 받아 둔 변경을 판단하려고 이슈를 다시 읽다 GitHub 장애(5xx)로 실패하면 건너뛰지 않고 던진다. 건너뛰면 주기 작업이
+// 조회 시각을 저장해 그 변경을 잃는다(일반 Error 라 건너뛰는 오류로 보지 않는다).
+const getIssueOrThrow = async (client, repository, number) => {
+  try {
+    return await client.getIssue(repository, number);
+  } catch (error) {
+    if (error instanceof GithubApiError && error.status >= 500) {
+      throw Object.assign(new Error(error.message), { cause: error });
+    }
+
+    throw error;
+  }
+};
+
 const ingestRemoteIssue = async (card, context) => {
   const { board, repository, client } = context;
   let { remoteIssue } = context;
@@ -193,7 +212,7 @@ const ingestRemoteIssue = async (card, context) => {
     // 우리가 만든 이슈는 열린 채로 시작하므로, 그 뒤 GitHub 에서 바뀐 상태는 다른 변경처럼 반영 대기로 받는다.
     const createdIssue = {
       repository,
-      repositoryId: board.githubRepositoryId || null,
+      repositoryId: board.githubRepositoryId,
       number: remoteIssue.number,
       state: IssueStates.OPEN,
       pending: false,
@@ -215,7 +234,7 @@ const ingestRemoteIssue = async (card, context) => {
   // updated_at 은 초 단위라 같은 초에 상태만 다르면 어느 쪽이 나중인지 모른다(우리가 그 초에 바꾸기 전에 받아 둔
   // 목록일 수도, 만든 그 초에 자동화가 닫았을 수도 있다). 이슈를 다시 읽어 지금 상태를 따른다.
   if (isSameSecond(remoteIssue, card.githubIssue)) {
-    remoteIssue = await client.getIssue(repository, remoteIssue.number);
+    remoteIssue = await getIssueOrThrow(client, repository, remoteIssue.number);
 
     if (normalizeIssueState(remoteIssue) === card.githubIssue.state) {
       return card;
@@ -276,7 +295,7 @@ const createIssueIfMissing = async (card, context) => {
 
   return saveGithubIssue(card, () => ({
     repository,
-    repositoryId: board.githubRepositoryId || null,
+    repositoryId: board.githubRepositoryId,
     number: issue.number,
     state: IssueStates.OPEN,
     pending: false,
@@ -408,6 +427,15 @@ const applyStateAction = async (card, context) => {
   }
 };
 
+// 리스트는 그때그때 읽는다. 작업이 잡힌 뒤 만든 리스트로 옮겼거나, GitHub 응답을 기다리는 사이 리스트 종류가
+// 바뀌었거나 리스트가 (카드와 함께) 다른 보드로 갔을 수 있다. 카드의 리스트가 이 보드에 없으면 undefined.
+const readListContext = async (board, card) => {
+  const lists = await List.qm.getByBoardId(board.id);
+  const list = lists.find(({ id }) => id === card.listId);
+
+  return list && { lists, list, desiredState: getDesiredIssueState(list.type) };
+};
+
 const syncCard = async ({
   cardId,
   board: queuedBoard,
@@ -426,12 +454,14 @@ const syncCard = async ({
 
   // 앞 작업을 기다리는 사이 연결이 끊기거나 바뀌었거나(다시 연결하면 연결한 사용자도 바뀐다), 주기 작업이
   // 저장소 문제(공개 전환 등)를 찾아 동기화를 멈췄을 수 있어 카드를 읽은 뒤 보드를 다시 읽는다.
-  // 연결이 바뀌었으면 새 연결의 훅·주기 작업이 맞춘다.
+  // 연결이 바뀌었으면 새 연결의 훅·주기 작업이 맞춘다. 저장소 id 를 모르면(이전 버전에서 연결한 보드의 첫 주기 전)
+  // 같은 이름을 다시 쓴 다른 저장소인지 확인할 수 없어, 주기 작업이 id 를 채울 때까지 기다린다.
   const board = await Board.qm.getOneById(queuedBoard.id);
 
   if (
     !board ||
     !board.githubRepository ||
+    !board.githubRepositoryId ||
     !isSameLink(board, queuedBoard) ||
     isBlockingSyncError(board.githubSyncError)
   ) {
@@ -446,24 +476,20 @@ const syncCard = async ({
     return card;
   }
 
-  // 작업이 잡힌 뒤 만든 리스트로 옮겼을 수 있어 리스트는 지금 읽는다
-  const lists = await List.qm.getByBoardId(board.id);
-  const list = lists.find(({ id }) => id === card.listId);
+  const listContext = await readListContext(board, card);
 
-  if (!list) {
+  if (!listContext) {
     return card;
   }
 
   const context = {
+    ...listContext,
     board,
     project,
-    lists,
-    list,
     actorUser,
     client,
     repository,
     remoteIssue,
-    desiredState: getDesiredIssueState(list.type),
     canWrite: createWriteCheck({ board, cardId: card.id, client }),
     isIssueStateKnown,
     canCreateIssue,
@@ -486,14 +512,21 @@ const syncCard = async ({
     // 내용 PATCH 응답으로 알게 된 상태까지 반영한 뒤 상태를 판단한다
     card = await pushContentIfChanged(card, context);
 
-    // GitHub 응답을 기다리는 사이 사람이 옮겼으면 옛 리스트로 상태를 정하지 않는다(그 이동의 훅이 다시 맞춘다)
+    // GitHub 응답을 기다리는 사이 사람이 옮겼으면 옛 리스트로 상태를 정하지 않는다(그 이동의 훅이 다시 맞춘다).
+    // 그사이 리스트 종류가 바뀌었거나 리스트가 (카드와 함께) 다른 보드로 갔을 수 있어 리스트도 다시 읽는다.
     const current = await Card.qm.getOneById(card.id);
 
-    if (!current || current.listId !== list.id || isMovedSince(current, card)) {
+    if (!current || current.listId !== context.list.id || isMovedSince(current, card)) {
       return current;
     }
 
-    card = await applyStateAction(card, context);
+    const currentListContext = await readListContext(board, current);
+
+    if (!currentListContext) {
+      return current;
+    }
+
+    card = await applyStateAction(card, { ...context, ...currentListContext });
   } catch (error) {
     if (isSkippableError(error)) {
       sails.log.error(`[github-sync] 카드 ${card.id}: ${error.message}`);

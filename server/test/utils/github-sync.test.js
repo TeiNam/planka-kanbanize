@@ -319,6 +319,18 @@ describe('github-sync', () => {
       expect(needsSync({ card: card(syncedIssue()), list: taskList, board })).to.equal(false);
     });
 
+    it('저장소 이름이 바뀌었으면(id 같음) 링크의 이름을 고치도록 맞춘다', () => {
+      const renamedBoard = { ...board, githubRepository: 'o/renamed', githubRepositoryId: '1' };
+
+      expect(
+        needsSync({
+          card: card(syncedIssue({ repositoryId: '1' })),
+          list: taskList,
+          board: renamedBoard,
+        }),
+      ).to.equal(true);
+    });
+
     it('받아온 이슈가 저장된 것보다 새롭고 상태가 다르면 맞춘다', () => {
       const githubIssue = syncedIssue({ updatedAt: '2026-12-15T11:00:00Z' });
       const closed = { state: 'closed', state_reason: 'completed' };
