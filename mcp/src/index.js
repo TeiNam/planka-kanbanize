@@ -23,11 +23,9 @@ const fail = (message) => {
   process.exit(1);
 };
 
+// *.localhost 는 /etc/hosts 가 다른 호스트로 돌릴 수 있어 로컬로 보지 않는다
 const isLoopbackHost = (hostname) =>
-  hostname === 'localhost' ||
-  hostname.endsWith('.localhost') ||
-  hostname === '[::1]' ||
-  /^127\.\d+\.\d+\.\d+$/.test(hostname);
+  hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname);
 
 // 주소에 계정 정보가 들어 있을 수 있어 잘못돼도 값을 찍지 않는다
 const parseBaseUrl = (value) => {

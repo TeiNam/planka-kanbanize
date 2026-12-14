@@ -77,25 +77,15 @@ const parseBody = (text) => {
 };
 
 // 요청 헤더를 되돌려주는 프록시·게이트웨이가 있어도 키가 도구 결과로 새지 않게 한다.
-// JSON 이스케이프(\u005f 등)로 바뀐 키는 원문에서 안 보이므로 파싱한 값(문자열과 객체 키)에서 가린다.
-const redactText = (text, secret) => (secret ? text.split(secret).join('[REDACTED]') : text);
-
+// 원문의 JSON 이스케이프(\u005f 등)는 키를 숨기므로, 파싱한 값을 다시 직렬화한 글(문자열 값·객체 키가 도구 결과와
+// 같은 꼴로 적힌다)에서 가린다. 직렬화·파싱은 깊이 제한이 없어 깊게 중첩된 응답에서도 스택을 넘기지 않는다.
 const redact = (value, secret) => {
-  if (typeof value === 'string') {
-    return redactText(value, secret);
+  if (!secret || value === undefined || value === null) {
+    return value;
   }
 
-  if (Array.isArray(value)) {
-    return value.map((item) => redact(item, secret));
-  }
-
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [redactText(key, secret), redact(item, secret)]),
-    );
-  }
-
-  return value;
+  const escapedSecret = JSON.stringify(secret).slice(1, -1);
+  return JSON.parse(JSON.stringify(value).split(escapedSecret).join('[REDACTED]'));
 };
 
 export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
@@ -170,14 +160,17 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
 
     if (!response.ok) {
       const isRedirect = response.status >= 300 && response.status < 400;
+      // 게이트웨이 시간 초과(504)나 쓴 뒤의 서버 오류처럼 5xx 는 쓰기가 이미 반영됐을 수 있다
+      const hint = normalizedMethod !== 'GET' && response.status >= 500 ? `. ${MAYBE_APPLIED_HINT}` : '';
+      const message =
+        data && typeof data.message === 'string'
+          ? data.message
+          : `${normalizedMethod} ${path} failed: ${response.status}${isRedirect ? ' (redirects are not followed; check PLANKA_URL)' : ''}`;
 
       throw new PlankaApiError({
         status: response.status,
         code: (data && data.code) || null,
-        message:
-          data && typeof data.message === 'string'
-            ? data.message
-            : `${normalizedMethod} ${path} failed: ${response.status}${isRedirect ? ' (redirects are not followed; check PLANKA_URL)' : ''}`,
+        message: `${message}${hint}`,
         problems: (data && data.problems) || null,
       });
     }

@@ -40,12 +40,15 @@ describe('src/index.js', () => {
 
   it('PLANKA_URL 이 원격 http 면 키가 암호화 없이 간다고 경고하고(주소는 찍지 않음), 로컬 http 는 경고하지 않는다', () => {
     const remote = run({ PLANKA_API_KEY: API_KEY, PLANKA_URL: 'http://planka.example.com' });
+    // *.localhost 는 /etc/hosts 가 다른 호스트로 돌릴 수 있어 로컬로 보지 않는다
+    const hostsMapped = run({ PLANKA_API_KEY: API_KEY, PLANKA_URL: 'http://planka.localhost' });
     const local = ['http://localhost:1337', 'http://127.0.0.1:1337', 'http://[::1]:1337'].map(
       (url) => run({ PLANKA_API_KEY: API_KEY, PLANKA_URL: url }),
     );
 
     assert.match(remote.stderr, /unencrypted/);
     assert.ok(!remote.stderr.includes('planka.example.com'));
+    assert.match(hostsMapped.stderr, /unencrypted/);
     local.forEach(({ stderr }) => assert.doesNotMatch(stderr, /unencrypted/));
   });
 

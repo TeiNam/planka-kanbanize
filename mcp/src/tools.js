@@ -171,28 +171,13 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     return board.githubRepository ? board : null;
   };
 
-  // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다.
-  // 마감에는 요청에 걸린 시간도 들어가고, 마감이 되면 진행 중인 조회도 끊는다.
-  const waitForGithubIssue = async (cardId, signal) => {
-    const deadline = now() + githubWaitMs;
-    const deadlineSignal = AbortSignal.timeout(githubWaitMs);
-    const readSignal = signal ? AbortSignal.any([signal, deadlineSignal]) : deadlineSignal;
-
+  // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다
+  const waitForGithubIssue = async (cardId, { deadline, signal }) => {
     while (now() < deadline) {
       // eslint-disable-next-line no-await-in-loop
       await sleep(Math.min(GITHUB_POLL_INTERVAL_MS, deadline - now()));
-      let item;
-
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        ({ item } = await client.request('GET', `/api/cards/${cardId}`, { signal: readSignal }));
-      } catch (error) {
-        if (deadlineSignal.aborted) {
-          return null;
-        }
-
-        throw error;
-      }
+      // eslint-disable-next-line no-await-in-loop
+      const { item } = await client.request('GET', `/api/cards/${cardId}`, { signal });
 
       if (item.githubIssue && Number.isInteger(item.githubIssue.number)) {
         return item.githubIssue;
@@ -255,9 +240,19 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
         signal,
       });
 
+      if (!shouldWait) {
+        return { card: presentCard(card), githubIssue: presentGithubIssue(card.githubIssue) };
+      }
+
+      const lateNote = `GitHub issue not created yet; read the card later with planka_request GET /api/cards/${card.id}.`;
+      // 보드 확인부터 이슈 대기까지 githubWaitMs 안에 끝낸다. 마감이 되면 진행 중인 조회도 끊는다.
+      const deadline = now() + githubWaitMs;
+      const deadlineSignal = AbortSignal.timeout(githubWaitMs);
+      const readSignal = signal ? AbortSignal.any([signal, deadlineSignal]) : deadlineSignal;
+
       // 카드는 이미 만들어졌다. 여기서 오류를 내면 에이전트가 다시 만들어 카드·이슈가 겹친다.
       try {
-        const board = shouldWait ? await getGithubLinkedBoard(card.boardId, signal) : null;
+        const board = await getGithubLinkedBoard(card.boardId, readSignal);
 
         if (!board) {
           return { card: presentCard(card), githubIssue: presentGithubIssue(card.githubIssue) };
@@ -272,16 +267,18 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
           };
         }
 
-        const githubIssue = await waitForGithubIssue(card.id, signal);
+        const githubIssue = await waitForGithubIssue(card.id, { deadline, signal: readSignal });
 
         return {
           card: presentCard({ ...card, githubIssue }),
           githubIssue: presentGithubIssue(githubIssue),
-          ...(!githubIssue && {
-            note: 'GitHub issue not created yet; read the card later with planka_request GET /api/cards/<id>.',
-          }),
+          ...(!githubIssue && { note: lateNote }),
         };
       } catch (error) {
+        if (deadlineSignal.aborted) {
+          return { card: presentCard(card), githubIssue: null, note: lateNote };
+        }
+
         return {
           card: presentCard(card),
           githubIssue: null,
