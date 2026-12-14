@@ -2,6 +2,9 @@
 // API 키는 X-Api-Key 헤더로만 보내고 오류 메시지·로그에는 넣지 않는다. 응답에 키가 되돌아오면 가린다.
 
 const REQUEST_TIMEOUT_MS = 15000;
+// 연결부터 못 한 오류: 요청이 서버에 닿지 않았다
+const NOT_SENT_ERROR_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
+const MAYBE_APPLIED_HINT = 'The request may have been applied; check before retrying.';
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
 // 제어문자·공백·백슬래시·쿼리·조각은 경로에 둘 수 없다(쿼리는 별도 객체로 받는다).
 // URL 파서는 끝 공백을 지운 뒤 '..' 를 풀고, 인코딩된 구분자(%2F, %5C)는 경로를 푸는 프록시에서 상위 경로가 된다.
@@ -73,13 +76,33 @@ const parseBody = (text) => {
   }
 };
 
-// 요청 헤더를 되돌려주는 프록시·게이트웨이가 있어도 키가 도구 결과로 새지 않게 한다
-const redact = (text, secret) => (secret ? text.split(secret).join('[REDACTED]') : text);
+// 요청 헤더를 되돌려주는 프록시·게이트웨이가 있어도 키가 도구 결과로 새지 않게 한다.
+// JSON 이스케이프(\u005f 등)로 바뀐 키는 원문에서 안 보이므로 파싱한 값(문자열과 객체 키)에서 가린다.
+const redactText = (text, secret) => (secret ? text.split(secret).join('[REDACTED]') : text);
+
+const redact = (value, secret) => {
+  if (typeof value === 'string') {
+    return redactText(value, secret);
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => redact(item, secret));
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [redactText(key, secret), redact(item, secret)]),
+    );
+  }
+
+  return value;
+};
 
 export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
   const root = baseUrl.replace(/\/+$/, '');
 
-  const request = async (method, path, { query, body } = {}) => {
+  // signal: 호출한 쪽의 취소. 이미 취소됐으면 보내지 않고, 보내는 중이면 제한 시간과 함께 끊는다.
+  const request = async (method, path, { query, body, signal } = {}) => {
     const normalizedMethod = String(method).toUpperCase();
 
     if (!ALLOWED_METHODS.has(normalizedMethod)) {
@@ -95,6 +118,11 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
       throw new Error('GET requests cannot have a body; pass parameters in "query"');
     }
 
+    if (signal && signal.aborted) {
+      throw new Error(`${normalizedMethod} ${path} cancelled; the request was not sent`);
+    }
+
+    const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     let response;
 
     try {
@@ -106,22 +134,29 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
           ...(hasBody && { 'Content-Type': 'application/json' }),
         },
         body: hasBody ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
         // fetch 는 출처가 바뀌는 리다이렉트에도 X-Api-Key 를 그대로 보낸다. 따라가지 않고 3xx 로 돌려준다.
         redirect: 'manual',
       });
     } catch (error) {
+      // 쓰기 요청이 응답 전에 끊겼으면(타임아웃·취소 등) 서버에서는 처리됐을 수 있다
+      const isMaybeApplied =
+        normalizedMethod !== 'GET' && !NOT_SENT_ERROR_CODES.has(error && error.cause && error.cause.code);
+      const reason = signal && signal.aborted ? 'cancelled' : describeNetworkError(error);
+
       // eslint-disable-next-line preserve-caught-error -- 원인 오류에 요청 정보(API 키 헤더)가 담길 수 있다
-      throw new Error(`${normalizedMethod} ${path} failed: ${describeNetworkError(error)}`);
+      throw new Error(
+        `${normalizedMethod} ${path} failed: ${reason}${isMaybeApplied ? `. ${MAYBE_APPLIED_HINT}` : ''}`,
+      );
     }
 
     let text;
 
     try {
-      text = redact(await response.text(), apiKey);
+      text = await response.text();
     } catch (error) {
       // 상태는 이미 받았다. 2xx 면 서버에서는 처리됐을 수 있어 다시 보내기 전에 확인하라고 알린다.
-      const hint = response.ok ? ' The request may have been applied; check before retrying.' : '';
+      const hint = response.ok ? ` ${MAYBE_APPLIED_HINT}` : '';
 
       throw new PlankaApiError({
         status: response.status,
@@ -131,7 +166,7 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
       });
     }
 
-    const data = parseBody(text);
+    const data = redact(parseBody(text), apiKey);
 
     if (!response.ok) {
       const isRedirect = response.status >= 300 && response.status < 400;

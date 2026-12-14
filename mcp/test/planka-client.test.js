@@ -227,6 +227,82 @@ describe('createPlankaClient', () => {
     });
   });
 
+  it('JSON 이스케이프(\\u005f 등)로 바뀌어 돌아온 API 키도 파싱한 뒤 가린다', async () => {
+    // 원문 치환은 이스케이프된 키를 못 찾고, JSON 파싱이 키를 되살린다
+    const escapedKey = API_KEY.replace('_', '\\u005f');
+    const rawResponse = (status, json) =>
+      new Response(json, { status, headers: { 'Content-Type': 'application/json' } });
+    const success = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl: async () => rawResponse(200, `{"echo":"${escapedKey}","${escapedKey}":1}`),
+    });
+    const failure = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl: async () => rawResponse(502, `{"message":"bad key ${escapedKey}"}`),
+    });
+
+    const result = await success.request('GET', '/api/projects');
+
+    assert.ok(!JSON.stringify(result).includes(API_KEY));
+    assert.match(JSON.stringify(result), /\[REDACTED\]/);
+    await assert.rejects(failure.request('GET', '/api/projects'), (error) => {
+      assert.ok(!error.message.includes(API_KEY));
+      assert.match(error.message, /\[REDACTED\]/);
+      return true;
+    });
+  });
+
+  it('쓰기 요청이 응답 전에 끊기면(타임아웃 등) 이미 처리됐을 수 있다고 알리고, 연결도 못 했으면 알리지 않는다', async () => {
+    const failWith = (error) =>
+      createPlankaClient({
+        baseUrl: 'http://planka:1337',
+        apiKey: API_KEY,
+        fetchImpl: async () => {
+          throw error;
+        },
+      });
+    const timeout = Object.assign(new Error('The operation was aborted due to timeout'), {
+      name: 'TimeoutError',
+    });
+    const refused = new TypeError('fetch failed', {
+      cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+    });
+    const createCard = (client) =>
+      client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } });
+
+    await assert.rejects(createCard(failWith(timeout)), /may have been applied/);
+    await assert.rejects(failWith(timeout).request('GET', '/api/projects'), (error) => {
+      assert.doesNotMatch(error.message, /may have been applied/);
+      return true;
+    });
+    await assert.rejects(createCard(failWith(refused)), (error) => {
+      assert.match(error.message, /ECONNREFUSED/);
+      assert.doesNotMatch(error.message, /may have been applied/);
+      return true;
+    });
+  });
+
+  it('호출한 쪽 신호로 진행 중인 요청을 끊을 수 있다(제한 시간과 함께 건다)', async () => {
+    const controller = new AbortController();
+    let sentSignal;
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl: async (url, options) => {
+        sentSignal = options.signal;
+        return jsonResponse(200, {});
+      },
+    });
+
+    await client.request('GET', '/api/projects', { signal: controller.signal });
+
+    assert.equal(sentSignal.aborted, false);
+    controller.abort();
+    assert.equal(sentSignal.aborted, true);
+  });
+
   it('4xx 는 서버의 code·message·problems 를 담은 PlankaApiError', async () => {
     const { fetchImpl } = createRecorder(
       jsonResponse(400, {

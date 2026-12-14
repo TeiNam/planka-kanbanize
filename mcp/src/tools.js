@@ -26,6 +26,26 @@ const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true };
 
 const toTextResult = (text) => ({ content: [{ type: 'text', text }] });
 
+// 이모지 같은 서로게이트 쌍은 반으로 가르지 않는다
+const truncate = (text, describeCut) => {
+  if (text.length <= MAX_RESULT_CHARS) {
+    return text;
+  }
+
+  const sliced = text.slice(0, MAX_RESULT_CHARS);
+  const kept = /[\uD800-\uDBFF]$/.test(sliced) ? sliced.slice(0, -1) : sliced;
+
+  return `${kept}\n…[truncated: ${describeCut(kept.length, text.length)}]`;
+};
+
+// 잘라도 요청은 이미 끝났다. 쓰기 요청을 실패로 알고 다시 보내지 않게 성공했다고 밝힌다.
+const truncateResult = (text) =>
+  truncate(
+    text,
+    (kept, total) =>
+      `the output above is cut off at ${kept} of ${total} characters and is not valid JSON. The request itself succeeded; read less with a narrower endpoint or query.`,
+  );
+
 const toErrorResult = (error) => {
   const text =
     error instanceof PlankaApiError
@@ -40,29 +60,22 @@ const toErrorResult = (error) => {
           2,
         )
       : error.message;
+  // 잘못된 입력(긴 경로 등)을 되돌려주는 오류도 결과 상한을 넘지 않게 한다
+  const cut = truncate(
+    text,
+    (kept, total) => `error message cut off at ${kept} of ${total} characters`,
+  );
 
-  return { ...toTextResult(text), isError: true };
+  return { ...toTextResult(cut), isError: true };
 };
 
-// 잘라도 요청은 이미 끝났다. 쓰기 요청을 실패로 알고 다시 보내지 않게 성공했다고 밝힌다.
-// 이모지 같은 서로게이트 쌍은 반으로 가르지 않는다.
-const truncate = (text) => {
-  if (text.length <= MAX_RESULT_CHARS) {
-    return text;
-  }
-
-  const sliced = text.slice(0, MAX_RESULT_CHARS);
-  const kept = /[\uD800-\uDBFF]$/.test(sliced) ? sliced.slice(0, -1) : sliced;
-
-  return `${kept}\n…[truncated: showing ${kept.length} of ${text.length} characters. The request itself succeeded; read less with a narrower endpoint or query.]`;
-};
-
-// 실패는 모델이 읽고 고칠 수 있는 오류 결과로 돌려준다(MCP 프로세스는 계속 산다)
-const handle = (fn) => async (args) => {
+// 실패는 모델이 읽고 고칠 수 있는 오류 결과로 돌려준다(MCP 프로세스는 계속 산다).
+// 호출이 취소되면(extra.signal) 진행 중인 요청을 끊고 아직 보내지 않은 쓰기는 보내지 않는다.
+const handle = (fn) => async (args, extra) => {
   try {
-    const result = await fn(args);
+    const result = await fn(args, extra && extra.signal);
     return toTextResult(
-      truncate(typeof result === 'string' ? result : JSON.stringify(result, null, 2)),
+      truncateResult(typeof result === 'string' ? result : JSON.stringify(result, null, 2)),
     );
   } catch (error) {
     return toErrorResult(error);
@@ -137,8 +150,8 @@ const omitUndefined = (values) =>
 
 export const registerTools = (server, { client, catalog, sleep, now = Date.now, githubWaitMs }) => {
   // 화면과 같은 규칙: 맨 위 카드 위치의 절반, 빈 리스트면 간격 하나
-  const getTopPosition = async (listId, excludedCardId) => {
-    const { included = {} } = await client.request('GET', `/api/lists/${listId}`);
+  const getTopPosition = async (listId, excludedCardId, signal) => {
+    const { included = {} } = await client.request('GET', `/api/lists/${listId}`, { signal });
     const top = (included.cards || [])
       .filter(({ id: cardId, position }) => cardId !== excludedCardId && Number.isFinite(position))
       .reduce((min, { position }) => Math.min(min, position), Infinity);
@@ -147,27 +160,39 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
   };
 
   // 서버에 토큰이 있고 보드가 저장소에 연결돼 있을 때만 이슈가 생긴다. 그런 보드면 보드, 아니면 null.
-  const getGithubLinkedBoard = async (boardId) => {
-    const { item: bootstrap } = await client.request('GET', '/api/bootstrap');
+  const getGithubLinkedBoard = async (boardId, signal) => {
+    const { item: bootstrap } = await client.request('GET', '/api/bootstrap', { signal });
 
     if (!bootstrap.isGithubSyncEnabled) {
       return null;
     }
 
-    const { item: board } = await client.request('GET', `/api/boards/${boardId}`);
+    const { item: board } = await client.request('GET', `/api/boards/${boardId}`, { signal });
     return board.githubRepository ? board : null;
   };
 
   // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다.
-  // 마감에는 요청에 걸린 시간도 들어간다.
-  const waitForGithubIssue = async (cardId) => {
+  // 마감에는 요청에 걸린 시간도 들어가고, 마감이 되면 진행 중인 조회도 끊는다.
+  const waitForGithubIssue = async (cardId, signal) => {
     const deadline = now() + githubWaitMs;
+    const deadlineSignal = AbortSignal.timeout(githubWaitMs);
+    const readSignal = signal ? AbortSignal.any([signal, deadlineSignal]) : deadlineSignal;
 
     while (now() < deadline) {
       // eslint-disable-next-line no-await-in-loop
       await sleep(Math.min(GITHUB_POLL_INTERVAL_MS, deadline - now()));
-      // eslint-disable-next-line no-await-in-loop
-      const { item } = await client.request('GET', `/api/cards/${cardId}`);
+      let item;
+
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        ({ item } = await client.request('GET', `/api/cards/${cardId}`, { signal: readSignal }));
+      } catch (error) {
+        if (deadlineSignal.aborted) {
+          return null;
+        }
+
+        throw error;
+      }
 
       if (item.githubIssue && Number.isInteger(item.githubIssue.number)) {
         return item.githubIssue;
@@ -182,9 +207,13 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     {
       title: 'List projects',
       description: 'List the Planka projects visible to the API key user, with their boards.',
+      // 인자가 없어도 스키마를 둬야 SDK 가 (args, extra) 로 불러 취소 신호를 받는다
+      inputSchema: {},
       annotations: READ_ONLY,
     },
-    handle(async () => presentProjects(await client.request('GET', '/api/projects'))),
+    handle(async (args, signal) =>
+      presentProjects(await client.request('GET', '/api/projects', { signal })),
+    ),
   );
 
   server.registerTool(
@@ -196,8 +225,8 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
       inputSchema: { boardId: id('Board id') },
       annotations: READ_ONLY,
     },
-    handle(async ({ boardId }) =>
-      presentBoard(await client.request('GET', `/api/boards/${boardId}`)),
+    handle(async ({ boardId }, signal) =>
+      presentBoard(await client.request('GET', `/api/boards/${boardId}`, { signal })),
     ),
   );
 
@@ -206,7 +235,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     {
       title: 'Create card',
       description:
-        'Create a card at the top of a list. If the board is linked to GitHub, waits up to 15 seconds for the GitHub issue and returns its number (use "Closes #<number>" in a PR to complete the card on merge).',
+        'Create a card at the top of a list. If the board is linked to GitHub, waits up to 15 seconds for the GitHub issue and returns its repository and number. To complete the card when a PR merges, write "Closes <owner>/<repo>#<number>" with the returned repository in the PR description (a bare "#<number>" refers to the PR\'s own repository).',
       inputSchema: {
         listId: id('List id (see planka_get_board)'),
         name: z.string().min(1).describe('Card title'),
@@ -219,15 +248,16 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
       },
       annotations: WRITE,
     },
-    handle(async ({ listId, name, description, type, waitForGithubIssue: shouldWait }) => {
-      const position = await getTopPosition(listId);
+    handle(async ({ listId, name, description, type, waitForGithubIssue: shouldWait }, signal) => {
+      const position = await getTopPosition(listId, undefined, signal);
       const { item: card } = await client.request('POST', `/api/lists/${listId}/cards`, {
         body: omitUndefined({ type, name, description, position }),
+        signal,
       });
 
       // 카드는 이미 만들어졌다. 여기서 오류를 내면 에이전트가 다시 만들어 카드·이슈가 겹친다.
       try {
-        const board = shouldWait ? await getGithubLinkedBoard(card.boardId) : null;
+        const board = shouldWait ? await getGithubLinkedBoard(card.boardId, signal) : null;
 
         if (!board) {
           return { card: presentCard(card), githubIssue: presentGithubIssue(card.githubIssue) };
@@ -242,7 +272,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
           };
         }
 
-        const githubIssue = await waitForGithubIssue(card.id);
+        const githubIssue = await waitForGithubIssue(card.id, signal);
 
         return {
           card: presentCard({ ...card, githubIssue }),
@@ -266,7 +296,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     {
       title: 'Update or move card',
       description:
-        'Update a card or move it to another list on the same board (listId). Moving without a position puts it at the top. Moving to a closed list completes it (and closes the linked GitHub issue).',
+        'Update a card or move it to another list on the same board (listId). Moving without a position puts it at the top. Moving to a closed list completes it and closes the linked GitHub issue, unless GitHub sync is paused for the board (githubSyncError in planka_get_board).',
       inputSchema: {
         cardId: id('Card id'),
         name: z.string().min(1).optional(),
@@ -277,13 +307,13 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
       },
       annotations: DESTRUCTIVE,
     },
-    handle(async ({ cardId, listId, position, ...rest }) => {
+    handle(async ({ cardId, listId, position, ...rest }, signal) => {
       const body = omitUndefined({
         ...rest,
         listId,
         position:
           listId !== undefined && position === undefined
-            ? await getTopPosition(listId, cardId)
+            ? await getTopPosition(listId, cardId, signal)
             : position,
       });
 
@@ -293,7 +323,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
         );
       }
 
-      const { item } = await client.request('PATCH', `/api/cards/${cardId}`, { body });
+      const { item } = await client.request('PATCH', `/api/cards/${cardId}`, { body, signal });
       return { card: presentCard(item) };
     }),
   );
@@ -306,9 +336,10 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
       inputSchema: { cardId: id('Card id'), text: z.string().min(1) },
       annotations: WRITE,
     },
-    handle(async ({ cardId, text }) => {
+    handle(async ({ cardId, text }, signal) => {
       const { item } = await client.request('POST', `/api/cards/${cardId}/comments`, {
         body: { text },
+        signal,
       });
 
       return { comment: { id: item.id, cardId: item.cardId, text: item.text } };
@@ -320,7 +351,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     {
       title: 'List REST endpoints',
       description:
-        'List every Planka REST endpoint (method, path, summary, controller action) to call with planka_request. Filter with a case-insensitive query such as "card", "label" or "POST /api/boards".',
+        'List the Planka REST endpoints (method, path, summary, controller action) to call with planka_request, except internal /api/_internal/ endpoints. Filter with a case-insensitive query such as "card", "label" or "POST /api/boards".',
       inputSchema: { query: z.string().optional().describe('Filter text') },
       annotations: READ_ONLY,
     },
@@ -364,6 +395,8 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
       },
       annotations: DESTRUCTIVE,
     },
-    handle(async ({ method, path, query, body }) => client.request(method, path, { query, body })),
+    handle(async ({ method, path, query, body }, signal) =>
+      client.request(method, path, { query, body, signal }),
+    ),
   );
 };

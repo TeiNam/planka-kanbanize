@@ -23,6 +23,12 @@ const fail = (message) => {
   process.exit(1);
 };
 
+const isLoopbackHost = (hostname) =>
+  hostname === 'localhost' ||
+  hostname.endsWith('.localhost') ||
+  hostname === '[::1]' ||
+  /^127\.\d+\.\d+\.\d+$/.test(hostname);
+
 // 주소에 계정 정보가 들어 있을 수 있어 잘못돼도 값을 찍지 않는다
 const parseBaseUrl = (value) => {
   let url;
@@ -39,6 +45,13 @@ const parseBaseUrl = (value) => {
 
   if (url.search || url.hash) {
     return fail('PLANKA_URL must not contain a query or fragment');
+  }
+
+  // 사설망 배포가 있어 막지는 않지만, 로컬이 아닌 곳에 http 로 보내면 API 키가 암호화 없이 네트워크를 지난다
+  if (url.protocol === 'http:' && !isLoopbackHost(url.hostname)) {
+    process.stderr.write(
+      'planka-mcp: warning: PLANKA_URL uses http to a non-local host, so the API key is sent unencrypted; use https\n',
+    );
   }
 
   // 빈 ? · # 는 검사를 통과하지만 href 에 남아 뒤에 붙는 /api/... 를 쿼리·조각으로 만든다
