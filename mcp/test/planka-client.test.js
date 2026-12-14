@@ -1,0 +1,224 @@
+// Planka REST 클라이언트 테스트 — 가짜 fetch 로 요청 모양과 오류 처리를 확인한다
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { PlankaApiError, assertSafePath, createPlankaClient } from '../src/planka-client.js';
+
+const API_KEY = 'abcd1234_secretsecretsecretsecretsecretse';
+
+const jsonResponse = (status, data) =>
+  new Response(data === undefined ? '' : JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+const createRecorder = (response) => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return typeof response === 'function' ? response() : response;
+  };
+
+  return { calls, fetchImpl };
+};
+
+describe('createPlankaClient', () => {
+  it('API 키·Accept 헤더와 JSON 본문을 보내고 응답 JSON 을 돌려준다', async () => {
+    const { calls, fetchImpl } = createRecorder(jsonResponse(200, { item: { id: '1' } }));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    const result = await client.request('post', '/api/lists/1/cards', { body: { name: 'A' } });
+
+    assert.deepEqual(result, { item: { id: '1' } });
+    assert.equal(calls[0].url, 'http://planka:1337/api/lists/1/cards');
+    assert.equal(calls[0].options.method, 'POST');
+    assert.equal(calls[0].options.headers['X-Api-Key'], API_KEY);
+    assert.equal(calls[0].options.headers.Accept, 'application/json');
+    assert.equal(calls[0].options.headers['Content-Type'], 'application/json');
+    assert.equal(calls[0].options.body, JSON.stringify({ name: 'A' }));
+  });
+
+  it('본문이 없으면 Content-Type 과 body 를 보내지 않는다', async () => {
+    const { calls, fetchImpl } = createRecorder(jsonResponse(200, { items: [] }));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await client.request('GET', '/api/projects');
+
+    assert.equal(calls[0].options.headers['Content-Type'], undefined);
+    assert.equal(calls[0].options.body, undefined);
+  });
+
+  it('쿼리는 비어 있는 값을 빼고 배열은 쉼표로 잇는다', async () => {
+    const { calls, fetchImpl } = createRecorder(jsonResponse(200, {}));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await client.request('GET', '/api/users', {
+      query: { a: 1, b: undefined, c: null, ids: ['1', '2'] },
+    });
+
+    assert.equal(calls[0].url, 'http://planka:1337/api/users?a=1&ids=1%2C2');
+  });
+
+  it('하위 경로에 배포된 Planka 주소를 유지한다', async () => {
+    const { calls, fetchImpl } = createRecorder(jsonResponse(200, {}));
+    const client = createPlankaClient({
+      baseUrl: 'https://example.com/planka/',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await client.request('GET', '/api/projects');
+
+    assert.equal(calls[0].url, 'https://example.com/planka/api/projects');
+  });
+
+  it('빈 응답 본문(204 등)은 빈 객체로 돌려준다', async () => {
+    const { fetchImpl } = createRecorder(new Response(null, { status: 204 }));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    assert.deepEqual(await client.request('DELETE', '/api/cards/1'), {});
+  });
+
+  it('JSON 이 아닌 성공 본문은 text 로 돌려준다(빈 객체로 버리지 않음)', async () => {
+    const { fetchImpl } = createRecorder(new Response('plain', { status: 200 }));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    assert.deepEqual(await client.request('GET', '/api/x'), { text: 'plain' });
+  });
+
+  it('4xx 는 서버의 code·message·problems 를 담은 PlankaApiError', async () => {
+    const { fetchImpl } = createRecorder(
+      jsonResponse(400, {
+        code: 'E_MISSING_OR_INVALID_PARAMS',
+        message: 'Missing params',
+        problems: ['"name" is required'],
+      }),
+    );
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(client.request('POST', '/api/lists/1/cards', { body: {} }), (error) => {
+      assert.ok(error instanceof PlankaApiError);
+      assert.equal(error.status, 400);
+      assert.equal(error.code, 'E_MISSING_OR_INVALID_PARAMS');
+      assert.equal(error.message, 'Missing params');
+      assert.deepEqual(error.problems, ['"name" is required']);
+      return true;
+    });
+  });
+
+  it('JSON 이 아닌 오류 본문이면 상태 코드로 메시지를 만든다', async () => {
+    const { fetchImpl } = createRecorder(new Response('<html>Bad Gateway</html>', { status: 502 }));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(client.request('GET', '/api/projects'), (error) => {
+      assert.ok(error instanceof PlankaApiError);
+      assert.equal(error.status, 502);
+      assert.match(error.message, /GET \/api\/projects failed: 502/);
+      return true;
+    });
+  });
+
+  it('연결 실패 오류에 API 키가 섞이지 않는다', async () => {
+    const fetchImpl = async () => {
+      throw new TypeError(`fetch failed with header ${API_KEY}`, {
+        cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+      });
+    };
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(client.request('GET', '/api/projects'), (error) => {
+      assert.ok(!error.message.includes(API_KEY));
+      assert.ok(!String(error.stack).includes(API_KEY));
+      assert.match(error.message, /ECONNREFUSED/);
+      return true;
+    });
+  });
+
+  it('허용하지 않는 메서드는 요청 전에 거부한다', async () => {
+    const { calls, fetchImpl } = createRecorder(jsonResponse(200, {}));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(client.request('TRACE', '/api/projects'), /Invalid method/);
+    assert.equal(calls.length, 0);
+  });
+
+  it('위험한 경로는 요청 전에 거부한다', async () => {
+    const { calls, fetchImpl } = createRecorder(jsonResponse(200, {}));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(client.request('GET', '//evil.com/api/x'), /Invalid path/);
+    assert.equal(calls.length, 0);
+  });
+});
+
+describe('assertSafePath', () => {
+  it('/api/ 로 시작하는 일반 경로는 통과한다', () => {
+    assert.doesNotThrow(() => assertSafePath('/api/boards/1929955532794233861'));
+    assert.doesNotThrow(() => assertSafePath('/api/cards/1/card-labels'));
+  });
+
+  for (const path of [
+    '/api/../config',
+    '/api/boards/1/../../x',
+    '//evil.com/api/x',
+    '/api//x',
+    'https://evil.com/api/x',
+    'api/projects',
+    '/projects',
+    '/api/x?y=1',
+    '/api/x#y',
+    '/api\\x',
+    '/api/x\ny',
+    '/api/%2e%2e/config',
+    '/api/%2E%2E/x',
+    '/api/./x',
+    '/api/x%',
+    '',
+    undefined,
+  ]) {
+    it(`거부: ${JSON.stringify(path)}`, () => {
+      assert.throws(() => assertSafePath(path), /Invalid path/);
+    });
+  }
+});
