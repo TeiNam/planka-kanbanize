@@ -93,6 +93,25 @@
  *           default: 1
  *           description: Next sequential number to assign to a prefixed card
  *           example: 1
+ *         githubRepository:
+ *           type: string
+ *           nullable: true
+ *           description: Linked GitHub repository (owner/repo) for issue sync
+ *           example: octocat/hello-world
+ *         githubLinkedAt:
+ *           type: string
+ *           format: date-time
+ *           nullable: true
+ *           description: When the board was linked to the GitHub repository
+ *         githubSyncedAt:
+ *           type: string
+ *           format: date-time
+ *           nullable: true
+ *           description: Start time of the last successful GitHub sync
+ *         githubLinkedByUserId:
+ *           type: string
+ *           nullable: true
+ *           description: ID of the user who linked the repository (acts on synced card moves)
  *         createdAt:
  *           type: string
  *           format: date-time
@@ -215,6 +234,19 @@ module.exports = {
       defaultsTo: 1,
       columnName: 'card_prefix_next_number',
     },
+    githubRepository: {
+      type: 'string',
+      allowNull: true,
+      columnName: 'github_repository',
+    },
+    githubLinkedAt: {
+      type: 'ref',
+      columnName: 'github_linked_at',
+    },
+    githubSyncedAt: {
+      type: 'ref',
+      columnName: 'github_synced_at',
+    },
 
     //  ╔═╗╔╦╗╔╗ ╔═╗╔╦╗╔═╗
     //  ║╣ ║║║╠╩╗║╣  ║║╚═╗
@@ -228,6 +260,10 @@ module.exports = {
       model: 'Project',
       required: true,
       columnName: 'project_id',
+    },
+    githubLinkedByUserId: {
+      model: 'User',
+      columnName: 'github_linked_by_user_id',
     },
     memberUsers: {
       collection: 'User',

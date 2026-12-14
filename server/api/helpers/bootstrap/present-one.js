@@ -26,6 +26,10 @@ module.exports = {
       version: sails.config.custom.version,
     };
 
+    if (inputs.user) {
+      data.isGithubSyncEnabled = !!sails.config.custom.githubSyncToken;
+    }
+
     if (inputs.user && inputs.user.role === User.Roles.ADMIN) {
       Object.assign(data, {
         activeUsersLimit: inputs.internalConfig.activeUsersLimit,

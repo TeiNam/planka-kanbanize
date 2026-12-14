@@ -110,6 +110,34 @@
  *               type: number
  *               description: Total time in seconds
  *               example: 3600
+ *         githubIssue:
+ *           type: object
+ *           nullable: true
+ *           description: Linked GitHub issue (set by board ↔ repository issue sync)
+ *           properties:
+ *             repository:
+ *               type: string
+ *               description: Repository of the issue (owner/repo)
+ *               example: octocat/hello-world
+ *             number:
+ *               type: number
+ *               description: Issue number
+ *               example: 42
+ *             state:
+ *               type: string
+ *               enum: [open, completed, not_planned]
+ *               description: Last known issue state
+ *             pending:
+ *               type: boolean
+ *               description: Whether a GitHub state change is waiting to be applied to the card
+ *             contentHash:
+ *               type: string
+ *               nullable: true
+ *               description: Hash of the last title and description sent to GitHub
+ *             updatedAt:
+ *               type: string
+ *               format: date-time
+ *               description: Latest GitHub updated_at seen for the issue
  *         commentsTotal:
  *           type: number
  *           default: 0
@@ -182,6 +210,10 @@ module.exports = {
     },
     stopwatch: {
       type: 'json',
+    },
+    githubIssue: {
+      type: 'json',
+      columnName: 'github_issue',
     },
     commentsTotal: {
       type: 'number',

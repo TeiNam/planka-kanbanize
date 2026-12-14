@@ -72,6 +72,13 @@ const getByProjectIds = (projectIds, { sort = ['position', 'id'] } = {}) =>
 
 const getOneById = (id) => Board.findOne(id);
 
+const getAllGithubLinked = () =>
+  defaultFind({
+    githubRepository: {
+      '!=': null,
+    },
+  });
+
 const updateOne = (criteria, values) => Board.updateOne(criteria).set({ ...values });
 
 // 카드 말머리 순번을 원자적으로 점유한다.
@@ -101,6 +108,7 @@ module.exports = {
   getByProjectId,
   getByProjectIds,
   getOneById,
+  getAllGithubLinked,
   updateOne,
   claimCardPrefixNumber,
   deleteOne,
