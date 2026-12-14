@@ -1,0 +1,442 @@
+// MCP 도구 테스트 — InMemory 전송으로 실제 MCP 클라이언트가 도구를 부르는 것처럼 확인한다
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+
+import { PlankaApiError, createPlankaClient } from '../src/planka-client.js';
+import { registerTools } from '../src/tools.js';
+
+const API_KEY = 'abcd1234_secretsecretsecretsecretsecretse';
+
+// "METHOD 경로" 별 응답을 정해 두는 가짜 Planka 클라이언트
+const createFakeClient = (routes) => {
+  const calls = [];
+
+  return {
+    calls,
+    async request(method, path, options = {}) {
+      calls.push({ method, path, ...options });
+      const route = routes[`${method} ${path}`];
+
+      if (!route) {
+        throw new PlankaApiError({ status: 404, code: 'E_NOT_FOUND', message: 'Not found' });
+      }
+
+      return typeof route === 'function' ? route(options) : route;
+    },
+  };
+};
+
+const connect = async (client, { catalog = [], githubWaitMs = 3000 } = {}) => {
+  const server = new McpServer({ name: 'planka-test', version: '0.0.0' });
+  registerTools(server, { client, catalog, sleep: async () => {}, githubWaitMs });
+
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const mcpClient = new Client({ name: 'test-client', version: '0.0.0' });
+  await Promise.all([server.connect(serverTransport), mcpClient.connect(clientTransport)]);
+
+  return mcpClient;
+};
+
+const call = async (mcpClient, name, args = {}) => {
+  const result = await mcpClient.callTool({ name, arguments: args });
+  const { text } = result.content[0];
+
+  return { isError: !!result.isError, text, data: result.isError ? null : JSON.parse(text) };
+};
+
+const LINKED_CARD_ROUTES = {
+  'POST /api/lists/10/cards': ({ body }) => ({
+    item: { id: '100', boardId: '1', listId: '10', name: body.name, githubIssue: null },
+  }),
+  'GET /api/bootstrap': { item: { isGithubSyncEnabled: true } },
+  'GET /api/boards/1': { item: { id: '1', githubRepository: 'o/r' }, included: {} },
+};
+
+describe('registerTools', () => {
+  it('도구 7개를 등록하고 범용 요청은 파괴적일 수 있다고 알린다', async () => {
+    const mcpClient = await connect(createFakeClient({}));
+
+    const { tools } = await mcpClient.listTools();
+
+    assert.deepEqual(tools.map(({ name }) => name).sort(), [
+      'planka_add_comment',
+      'planka_create_card',
+      'planka_get_board',
+      'planka_list_endpoints',
+      'planka_list_projects',
+      'planka_request',
+      'planka_update_card',
+    ]);
+    assert.equal(
+      tools.find(({ name }) => name === 'planka_request').annotations.destructiveHint,
+      true,
+    );
+    assert.equal(
+      tools.find(({ name }) => name === 'planka_get_board').annotations.readOnlyHint,
+      true,
+    );
+    // 이름·설명을 덮어쓰거나 지울 수 있으므로 추가만 하는 도구가 아니다
+    assert.equal(
+      tools.find(({ name }) => name === 'planka_update_card').annotations.destructiveHint,
+      true,
+    );
+  });
+
+  it('planka_list_projects 는 프로젝트마다 보드를 묶어 돌려준다', async () => {
+    const client = createFakeClient({
+      'GET /api/projects': {
+        items: [{ id: 'p1', name: '프로젝트' }],
+        included: {
+          boards: [
+            { id: 'b1', projectId: 'p1', name: '보드', githubRepository: 'o/r' },
+            { id: 'b2', projectId: 'p2', name: '다른 프로젝트 보드' },
+          ],
+        },
+      },
+    });
+    const mcpClient = await connect(client);
+
+    const { data } = await call(mcpClient, 'planka_list_projects');
+
+    assert.deepEqual(data, {
+      projects: [
+        {
+          id: 'p1',
+          name: '프로젝트',
+          boards: [{ id: 'b1', name: '보드', githubRepository: 'o/r' }],
+        },
+      ],
+    });
+  });
+
+  it('planka_get_board 는 연결 저장소·리스트·카드(이슈 번호)·라벨 요약을 돌려준다', async () => {
+    const client = createFakeClient({
+      'GET /api/boards/1': {
+        item: {
+          id: '1',
+          projectId: 'p1',
+          name: '보드',
+          githubRepository: 'o/r',
+          githubSyncedAt: null,
+        },
+        included: {
+          lists: [{ id: '10', name: '할 일', type: 'task', position: 65536, extra: 'x' }],
+          cards: [
+            {
+              id: '100',
+              name: '카드',
+              listId: '10',
+              dueDate: null,
+              description: '긴 설명',
+              githubIssue: { repository: 'o/r', number: 7, state: 'open', pending: false },
+            },
+            { id: '101', name: '이슈 없음', listId: '10', githubIssue: null },
+          ],
+          labels: [{ id: 'l1', name: '버그', color: 'berry-red', boardId: '1' }],
+        },
+      },
+    });
+    const mcpClient = await connect(client);
+
+    const { data } = await call(mcpClient, 'planka_get_board', { boardId: '1' });
+
+    assert.deepEqual(data, {
+      board: {
+        id: '1',
+        projectId: 'p1',
+        name: '보드',
+        githubRepository: 'o/r',
+        githubSyncedAt: null,
+      },
+      lists: [{ id: '10', name: '할 일', type: 'task', position: 65536, parentListId: null }],
+      cards: [
+        {
+          id: '100',
+          name: '카드',
+          listId: '10',
+          dueDate: null,
+          githubIssue: { number: 7, state: 'open', pending: false },
+        },
+        { id: '101', name: '이슈 없음', listId: '10', dueDate: null, githubIssue: null },
+      ],
+      labels: [{ id: 'l1', name: '버그', color: 'berry-red' }],
+    });
+  });
+
+  it('planka_create_card 는 연결된 보드에서 이슈 번호가 저장될 때까지 기다려 돌려준다', async () => {
+    let cardReads = 0;
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/cards/100': () => {
+        cardReads += 1;
+        return {
+          item: {
+            id: '100',
+            githubIssue:
+              cardReads < 2
+                ? null
+                : { repository: 'o/r', number: 7, state: 'open', pending: false },
+          },
+        };
+      },
+    });
+    const mcpClient = await connect(client);
+
+    const { data } = await call(mcpClient, 'planka_create_card', {
+      listId: '10',
+      name: '버그 고치기',
+    });
+
+    assert.deepEqual(client.calls[0], {
+      method: 'POST',
+      path: '/api/lists/10/cards',
+      body: { type: 'project', name: '버그 고치기', position: 65536 },
+    });
+    assert.equal(data.card.id, '100');
+    assert.deepEqual(data.githubIssue, {
+      repository: 'o/r',
+      number: 7,
+      state: 'open',
+      url: 'https://github.com/o/r/issues/7',
+    });
+  });
+
+  it('planka_create_card 는 GitHub 에 연결 안 된 보드면 기다리지 않는다', async () => {
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/boards/1': { item: { id: '1', githubRepository: null }, included: {} },
+    });
+    const mcpClient = await connect(client);
+
+    const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: '할 일' });
+
+    assert.equal(data.githubIssue, null);
+    assert.ok(!client.calls.some(({ path }) => path === '/api/cards/100'));
+  });
+
+  it('planka_create_card 는 서버 동기화가 꺼져 있으면 보드를 읽지도 않는다', async () => {
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/bootstrap': { item: { isGithubSyncEnabled: false } },
+    });
+    const mcpClient = await connect(client);
+
+    const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: '할 일' });
+
+    assert.equal(data.githubIssue, null);
+    assert.ok(!client.calls.some(({ path }) => path.startsWith('/api/boards/')));
+  });
+
+  it('planka_create_card 는 제한 시간 안에 이슈가 없으면 githubIssue null 과 안내를 준다', async () => {
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/cards/100': { item: { id: '100', githubIssue: null } },
+    });
+    const mcpClient = await connect(client, { githubWaitMs: 3000 });
+
+    const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: '할 일' });
+
+    assert.equal(data.githubIssue, null);
+    assert.match(data.note, /GitHub issue/);
+    assert.equal(client.calls.filter(({ path }) => path === '/api/cards/100').length, 3);
+  });
+
+  it('planka_create_card 는 카드를 만든 뒤 이슈 확인이 실패해도 오류 대신 카드 id 를 돌려준다', async () => {
+    // 오류로 돌려주면 에이전트가 다시 만들어 카드·이슈가 겹친다
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/cards/100': () => {
+        throw new PlankaApiError({ status: 502, code: null, message: 'Bad gateway' });
+      },
+    });
+    const mcpClient = await connect(client);
+
+    const { isError, data } = await call(mcpClient, 'planka_create_card', {
+      listId: '10',
+      name: '할 일',
+    });
+
+    assert.equal(isError, false);
+    assert.equal(data.card.id, '100');
+    assert.equal(data.githubIssue, null);
+    assert.match(data.note, /Do not create it again/);
+    assert.equal(client.calls.filter(({ method }) => method === 'POST').length, 1);
+  });
+
+  it('planka_update_card 는 listId 만 오면 위치를 65536 으로 채운다', async () => {
+    const client = createFakeClient({
+      'PATCH /api/cards/100': ({ body }) => ({ item: { id: '100', listId: body.listId } }),
+    });
+    const mcpClient = await connect(client);
+
+    await call(mcpClient, 'planka_update_card', { cardId: '100', listId: '20' });
+
+    assert.deepEqual(client.calls[0].body, { listId: '20', position: 65536 });
+  });
+
+  it('planka_update_card 는 바꿀 값이 없으면 요청하지 않고 오류를 돌려준다', async () => {
+    const client = createFakeClient({});
+    const mcpClient = await connect(client);
+
+    const result = await call(mcpClient, 'planka_update_card', { cardId: '100' });
+
+    assert.equal(result.isError, true);
+    assert.equal(client.calls.length, 0);
+  });
+
+  it('planka_add_comment 는 카드에 댓글을 단다', async () => {
+    const client = createFakeClient({
+      'POST /api/cards/100/comments': ({ body }) => ({
+        item: { id: 'c1', cardId: '100', ...body },
+      }),
+    });
+    const mcpClient = await connect(client);
+
+    const { data } = await call(mcpClient, 'planka_add_comment', {
+      cardId: '100',
+      text: 'PR 올림',
+    });
+
+    assert.deepEqual(client.calls[0].body, { text: 'PR 올림' });
+    assert.equal(data.comment.text, 'PR 올림');
+  });
+
+  it('id 자리에 숫자가 아닌 값은 요청 전에 막는다', async () => {
+    const client = createFakeClient({});
+    const mcpClient = await connect(client);
+
+    const result = await call(mcpClient, 'planka_get_board', { boardId: '1/../../config' });
+
+    assert.equal(result.isError, true);
+    assert.equal(client.calls.length, 0);
+  });
+
+  it('planka_list_endpoints 는 검색어로 거른 엔드포인트를 줄마다 하나씩 돌려준다', async () => {
+    const catalog = [
+      {
+        method: 'POST',
+        path: '/api/lists/:listId/cards',
+        action: 'cards/create',
+        summary: 'Create card',
+      },
+      { method: 'GET', path: '/api/projects', action: 'projects/index', summary: 'Get projects' },
+    ];
+    const mcpClient = await connect(createFakeClient({}), { catalog });
+
+    const result = await mcpClient.callTool({
+      name: 'planka_list_endpoints',
+      arguments: { query: 'card' },
+    });
+
+    assert.equal(
+      result.content[0].text,
+      'POST /api/lists/:listId/cards — Create card (cards/create)',
+    );
+  });
+
+  it('planka_list_endpoints 는 목록을 못 읽었으면 오류로 알린다', async () => {
+    const mcpClient = await connect(createFakeClient({}), { catalog: null });
+
+    const result = await call(mcpClient, 'planka_list_endpoints');
+
+    assert.equal(result.isError, true);
+    assert.match(result.text, /catalog/);
+  });
+});
+
+describe('planka_request (실제 REST 클라이언트 + 가짜 fetch)', () => {
+  const connectWithFetch = (fetchImpl) =>
+    connect(createPlankaClient({ baseUrl: 'http://planka:1337', apiKey: API_KEY, fetchImpl }));
+
+  it('위험한 경로는 fetch 전에 오류 결과로 돌려준다', async () => {
+    const calls = [];
+    const mcpClient = await connectWithFetch(async (...args) => {
+      calls.push(args);
+      return new Response('{}', { status: 200 });
+    });
+
+    for (const path of ['/api/../config', '//evil.com/x', 'https://evil.com/api/x', '/api/x?y=1']) {
+      // eslint-disable-next-line no-await-in-loop
+      const result = await call(mcpClient, 'planka_request', { method: 'GET', path });
+
+      assert.equal(result.isError, true, path);
+      assert.match(result.text, /Invalid path/);
+    }
+
+    assert.equal(calls.length, 0);
+  });
+
+  it('서버 4xx 는 status·code·message·problems 를 담은 오류 결과', async () => {
+    const mcpClient = await connectWithFetch(
+      async () =>
+        new Response(
+          JSON.stringify({
+            code: 'E_MISSING_OR_INVALID_PARAMS',
+            message: 'Missing params',
+            problems: ['"name" is required'],
+          }),
+          { status: 400 },
+        ),
+    );
+
+    const result = await call(mcpClient, 'planka_request', {
+      method: 'POST',
+      path: '/api/lists/1/cards',
+      body: {},
+    });
+
+    assert.equal(result.isError, true);
+    assert.deepEqual(JSON.parse(result.text), {
+      error: 'Missing params',
+      status: 400,
+      code: 'E_MISSING_OR_INVALID_PARAMS',
+      problems: ['"name" is required'],
+    });
+  });
+
+  it('서버가 꺼져 있어도 오류 결과만 돌려주고(키 없이) 다음 호출을 계속 받는다', async () => {
+    let isDown = true;
+    const mcpClient = await connectWithFetch(async () => {
+      if (isDown) {
+        throw new TypeError(`fetch failed ${API_KEY}`, {
+          cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+        });
+      }
+
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    });
+
+    const down = await call(mcpClient, 'planka_request', { method: 'GET', path: '/api/projects' });
+    isDown = false;
+    const up = await call(mcpClient, 'planka_request', { method: 'GET', path: '/api/projects' });
+
+    assert.equal(down.isError, true);
+    assert.match(down.text, /ECONNREFUSED/);
+    assert.ok(!down.text.includes(API_KEY));
+    assert.deepEqual(up.data, { items: [] });
+  });
+
+  it('쿼리와 본문을 그대로 넘긴다', async () => {
+    const calls = [];
+    const mcpClient = await connectWithFetch(async (url, options) => {
+      calls.push({ url, options });
+      return new Response(JSON.stringify({ item: { id: '1' } }), { status: 200 });
+    });
+
+    const result = await call(mcpClient, 'planka_request', {
+      method: 'PATCH',
+      path: '/api/cards/1',
+      query: { a: 1 },
+      body: { name: 'x' },
+    });
+
+    assert.deepEqual(result.data, { item: { id: '1' } });
+    assert.equal(calls[0].url, 'http://planka:1337/api/cards/1?a=1');
+    assert.equal(calls[0].options.body, JSON.stringify({ name: 'x' }));
+  });
+});

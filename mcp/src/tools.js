@@ -1,0 +1,318 @@
+// Planka MCP 도구. 자주 쓰는 흐름은 짧은 전용 도구로, 나머지 모든 REST 동작은 목록 + 범용 요청으로 덮는다.
+// 도구가 내는 문구(설명·오류)는 모델이 읽으므로 영어로 쓴다.
+
+import { z } from 'zod';
+
+import { filterEndpoints } from './endpoints.js';
+import { PlankaApiError } from './planka-client.js';
+
+// Planka 위치 간격 하나 = 리스트 맨 위. 같은 자리에 카드가 있으면 서버가 다시 매긴다.
+const DEFAULT_POSITION = 65536;
+const GITHUB_POLL_INTERVAL_MS = 1000;
+
+// Planka id 는 숫자 문자열(bigint). 경로 조각으로 쓰이므로 숫자만 받는다.
+const id = (description) =>
+  z.string().regex(/^\d+$/, 'must be a numeric Planka id').describe(description);
+
+const READ_ONLY = { readOnlyHint: true };
+// 새로 만들기만 하는 도구
+const WRITE = { readOnlyHint: false, destructiveHint: false };
+// 있는 값을 덮어쓰거나 지울 수 있는 도구
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true };
+
+const toTextResult = (text) => ({ content: [{ type: 'text', text }] });
+
+const toErrorResult = (error) => {
+  const text =
+    error instanceof PlankaApiError
+      ? JSON.stringify(
+          {
+            error: error.message,
+            status: error.status,
+            code: error.code,
+            problems: error.problems,
+          },
+          null,
+          2,
+        )
+      : error.message;
+
+  return { ...toTextResult(text), isError: true };
+};
+
+// 실패는 모델이 읽고 고칠 수 있는 오류 결과로 돌려준다(MCP 프로세스는 계속 산다)
+const handle = (fn) => async (args) => {
+  try {
+    const result = await fn(args);
+    return toTextResult(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+  } catch (error) {
+    return toErrorResult(error);
+  }
+};
+
+const presentGithubIssue = (githubIssue) =>
+  githubIssue && {
+    repository: githubIssue.repository,
+    number: githubIssue.number,
+    state: githubIssue.state,
+    url: `https://github.com/${githubIssue.repository}/issues/${githubIssue.number}`,
+  };
+
+const presentCard = (card) => ({
+  id: card.id,
+  name: card.name,
+  listId: card.listId,
+  dueDate: card.dueDate ?? null,
+  githubIssue: card.githubIssue
+    ? {
+        number: card.githubIssue.number,
+        state: card.githubIssue.state,
+        pending: card.githubIssue.pending,
+      }
+    : null,
+});
+
+const presentBoard = ({ item, included = {} }) => ({
+  board: {
+    id: item.id,
+    projectId: item.projectId,
+    name: item.name,
+    githubRepository: item.githubRepository ?? null,
+    githubSyncedAt: item.githubSyncedAt ?? null,
+  },
+  lists: (included.lists || []).map((list) => ({
+    id: list.id,
+    name: list.name,
+    type: list.type,
+    position: list.position,
+    parentListId: list.parentListId ?? null,
+  })),
+  cards: (included.cards || []).map(presentCard),
+  labels: (included.labels || []).map(({ id: labelId, name, color }) => ({
+    id: labelId,
+    name,
+    color,
+  })),
+});
+
+const presentProjects = ({ items, included = {} }) => ({
+  projects: items.map((project) => ({
+    id: project.id,
+    name: project.name,
+    boards: (included.boards || [])
+      .filter(({ projectId }) => projectId === project.id)
+      .map((board) => ({
+        id: board.id,
+        name: board.name,
+        githubRepository: board.githubRepository ?? null,
+      })),
+  })),
+});
+
+const omitUndefined = (values) =>
+  Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+
+export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) => {
+  // 서버에 토큰이 있고 보드가 저장소에 연결돼 있을 때만 이슈가 생긴다
+  const isGithubSyncedBoard = async (boardId) => {
+    const { item: bootstrap } = await client.request('GET', '/api/bootstrap');
+
+    if (!bootstrap.isGithubSyncEnabled) {
+      return false;
+    }
+
+    const { item: board } = await client.request('GET', `/api/boards/${boardId}`);
+    return !!board.githubRepository;
+  };
+
+  // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다
+  const waitForGithubIssue = async (cardId) => {
+    for (let waited = 0; waited < githubWaitMs; waited += GITHUB_POLL_INTERVAL_MS) {
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(GITHUB_POLL_INTERVAL_MS);
+      // eslint-disable-next-line no-await-in-loop
+      const { item } = await client.request('GET', `/api/cards/${cardId}`);
+
+      if (item.githubIssue && Number.isInteger(item.githubIssue.number)) {
+        return item.githubIssue;
+      }
+    }
+
+    return null;
+  };
+
+  server.registerTool(
+    'planka_list_projects',
+    {
+      title: 'List projects',
+      description: 'List the Planka projects visible to the API key user, with their boards.',
+      annotations: READ_ONLY,
+    },
+    handle(async () => presentProjects(await client.request('GET', '/api/projects'))),
+  );
+
+  server.registerTool(
+    'planka_get_board',
+    {
+      title: 'Get board',
+      description:
+        'Summarize a board: linked GitHub repository, lists (id, name, type: backlog/task/closed/discard/archive/trash), cards (id, name, list, due date, GitHub issue number/state) and labels.',
+      inputSchema: { boardId: id('Board id') },
+      annotations: READ_ONLY,
+    },
+    handle(async ({ boardId }) =>
+      presentBoard(await client.request('GET', `/api/boards/${boardId}`)),
+    ),
+  );
+
+  server.registerTool(
+    'planka_create_card',
+    {
+      title: 'Create card',
+      description:
+        'Create a card at the top of a list. If the board is linked to GitHub, waits up to 15 seconds for the GitHub issue and returns its number (use "Closes #<number>" in a PR to complete the card on merge).',
+      inputSchema: {
+        listId: id('List id (see planka_get_board)'),
+        name: z.string().min(1).describe('Card title'),
+        description: z.string().optional().describe('Card description (Markdown)'),
+        type: z.enum(['project', 'story']).default('project').describe('Card type'),
+        waitForGithubIssue: z
+          .boolean()
+          .default(true)
+          .describe('Wait for the GitHub issue number when the board is linked'),
+      },
+      annotations: WRITE,
+    },
+    handle(async ({ listId, name, description, type, waitForGithubIssue: shouldWait }) => {
+      const { item: card } = await client.request('POST', `/api/lists/${listId}/cards`, {
+        body: omitUndefined({ type, name, description, position: DEFAULT_POSITION }),
+      });
+
+      // 카드는 이미 만들어졌다. 여기서 오류를 내면 에이전트가 다시 만들어 카드·이슈가 겹친다.
+      try {
+        if (!shouldWait || !(await isGithubSyncedBoard(card.boardId))) {
+          return { card: presentCard(card), githubIssue: presentGithubIssue(card.githubIssue) };
+        }
+
+        const githubIssue = await waitForGithubIssue(card.id);
+
+        return {
+          card: presentCard({ ...card, githubIssue }),
+          githubIssue: presentGithubIssue(githubIssue),
+          ...(!githubIssue && {
+            note: 'GitHub issue not created yet; read the card later with planka_request GET /api/cards/<id>.',
+          }),
+        };
+      } catch (error) {
+        return {
+          card: presentCard(card),
+          githubIssue: null,
+          note: `Card created, but checking its GitHub issue failed (${error.message}). Do not create it again; read it later with planka_request GET /api/cards/${card.id}.`,
+        };
+      }
+    }),
+  );
+
+  server.registerTool(
+    'planka_update_card',
+    {
+      title: 'Update or move card',
+      description:
+        'Update a card or move it to another list on the same board (listId). Moving without a position puts it at the top. Moving to a closed list completes it (and closes the linked GitHub issue).',
+      inputSchema: {
+        cardId: id('Card id'),
+        name: z.string().min(1).optional(),
+        description: z.string().nullable().optional().describe('Markdown, null to clear'),
+        listId: id('Target list id on the same board').optional(),
+        position: z.number().min(0).optional(),
+        dueDate: z.string().nullable().optional().describe('ISO 8601 date-time, null to clear'),
+      },
+      annotations: DESTRUCTIVE,
+    },
+    handle(async ({ cardId, listId, position, ...rest }) => {
+      const body = omitUndefined({
+        ...rest,
+        listId,
+        position: listId !== undefined && position === undefined ? DEFAULT_POSITION : position,
+      });
+
+      if (Object.keys(body).length === 0) {
+        throw new Error(
+          'Nothing to update: pass at least one of name, description, listId, position, dueDate.',
+        );
+      }
+
+      const { item } = await client.request('PATCH', `/api/cards/${cardId}`, { body });
+      return { card: presentCard(item) };
+    }),
+  );
+
+  server.registerTool(
+    'planka_add_comment',
+    {
+      title: 'Add comment',
+      description: 'Add a comment to a card (Markdown).',
+      inputSchema: { cardId: id('Card id'), text: z.string().min(1) },
+      annotations: WRITE,
+    },
+    handle(async ({ cardId, text }) => {
+      const { item } = await client.request('POST', `/api/cards/${cardId}/comments`, {
+        body: { text },
+      });
+
+      return { comment: { id: item.id, cardId: item.cardId, text: item.text } };
+    }),
+  );
+
+  server.registerTool(
+    'planka_list_endpoints',
+    {
+      title: 'List REST endpoints',
+      description:
+        'List every Planka REST endpoint (method, path, summary, controller action) to call with planka_request. Filter with a case-insensitive query such as "card", "label" or "POST /api/boards".',
+      inputSchema: { query: z.string().optional().describe('Filter text') },
+      annotations: READ_ONLY,
+    },
+    handle(async ({ query }) => {
+      if (!catalog) {
+        throw new Error(
+          'Endpoint catalog unavailable: run the MCP server from the Planka repository (it reads server/config/routes.js).',
+        );
+      }
+
+      return filterEndpoints(catalog, query)
+        .map(
+          ({ method, path, action, summary }) =>
+            `${method} ${path} — ${summary || '(no summary)'} (${action})`,
+        )
+        .join('\n');
+    }),
+  );
+
+  server.registerTool(
+    'planka_request',
+    {
+      title: 'Call any REST endpoint',
+      description:
+        'Call any Planka REST endpoint listed by planka_list_endpoints, as the API key user. Replace :params in the path with ids; pass query parameters in "query", not in the path. Can create, change or delete data.',
+      inputSchema: {
+        method: z.enum(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']),
+        path: z.string().describe('Path starting with /api/, e.g. /api/cards/123'),
+        query: z
+          .record(
+            z.string(),
+            z.union([
+              z.string(),
+              z.number(),
+              z.boolean(),
+              z.array(z.union([z.string(), z.number()])),
+            ]),
+          )
+          .optional(),
+        body: z.record(z.string(), z.unknown()).optional().describe('JSON body'),
+      },
+      annotations: DESTRUCTIVE,
+    },
+    handle(async ({ method, path, query, body }) => client.request(method, path, { query, body })),
+  );
+};
