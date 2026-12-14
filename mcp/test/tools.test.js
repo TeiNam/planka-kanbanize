@@ -18,7 +18,12 @@ const createFakeClient = (routes) => {
 
   return {
     calls,
-    async request(method, path, options = {}) {
+    async request(method, path, { signal, ...options } = {}) {
+      // 실제 클라이언트처럼 이미 취소된 요청은 보내지 않는다
+      if (signal && signal.aborted) {
+        throw new Error(`${method} ${path} cancelled; the request was not sent`);
+      }
+
       calls.push({ method, path, ...options });
       const route = routes[`${method} ${path}`];
 
@@ -26,7 +31,7 @@ const createFakeClient = (routes) => {
         throw new PlankaApiError({ status: 404, code: 'E_NOT_FOUND', message: 'Not found' });
       }
 
-      return typeof route === 'function' ? route(options) : route;
+      return typeof route === 'function' ? route({ ...options, signal }) : route;
     },
   };
 };
@@ -106,6 +111,18 @@ describe('registerTools', () => {
       tools.find(({ name }) => name === 'planka_update_card').annotations.destructiveHint,
       true,
     );
+  });
+
+  it('안내 문구: 다른 저장소 PR 에서도 닫히는 Closes, 멈춘 동기화 예외, 내부 엔드포인트 제외', async () => {
+    const mcpClient = await connect(createFakeClient({}));
+
+    const { tools } = await mcpClient.listTools();
+    const describe_ = (toolName) => tools.find(({ name }) => name === toolName).description;
+
+    // "Closes #12" 는 PR 이 있는 저장소의 #12 를 닫는다(카드 이슈가 다른 저장소면 엉뚱한 이슈)
+    assert.match(describe_('planka_create_card'), /Closes <owner>\/<repo>#<number>/);
+    assert.match(describe_('planka_update_card'), /githubSyncError/);
+    assert.match(describe_('planka_list_endpoints'), /\/api\/_internal\//);
   });
 
   it('planka_list_projects 는 프로젝트마다 보드를 묶어 돌려준다', async () => {
@@ -398,6 +415,69 @@ describe('registerTools', () => {
     assert.equal(client.calls.filter(({ method }) => method === 'POST').length, 1);
   });
 
+  it('planka_create_card 를 취소하면 리스트를 읽던 중이었어도 카드를 만들지 않는다', async () => {
+    let releaseList;
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/lists/10': () =>
+        new Promise((resolve) => {
+          releaseList = () => resolve(EMPTY_LIST_10);
+        }),
+    });
+    const mcpClient = await connect(client);
+    const controller = new AbortController();
+    const settle = () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+
+    const pending = mcpClient.callTool(
+      { name: 'planka_create_card', arguments: { listId: '10', name: '취소한 카드' } },
+      undefined,
+      { signal: controller.signal },
+    );
+    await settle();
+    controller.abort();
+    await assert.rejects(pending);
+    // 취소 알림이 서버에 닿은 뒤 리스트 조회가 끝난다
+    await settle();
+    releaseList();
+    await settle();
+
+    assert.ok(!client.calls.some(({ method }) => method === 'POST'));
+  });
+
+  it('planka_create_card 의 이슈 대기는 마감에 걸린 조회도 끊어 제한 시간 안에 돌려준다', async () => {
+    // 실제 시간으로 잰다: 첫 조회는 1초 뒤 시작해 3초 걸리고, 대기 상한은 1.5초다
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/cards/100': ({ signal }) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve({ item: { id: '100', githubIssue: null } }), 3000);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          });
+        }),
+    });
+    const realClock = {
+      now: Date.now,
+      sleep: (ms) =>
+        new Promise((resolve) => {
+          setTimeout(resolve, ms);
+        }),
+    };
+    const mcpClient = await connect(client, { githubWaitMs: 1500, clock: realClock });
+    const startedAt = Date.now();
+
+    const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: 'A' });
+    const elapsed = Date.now() - startedAt;
+
+    assert.equal(data.githubIssue, null);
+    assert.match(data.note, /not created yet/);
+    assert.ok(elapsed < 2500, `${elapsed}ms`);
+  });
+
   it('planka_update_card 는 위치 없이 옮기면 옮길 리스트 맨 위(자기 자신 제외)로 보낸다', async () => {
     const client = createFakeClient({
       'GET /api/lists/20': {
@@ -487,6 +567,7 @@ describe('registerTools', () => {
 
     assert.ok(text.length < 110000, String(text.length));
     assert.match(text, /truncated/);
+    assert.match(text, /not valid JSON/);
     assert.match(text, /succeeded/);
   });
 
@@ -561,6 +642,19 @@ describe('planka_request (실제 REST 클라이언트 + 가짜 fetch)', () => {
     }
 
     assert.equal(calls.length, 0);
+  });
+
+  it('오류 결과도 길이 상한을 넘지 않는다(잘못된 긴 경로를 그대로 되돌려주지 않음)', async () => {
+    const mcpClient = await connectWithFetch(async () => new Response('{}', { status: 200 }));
+
+    const result = await call(mcpClient, 'planka_request', {
+      method: 'GET',
+      path: 'x'.repeat(100001),
+    });
+
+    assert.equal(result.isError, true);
+    assert.ok(result.text.length < 101000, String(result.text.length));
+    assert.match(result.text, /truncated/);
   });
 
   it('서버 4xx 는 status·code·message·problems 를 담은 오류 결과', async () => {

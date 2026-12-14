@@ -38,6 +38,17 @@ describe('src/index.js', () => {
     assert.ok(!stderr.includes('pass@'));
   });
 
+  it('PLANKA_URL 이 원격 http 면 키가 암호화 없이 간다고 경고하고(주소는 찍지 않음), 로컬 http 는 경고하지 않는다', () => {
+    const remote = run({ PLANKA_API_KEY: API_KEY, PLANKA_URL: 'http://planka.example.com' });
+    const local = ['http://localhost:1337', 'http://127.0.0.1:1337', 'http://[::1]:1337'].map(
+      (url) => run({ PLANKA_API_KEY: API_KEY, PLANKA_URL: url }),
+    );
+
+    assert.match(remote.stderr, /unencrypted/);
+    assert.ok(!remote.stderr.includes('planka.example.com'));
+    local.forEach(({ stderr }) => assert.doesNotMatch(stderr, /unencrypted/));
+  });
+
   describe('가짜 Planka 서버 상대', () => {
     let httpServer;
     let baseUrl;
