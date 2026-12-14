@@ -6,9 +6,13 @@ import { z } from 'zod';
 import { filterEndpoints } from './endpoints.js';
 import { PlankaApiError } from './planka-client.js';
 
-// Planka 위치 간격 하나 = 리스트 맨 위. 같은 자리에 카드가 있으면 서버가 다시 매긴다.
-const DEFAULT_POSITION = 65536;
+// Planka 위치 간격. 빈 리스트의 첫 카드 자리이고, 겹치는 위치는 서버가 다시 매긴다.
+const POSITION_GAP = 65536;
 const GITHUB_POLL_INTERVAL_MS = 1000;
+// 도구 결과 상한(문자). 보드 전체 같은 큰 응답이 모델 문맥을 덮지 않게 한다.
+const MAX_RESULT_CHARS = 100000;
+// 서버(schedule-card-sync)와 같은 규칙: 이 오류만 카드 → 이슈 반영을 멈추지 않는다
+const NON_BLOCKING_SYNC_ERRORS = ['linkedUserUnavailable'];
 
 // Planka id 는 숫자 문자열(bigint). 경로 조각으로 쓰이므로 숫자만 받는다.
 const id = (description) =>
@@ -40,23 +44,34 @@ const toErrorResult = (error) => {
   return { ...toTextResult(text), isError: true };
 };
 
+// 잘라도 요청은 이미 끝났다. 쓰기 요청을 실패로 알고 다시 보내지 않게 성공했다고 밝힌다.
+const truncate = (text) =>
+  text.length <= MAX_RESULT_CHARS
+    ? text
+    : `${text.slice(0, MAX_RESULT_CHARS)}\n…[truncated: showing ${MAX_RESULT_CHARS} of ${text.length} characters. The request itself succeeded; read less with a narrower endpoint or query.]`;
+
 // 실패는 모델이 읽고 고칠 수 있는 오류 결과로 돌려준다(MCP 프로세스는 계속 산다)
 const handle = (fn) => async (args) => {
   try {
     const result = await fn(args);
-    return toTextResult(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+    return toTextResult(
+      truncate(typeof result === 'string' ? result : JSON.stringify(result, null, 2)),
+    );
   } catch (error) {
     return toErrorResult(error);
   }
 };
 
+// 번호가 없으면 링크를 만들 수 없다(/issues/null)
 const presentGithubIssue = (githubIssue) =>
-  githubIssue && {
-    repository: githubIssue.repository,
-    number: githubIssue.number,
-    state: githubIssue.state,
-    url: `https://github.com/${githubIssue.repository}/issues/${githubIssue.number}`,
-  };
+  githubIssue && Number.isInteger(githubIssue.number)
+    ? {
+        repository: githubIssue.repository,
+        number: githubIssue.number,
+        state: githubIssue.state,
+        url: `https://github.com/${githubIssue.repository}/issues/${githubIssue.number}`,
+      }
+    : null;
 
 const presentCard = (card) => ({
   id: card.id,
@@ -79,6 +94,7 @@ const presentBoard = ({ item, included = {} }) => ({
     name: item.name,
     githubRepository: item.githubRepository ?? null,
     githubSyncedAt: item.githubSyncedAt ?? null,
+    githubSyncError: item.githubSyncError ?? null,
   },
   lists: (included.lists || []).map((list) => ({
     id: list.id,
@@ -112,24 +128,37 @@ const presentProjects = ({ items, included = {} }) => ({
 const omitUndefined = (values) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 
-export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) => {
-  // 서버에 토큰이 있고 보드가 저장소에 연결돼 있을 때만 이슈가 생긴다
-  const isGithubSyncedBoard = async (boardId) => {
+export const registerTools = (server, { client, catalog, sleep, now = Date.now, githubWaitMs }) => {
+  // 화면과 같은 규칙: 맨 위 카드 위치의 절반, 빈 리스트면 간격 하나
+  const getTopPosition = async (listId, excludedCardId) => {
+    const { included = {} } = await client.request('GET', `/api/lists/${listId}`);
+    const top = (included.cards || [])
+      .filter(({ id: cardId, position }) => cardId !== excludedCardId && Number.isFinite(position))
+      .reduce((min, { position }) => Math.min(min, position), Infinity);
+
+    return Number.isFinite(top) ? top / 2 : POSITION_GAP;
+  };
+
+  // 서버에 토큰이 있고 보드가 저장소에 연결돼 있을 때만 이슈가 생긴다. 그런 보드면 보드, 아니면 null.
+  const getGithubLinkedBoard = async (boardId) => {
     const { item: bootstrap } = await client.request('GET', '/api/bootstrap');
 
     if (!bootstrap.isGithubSyncEnabled) {
-      return false;
+      return null;
     }
 
     const { item: board } = await client.request('GET', `/api/boards/${boardId}`);
-    return !!board.githubRepository;
+    return board.githubRepository ? board : null;
   };
 
-  // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다
+  // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다.
+  // 마감에는 요청에 걸린 시간도 들어간다.
   const waitForGithubIssue = async (cardId) => {
-    for (let waited = 0; waited < githubWaitMs; waited += GITHUB_POLL_INTERVAL_MS) {
+    const deadline = now() + githubWaitMs;
+
+    while (now() < deadline) {
       // eslint-disable-next-line no-await-in-loop
-      await sleep(GITHUB_POLL_INTERVAL_MS);
+      await sleep(Math.min(GITHUB_POLL_INTERVAL_MS, deadline - now()));
       // eslint-disable-next-line no-await-in-loop
       const { item } = await client.request('GET', `/api/cards/${cardId}`);
 
@@ -156,7 +185,7 @@ export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) 
     {
       title: 'Get board',
       description:
-        'Summarize a board: linked GitHub repository, lists (id, name, type: backlog/task/closed/discard/archive/trash), cards (id, name, list, due date, GitHub issue number/state) and labels.',
+        'Summarize a board: linked GitHub repository and sync error (githubSyncError, null when healthy), lists (id, name, type: backlog/task/closed/discard/archive/trash), cards (id, name, list, due date, GitHub issue number/state) and labels.',
       inputSchema: { boardId: id('Board id') },
       annotations: READ_ONLY,
     },
@@ -184,14 +213,26 @@ export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) 
       annotations: WRITE,
     },
     handle(async ({ listId, name, description, type, waitForGithubIssue: shouldWait }) => {
+      const position = await getTopPosition(listId);
       const { item: card } = await client.request('POST', `/api/lists/${listId}/cards`, {
-        body: omitUndefined({ type, name, description, position: DEFAULT_POSITION }),
+        body: omitUndefined({ type, name, description, position }),
       });
 
       // 카드는 이미 만들어졌다. 여기서 오류를 내면 에이전트가 다시 만들어 카드·이슈가 겹친다.
       try {
-        if (!shouldWait || !(await isGithubSyncedBoard(card.boardId))) {
+        const board = shouldWait ? await getGithubLinkedBoard(card.boardId) : null;
+
+        if (!board) {
           return { card: presentCard(card), githubIssue: presentGithubIssue(card.githubIssue) };
+        }
+
+        // 서버가 이 보드의 카드 반영을 멈췄다. 기다려도 이슈가 생기지 않으므로 바로 이유를 알린다.
+        if (board.githubSyncError && !NON_BLOCKING_SYNC_ERRORS.includes(board.githubSyncError)) {
+          return {
+            card: presentCard(card),
+            githubIssue: null,
+            note: `GitHub sync is paused for this board (githubSyncError: ${board.githubSyncError}), so this card has no GitHub issue yet. A Planka admin must resolve the error (see planka_get_board).`,
+          };
         }
 
         const githubIssue = await waitForGithubIssue(card.id);
@@ -233,7 +274,10 @@ export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) 
       const body = omitUndefined({
         ...rest,
         listId,
-        position: listId !== undefined && position === undefined ? DEFAULT_POSITION : position,
+        position:
+          listId !== undefined && position === undefined
+            ? await getTopPosition(listId, cardId)
+            : position,
       });
 
       if (Object.keys(body).length === 0) {

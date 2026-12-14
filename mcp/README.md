@@ -2,6 +2,7 @@
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-yellow.svg)
 ![MCP SDK](https://img.shields.io/badge/MCP%20SDK-1.32-000000.svg)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI/CD-2088FF.svg)
 ![License](https://img.shields.io/badge/License-PLANKA%20Community-blue.svg)
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/teinam)
@@ -11,12 +12,31 @@ Claude Code 같은 MCP 클라이언트가 API 키로 Planka 를 조작하게 해
 ## Quick Start
 
 Node 20 이상, 실행 중인 Planka(기본 `http://localhost:1337`), 에이전트용 API 키가 필요하다. 키 발급 방법은 아래 [API 키 발급](#api-키-발급)에 있다.
-발급한 키를 셸 변수 `PLANKA_API_KEY` 에 넣은 뒤 레포 루트에서 실행한다.
+레포 루트에서 의존성을 설치하고 진입점의 절대 경로를 확인한다.
 
 ```bash
 npm install --prefix mcp
-claude mcp add planka -e PLANKA_URL=http://localhost:1337 -e PLANKA_API_KEY="$PLANKA_API_KEY" -- node "$PWD/mcp/src/index.js"
+echo "$PWD/mcp/src/index.js"
 ```
+
+에이전트가 일할 레포 루트에 `.mcp.json` 을 만든다. `args` 에는 위에서 찍힌 경로를 넣는다.
+
+```json
+{
+  "mcpServers": {
+    "planka": {
+      "command": "node",
+      "args": ["/path/to/planka/mcp/src/index.js"],
+      "env": {
+        "PLANKA_URL": "${PLANKA_URL:-http://localhost:1337}",
+        "PLANKA_API_KEY": "${PLANKA_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+Claude Code 는 서버를 띄울 때 `${…}` 자리를 자기 환경변수 값으로 채운다. 그래서 키는 Claude Code 를 실행하는 셸의 `PLANKA_API_KEY` 에만 두고, 이 파일과 명령행에는 남기지 않는다.
 
 Claude Code 에서 `planka_list_endpoints` 를 `github-link` 로 거르면 이렇게 나온다.
 
@@ -40,9 +60,9 @@ API 로도 발급할 수 있다. 관리자 전용 `POST /api/users/:id/api-key` 
 | 도구 | 하는 일 | 데이터 변경 |
 |------|---------|-------------|
 | `planka_list_projects` | 보이는 프로젝트와 그 보드 목록 | 없음 |
-| `planka_get_board` | 보드 요약: 연결된 GitHub 저장소, 리스트(종류 포함), 카드(GitHub 이슈 번호·상태), 라벨 | 없음 |
+| `planka_get_board` | 보드 요약: 연결된 GitHub 저장소와 동기화 오류(`githubSyncError`), 리스트(종류 포함), 카드(GitHub 이슈 번호·상태), 라벨 | 없음 |
 | `planka_create_card` | 리스트 맨 위에 카드를 만든다. GitHub 에 연결된 보드면 이슈 번호를 최대 15초 기다려 함께 돌려준다 | 있음 |
-| `planka_update_card` | 이름·설명·마감일을 고치거나 같은 보드의 다른 리스트로 옮긴다. 완료 리스트로 옮기면 연결된 이슈도 닫힌다 | 있음 |
+| `planka_update_card` | 이름·설명·마감일을 고치거나 같은 보드의 다른 리스트로 옮긴다(위치를 안 주면 맨 위). 완료 리스트로 옮기면 연결된 이슈도 닫힌다 | 있음 |
 | `planka_add_comment` | 카드에 댓글을 단다 | 있음 |
 | `planka_list_endpoints` | 모든 REST 엔드포인트(메서드·경로·요약)를 검색어로 거른다 | 없음 |
 | `planka_request` | 목록의 어떤 엔드포인트든 부른다. 지우는 동작도 가능하다(`destructiveHint`) | 있을 수 있음 |
@@ -58,8 +78,8 @@ API 로도 발급할 수 있다. 관리자 전용 `POST /api/users/:id/api-key` 
 }
 ```
 
-이슈가 15초 안에 생기지 않으면 `githubIssue` 는 `null` 이고 `note` 로 나중에 확인하는 방법을 알려 준다.
-보드가 연결돼 있지 않거나 서버에 `GITHUB_SYNC_TOKEN` 이 없으면 기다리지 않고 바로 돌려준다.
+이슈가 15초 안에 생기지 않으면 `githubIssue` 는 `null` 이고 `note` 로 나중에 확인하는 방법을 알려 준다. 15초에는 카드를 다시 읽는 요청 시간도 들어간다.
+보드가 연결돼 있지 않거나 서버에 `GITHUB_SYNC_TOKEN` 이 없으면 기다리지 않고 바로 돌려준다. 보드의 GitHub 동기화가 멈춰 있을 때(`githubSyncError`, 예: 저장소 보관·토큰 만료)도 기다리지 않고 `note` 에 그 오류를 담는다.
 
 ### 에이전트 작업 흐름 예
 
@@ -72,26 +92,32 @@ API 로도 발급할 수 있다. 관리자 전용 `POST /api/users/:id/api-key` 
 | 이름 | 기본값 | 설명 |
 |------|--------|------|
 | `PLANKA_API_KEY` | (필수) | 없으면 안내를 남기고 종료 코드 1 로 끝난다 |
-| `PLANKA_URL` | `http://localhost:1337` | Planka 주소. 하위 경로 배포(`https://example.com/planka`)도 된다. 계정 정보·쿼리·조각이 붙은 주소는 거부한다 |
+| `PLANKA_URL` | `http://localhost:1337` | Planka 주소. 하위 경로 배포(`https://example.com/planka`)도 된다. 계정 정보·쿼리·조각이 붙은 주소는 거부하고, 끝에 붙은 빈 `?`·`#` 는 버린다 |
 
 ## 보안
 
-- 키는 `X-Api-Key` 헤더로만 보낸다. 도구 결과, 오류 메시지, 로그에는 넣지 않는다. 네트워크 오류는 원인 코드(`ECONNREFUSED` 등)만 옮긴다.
-- `claude mcp add -e` 로 넣은 키는 Claude Code 설정 파일에 평문으로 저장된다. 키가 새면 관리 화면에서 다시 만들거나 지운다.
+- 키는 `X-Api-Key` 헤더로만 보낸다. 도구 결과, 오류 메시지, 로그에는 넣지 않는다. 네트워크 오류는 원인 코드(`ECONNREFUSED` 등)만 옮긴다. 응답에 키가 되돌아오면(요청 헤더를 비추는 프록시 등) `[REDACTED]` 로 가린다.
+- 키를 `claude mcp add -e PLANKA_API_KEY=…` 나 `.mcp.json` 에 값 그대로 적으면 셸 기록·프로세스 목록·설정 파일에 평문으로 남는다. Quick Start 처럼 `${PLANKA_API_KEY}` 로 적는다. 키가 새면 관리 화면에서 다시 만들거나 지운다.
 - `planka_request` 의 경로는 `/api/` 로 시작해야 한다. `..`(인코딩된 `%2e%2e` 포함), `//`, `\`, `?`, `#`, 제어문자가 있으면 요청 전에 거부한다. 쿼리는 `query` 객체로 따로 받는다.
-- 메서드는 GET·POST·PATCH·PUT·DELETE 만 받고, 요청마다 15초 제한이 있다.
+- 메서드는 GET·POST·PATCH·PUT·DELETE 만 받고, 요청마다 15초 제한이 있다. GET 에는 본문을 줄 수 없다(값은 `query` 로).
 
 ## 제한
 
 - 엔드포인트 목록은 시작할 때 이 레포의 `server/config/routes.js` 와 컨트롤러 `@swagger` 요약을 읽어 만든다. 그래서 `mcp/` 를 레포 밖으로 옮기면 `planka_list_endpoints` 는 오류를 돌려준다. 나머지 도구는 그대로 동작한다.
 - 컨트롤러에 `@swagger` 가 없는 엔드포인트 33개(스윔레인, 서비스 클래스, 캘린더 일정 등)는 요약 없이 action 이름만 나온다.
 - 본문은 JSON 만 보낸다. 파일 업로드와 실시간 이벤트(웹소켓)는 지원하지 않는다.
+- 응답이 JSON 이 아니면(웹 페이지 등) `not a Planka API response` 오류를 낸다. 대개 `PLANKA_URL` 이 Planka API 서버를 가리키지 않는 경우다.
+- 도구 결과가 100,000자를 넘으면 앞부분만 돌려주고 잘렸다고 알린다. 요청 자체는 끝난 것이므로 쓰기 요청을 다시 보내지 않는다.
+- MCP 명령으로 `npm start`·`npm run` 을 쓰지 않는다. npm 이 stdout 에 스크립트 배너를 찍어 MCP 프로토콜(JSON-RPC)을 깨뜨린다. 항상 `node …/mcp/src/index.js` 로 띄운다.
 
 ## 개발
 
 ```bash
+npm run mcp:lint
 npm run mcp:test
 ```
+
+루트의 `npm run lint`·`npm test` 도 이 둘을 함께 돈다. GitHub Actions(`.github/workflows/mcp.yml`)는 `main` 대상 PR·푸시에서 같은 lint·테스트를 돌린다.
 
 | 파일 | 역할 |
 |------|------|
@@ -99,3 +125,4 @@ npm run mcp:test
 | `src/endpoints.js` | 엔드포인트 목록과 검색 |
 | `src/tools.js` | 도구 7개 등록 |
 | `src/index.js` | 환경변수 검증, stdio 연결 |
+| `eslint.config.js` | lint 설정(ESLint 권장 규칙 + Node 전역) |

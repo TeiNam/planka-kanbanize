@@ -41,7 +41,8 @@ const parseBaseUrl = (value) => {
     return fail('PLANKA_URL must not contain a query or fragment');
   }
 
-  return url.href;
+  // 빈 ? · # 는 검사를 통과하지만 href 에 남아 뒤에 붙는 /api/... 를 쿼리·조각으로 만든다
+  return `${url.origin}${url.pathname}`;
 };
 
 const loadCatalog = () => {
