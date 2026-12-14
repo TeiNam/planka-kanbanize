@@ -183,6 +183,50 @@ const handleBoardDelete = (board) => ({
   },
 });
 
+const linkBoardToGithub = (id) => ({
+  type: ActionTypes.BOARD_GITHUB_LINK,
+  payload: {
+    id,
+  },
+});
+
+linkBoardToGithub.success = (board) => ({
+  type: ActionTypes.BOARD_GITHUB_LINK__SUCCESS,
+  payload: {
+    board,
+  },
+});
+
+linkBoardToGithub.failure = (id, error) => ({
+  type: ActionTypes.BOARD_GITHUB_LINK__FAILURE,
+  payload: {
+    id,
+    error,
+  },
+});
+
+const unlinkBoardFromGithub = (id) => ({
+  type: ActionTypes.BOARD_GITHUB_UNLINK,
+  payload: {
+    id,
+  },
+});
+
+unlinkBoardFromGithub.success = (board) => ({
+  type: ActionTypes.BOARD_GITHUB_UNLINK__SUCCESS,
+  payload: {
+    board,
+  },
+});
+
+unlinkBoardFromGithub.failure = (id, error) => ({
+  type: ActionTypes.BOARD_GITHUB_UNLINK__FAILURE,
+  payload: {
+    id,
+    error,
+  },
+});
+
 export default {
   createBoard,
   handleBoardCreate,
@@ -193,4 +237,6 @@ export default {
   searchInBoard,
   deleteBoard,
   handleBoardDelete,
+  linkBoardToGithub,
+  unlinkBoardFromGithub,
 };

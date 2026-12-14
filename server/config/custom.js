@@ -64,6 +64,9 @@ module.exports.custom = {
 
   showDetailedAuthErrors: process.env.SHOW_DETAILED_AUTH_ERRORS === 'true',
   outgoingProxy: process.env.OUTGOING_PROXY,
+
+  // GitHub 이슈 동기화용 fine-grained PAT. 없으면 기능 전체가 꺼진다. 응답·로그에 넣지 않는다.
+  githubSyncToken: process.env.GITHUB_SYNC_TOKEN,
   swaggerExposed: process.env.SWAGGER_EXPOSED === 'true',
 
   s3Endpoint: process.env.S3_ENDPOINT,

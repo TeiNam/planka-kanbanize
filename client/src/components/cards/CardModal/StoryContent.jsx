@@ -19,6 +19,7 @@ import { BoardMembershipRoles, CardTypes, ListTypes } from '../../../constants/E
 import { CardTypeIcons } from '../../../constants/Icons';
 import { ClosableContext } from '../../../contexts';
 import NameField from './NameField';
+import GithubIssueLink from './GithubIssueLink';
 import Thumbnail from './Thumbnail';
 import CustomFieldGroups from './CustomFieldGroups';
 import Communication from './Communication';
@@ -295,7 +296,10 @@ const StoryContent = React.memo(() => {
             />
             <div className={styles.headerTitleWrapper}>
               {card.id && (
-                <div className={styles.trackingId}>{`#${String(card.id).slice(-6)}`}</div>
+                <div className={styles.trackingId}>
+                  {`#${String(card.id).slice(-6)}`}
+                  <GithubIssueLink githubIssue={card.githubIssue} />
+                </div>
               )}
               {canEditName ? (
                 <NameField defaultValue={card.name} size="large" onUpdate={handleNameUpdate} />

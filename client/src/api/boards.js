@@ -32,10 +32,18 @@ const updateBoard = (id, data, headers) => socket.patch(`/boards/${id}`, data, h
 
 const deleteBoard = (id, headers) => socket.delete(`/boards/${id}`, undefined, headers);
 
+const linkBoardToGithub = (id, data, headers) =>
+  socket.post(`/boards/${id}/github-link`, data, headers);
+
+const unlinkBoardFromGithub = (id, headers) =>
+  socket.delete(`/boards/${id}/github-link`, undefined, headers);
+
 export default {
   createBoard,
   createBoardWithImport,
   getBoard,
   updateBoard,
   deleteBoard,
+  linkBoardToGithub,
+  unlinkBoardFromGithub,
 };

@@ -66,6 +66,10 @@ services:
       # which you can control via OUTGOING_BLOCKED_* and OUTGOING_ALLOWED_* below.
       # - OUTGOING_PROXY=http://proxy:3128
 
+      # GitHub issue sync: a fine-grained personal access token with access to the linked
+      # repositories (Issues: read and write, Metadata: read). Leave unset to disable the feature.
+      # - GITHUB_SYNC_TOKEN=
+
       # Set to true to expose the Swagger specification at /swagger.json
       # - SWAGGER_EXPOSED=false
 

@@ -93,6 +93,21 @@ const handleBoardDelete = (board) => ({
   },
 });
 
+const linkBoardToGithub = (id, data) => ({
+  type: EntryActionTypes.BOARD_GITHUB_LINK,
+  payload: {
+    id,
+    data,
+  },
+});
+
+const unlinkBoardFromGithub = (id) => ({
+  type: EntryActionTypes.BOARD_GITHUB_UNLINK,
+  payload: {
+    id,
+  },
+});
+
 export default {
   createBoardInCurrentProject,
   handleBoardCreate,
@@ -106,4 +121,6 @@ export default {
   searchInCurrentBoard,
   deleteBoard,
   handleBoardDelete,
+  linkBoardToGithub,
+  unlinkBoardFromGithub,
 };

@@ -220,6 +220,22 @@ export default {
       fullKeyIsHiddenForSecurityReasons:
         '보안상의 이유로 전체 키가 숨겨져 있습니다. 새 키를 만들려면 재생성하십시오.',
       general: '일반',
+      github_title: 'GitHub',
+      githubConfirmPublic:
+        '공개 저장소라면 이 보드의 카드 제목과 설명이 누구에게나 공개되는 데 동의합니다',
+      githubInvalidRepository: '저장소는 owner/repo 형식으로 입력하세요',
+      githubIssuesDisabled: '이 저장소는 이슈 기능이 꺼져 있습니다',
+      githubLastSynced: '마지막 동기화',
+      githubNeverSynced: '아직 동기화하지 않음',
+      githubPublicNotConfirmed:
+        '공개 저장소입니다. 카드 내용이 공개되는 데 동의해야 연결할 수 있습니다',
+      githubRepository: 'GitHub 저장소',
+      githubRepositoryNotAccessible: '저장소를 찾을 수 없거나 접근 권한이 없습니다',
+      githubSyncDescription:
+        '연결한 뒤 만든 카드는 GitHub 이슈로 만들어지고, 열림·닫힘 상태가 5분마다 동기화됩니다.',
+      githubSyncNotConfigured:
+        '서버에 GitHub 동기화 토큰(GITHUB_SYNC_TOKEN)이 설정되지 않았습니다. 관리자에게 문의하세요.',
+      githubSyncPending: 'GitHub 상태 반영 대기 중',
       gradients: '그라데이션',
       grid: '격자',
       hideCompletedTasks: '완료된 작업 숨기기',
@@ -315,6 +331,7 @@ export default {
       noLists: '목록 없음',
       noProjects: '프로젝트 없음',
       noUnreadNotifications: '읽지 않은 알림 없음.',
+      notEnoughRights: '권한이 없습니다',
       notifications: '알림',
       oldestFirst: '오래된 순',
       onlyOneManagerShouldRemainToMakeThisProjectPrivate:
@@ -558,6 +575,8 @@ export default {
       editWipLimit_title: 'WIP 한도 편집',
       emptyTrash: '휴지통 비우기',
       emptyTrash_title: '휴지통 비우기',
+      githubLinkRepository: '저장소 연결',
+      githubUnlinkRepository: '연결 해제',
       import: '가져오기',
       join: '참여',
       leave: '떠나기',

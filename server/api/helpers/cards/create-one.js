@@ -241,6 +241,9 @@ module.exports = {
       list: values.list,
     });
 
+    // 연결된 보드면 이슈를 만든다(요청 흐름 밖에서)
+    sails.helpers.githubSync.scheduleCardSync.with({ cardId: card.id });
+
     return card;
   },
 };

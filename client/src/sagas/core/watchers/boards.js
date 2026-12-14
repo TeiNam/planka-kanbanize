@@ -41,6 +41,12 @@ export default function* boardsWatchers() {
       services.searchInCurrentBoard(value),
     ),
     takeEvery(EntryActionTypes.BOARD_DELETE, ({ payload: { id } }) => services.deleteBoard(id)),
+    takeEvery(EntryActionTypes.BOARD_GITHUB_LINK, ({ payload: { id, data } }) =>
+      services.linkBoardToGithub(id, data),
+    ),
+    takeEvery(EntryActionTypes.BOARD_GITHUB_UNLINK, ({ payload: { id } }) =>
+      services.unlinkBoardFromGithub(id),
+    ),
     takeEvery(EntryActionTypes.BOARD_DELETE_HANDLE, ({ payload: { board } }) =>
       services.handleBoardDelete(board),
     ),

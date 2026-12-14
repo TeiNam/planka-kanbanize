@@ -620,6 +620,12 @@ module.exports = {
       }
     }
 
+    // 연결된 보드면 이슈 상태·내용을 맞춘다(요청 흐름 밖에서). 리스트가 바뀐 경우만 사람이 옮긴 것으로 본다.
+    sails.helpers.githubSync.scheduleCardSync.with({
+      cardId: card.id,
+      isListChanged: !!values.list,
+    });
+
     return card;
   },
 };

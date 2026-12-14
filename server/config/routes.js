@@ -154,6 +154,8 @@ module.exports.routes = {
   'GET /api/boards/:id': 'boards/show',
   'PATCH /api/boards/:id': 'boards/update',
   'DELETE /api/boards/:id': 'boards/delete',
+  'POST /api/boards/:id/github-link': 'boards/link-github',
+  'DELETE /api/boards/:id/github-link': 'boards/unlink-github',
 
   'POST /api/boards/:boardId/board-memberships': 'board-memberships/create',
   'PATCH /api/board-memberships/:id': 'board-memberships/update',

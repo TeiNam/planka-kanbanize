@@ -91,6 +91,9 @@ export default class extends BaseModel {
     priority: attr(),
     startDate: attr(),
     completedAt: attr(),
+    githubIssue: attr({
+      getDefault: () => null,
+    }),
     users: many('User', 'cards'),
     labels: many('Label', 'cards'),
   };

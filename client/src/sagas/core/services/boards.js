@@ -285,6 +285,34 @@ export function* handleBoardDelete(board) {
   }
 }
 
+export function* linkBoardToGithub(id, data) {
+  yield put(actions.linkBoardToGithub(id));
+
+  let board;
+  try {
+    ({ item: board } = yield call(request, api.linkBoardToGithub, id, data));
+  } catch (error) {
+    yield put(actions.linkBoardToGithub.failure(id, error));
+    return;
+  }
+
+  yield put(actions.linkBoardToGithub.success(board));
+}
+
+export function* unlinkBoardFromGithub(id) {
+  yield put(actions.unlinkBoardFromGithub(id));
+
+  let board;
+  try {
+    ({ item: board } = yield call(request, api.unlinkBoardFromGithub, id));
+  } catch (error) {
+    yield put(actions.unlinkBoardFromGithub.failure(id, error));
+    return;
+  }
+
+  yield put(actions.unlinkBoardFromGithub.success(board));
+}
+
 export default {
   createBoard,
   createBoardInCurrentProject,
@@ -301,4 +329,6 @@ export default {
   searchInCurrentBoard,
   deleteBoard,
   handleBoardDelete,
+  linkBoardToGithub,
+  unlinkBoardFromGithub,
 };

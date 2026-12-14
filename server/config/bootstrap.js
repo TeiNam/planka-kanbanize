@@ -23,4 +23,13 @@ module.exports.bootstrap = async () => {
   });
 
   sails.log.info('[cron] 일별 스냅샷 스케줄러 등록 완료 (매일 00:00, 서버 로컬 타임존)');
+
+  // 5분마다 연결된 보드를 GitHub 저장소와 맞춘다. GITHUB_SYNC_TOKEN 이 없으면 아무것도 하지 않는다.
+  cron.schedule('*/5 * * * *', async () => {
+    try {
+      await sails.helpers.githubSync.syncAll();
+    } catch (error) {
+      sails.log.error('[cron] GitHub 동기화 실패:', error.message);
+    }
+  });
 };
