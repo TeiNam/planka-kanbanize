@@ -53,6 +53,11 @@
     color: var(--color-danger);
   }
 
+  // 토요일 파랑. 공휴일인 토요일에는 이 클래스를 주지 않아 빨강이 된다
+  .dayNumberSaturday {
+    color: var(--color-saturday);
+  }
+
   .cellOutside .dayNumber {
     color: var(--color-ink-secondary);
     font-weight: 400;
@@ -61,6 +66,10 @@
   .cellOutside .dayNumberSunday,
   .cellOutside .dayNumberHoliday {
     color: var(--color-danger);
+  }
+
+  .cellOutside .dayNumberSaturday {
+    color: var(--color-saturday);
   }
 
   // 오늘: 각진 차콜 사각형. 일요일/공휴일/다른 달 규칙보다 우선한다

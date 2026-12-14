@@ -30,6 +30,10 @@
     color: var(--color-danger);
   }
 
+  .weekdayCellSaturday {
+    color: var(--color-saturday);
+  }
+
   .weekRow {
     display: grid;
     flex: 1 1 0;

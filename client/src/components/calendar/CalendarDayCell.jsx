@@ -8,7 +8,12 @@ import PropTypes from 'prop-types';
 import classNames from 'classnames';
 
 import { usePopup } from '../../lib/popup';
-import { isSundayColumn, isHolidayDate, getLocalDateKey } from '../../utils/calendar';
+import {
+  isSundayColumn,
+  isHolidayDate,
+  isBlueDayNumber,
+  getLocalDateKey,
+} from '../../utils/calendar';
 import HolidayBadge from './HolidayBadge';
 import CalendarEventItem from './CalendarEventItem';
 import DueDateItem from './DueDateItem';
@@ -70,6 +75,7 @@ const CalendarDayCell = React.memo(
               styles.dayNumber,
               isSunday && styles.dayNumberSunday,
               isHoliday && styles.dayNumberHoliday,
+              isBlueDayNumber(weekdayIndex, holidays) && styles.dayNumberSaturday,
               isToday && styles.dayNumberToday,
             )}
           >

@@ -206,9 +206,10 @@ export const groupByDateKey = (items, keyExtractor) => {
  *  - 일요일(weekdayIndex === 0): 공휴일 여부와 무관하게 항상 적색
  *    (R2.3 / Correctness Property 5 — 일요일 적색 불변식).
  *  - 공휴일(해당 날짜에 공휴일이 1개 이상): 적색 (R10.3).
+ * 토요일은 청색이며, 토요일이 공휴일이면 적색이 우선한다(달력 관례).
  *
- * CalendarDayCell 이 두 헬퍼를 사용해 dayNumberSunday / dayNumberHoliday
- * 클래스를 각각 부여한다. 인라인 비교 대신 명시적 순수 함수로 분리하여
+ * CalendarDayCell 이 이 헬퍼들로 dayNumberSunday / dayNumberHoliday / dayNumberSaturday
+ * 클래스를 부여한다. 인라인 비교 대신 명시적 순수 함수로 분리하여
  * 단위 테스트와 의미 전달을 용이하게 한다.
  */
 
@@ -235,3 +236,19 @@ export const isHolidayDate = (holidays) => Array.isArray(holidays) && holidays.l
  */
 export const isRedDayNumber = (weekdayIndex, holidays) =>
   isSundayColumn(weekdayIndex) || isHolidayDate(holidays);
+
+/**
+ * 토요일 열 여부.
+ * @param {number} weekdayIndex 0=일요일 … 6=토요일
+ * @returns {boolean} 토요일이면 true
+ */
+export const isSaturdayColumn = (weekdayIndex) => weekdayIndex === 6;
+
+/**
+ * 날짜 숫자 청색 표시 여부 (공휴일이 아닌 토요일).
+ * @param {number} weekdayIndex 0=일요일 … 6=토요일
+ * @param {Array} holidays 해당 날짜의 공휴일 목록
+ * @returns {boolean} 청색으로 표시해야 하면 true
+ */
+export const isBlueDayNumber = (weekdayIndex, holidays) =>
+  isSaturdayColumn(weekdayIndex) && !isHolidayDate(holidays);
