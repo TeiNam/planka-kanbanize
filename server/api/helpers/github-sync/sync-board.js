@@ -5,24 +5,20 @@
 
 const {
   SINCE_OVERLAP_MS,
-  extractCardIdFromBody,
-  pickOriginalIssue,
+  isSameRepository,
   needsSync,
   getRepositorySyncError,
   isBlockingSyncError,
+  isSameLink,
 } = require('../../../utils/github-sync');
 const { GithubApiError } = require('../../../utils/github-client');
 
-// 받아온 이슈 중 카드에 넘길 것: 연결된 카드는 번호로, 이슈 정보가 없는 카드는 본문 표식으로 찾는다
-const findRemoteIssue = (card, { repository, issueByNumber, issuesByCardId }) => {
-  if (!card.githubIssue) {
-    return pickOriginalIssue(issuesByCardId[card.id] || [], card.createdAt) || undefined;
-  }
-
-  return card.githubIssue.repository === repository
+// 받아온 이슈 중 카드에 넘길 것: 연결된 카드는 번호로 찾는다. 이슈 정보가 없는 카드는 넘기지 않는다
+// (이번 조회 구간에는 원본이 없고 복사본만 있을 수 있어, 카드 동기화가 카드를 만든 때부터 표식으로 찾는다).
+const findRemoteIssue = (card, { board, issueByNumber }) =>
+  card.githubIssue && isSameRepository(card.githubIssue, board)
     ? issueByNumber[card.githubIssue.number]
     : undefined;
-};
 
 // 처음 조회(연결·재연결 직후)는 카드가 마지막으로 본 이슈 시각까지 거슬러 본다(끊겨 있던 동안의 변경도 받게)
 const getSinceTime = (board, cards) => {
@@ -31,11 +27,7 @@ const getSinceTime = (board, cards) => {
   }
 
   return cards.reduce((earliest, { githubIssue }) => {
-    if (
-      !githubIssue ||
-      githubIssue.repository !== board.githubRepository ||
-      !githubIssue.updatedAt
-    ) {
+    if (!githubIssue || !isSameRepository(githubIssue, board) || !githubIssue.updatedAt) {
       return earliest;
     }
 
@@ -43,14 +35,14 @@ const getSinceTime = (board, cards) => {
   }, new Date(board.githubLinkedAt).getTime());
 };
 
-// 저장소가 그대로인지, 토큰이 아직 통하는지 본다. rate limit·네트워크 오류는 던진다(다음 주기에 다시).
+// 저장소가 그대로인지, 토큰이 아직 통하는지 본다. rate limit·네트워크·GitHub 장애(5xx)는 던진다(다음 주기에 다시).
 const checkRepository = async (board, client) => {
   try {
     const githubRepository = await client.getRepository(board.githubRepository);
 
     return { githubRepository, syncError: getRepositorySyncError(githubRepository, board) };
   } catch (error) {
-    if (!(error instanceof GithubApiError) || error.isRateLimited) {
+    if (!(error instanceof GithubApiError) || error.isRateLimited || error.status >= 500) {
       throw error;
     }
 
@@ -67,7 +59,12 @@ const checkRepository = async (board, client) => {
 // 그사이 연결이 바뀌었으면 새 연결의 값을 덮어쓰지 않는다(null)
 const saveBoard = async (board, values) => {
   const updatedBoard = await Board.qm.updateOne(
-    { id: board.id, githubRepository: board.githubRepository },
+    {
+      id: board.id,
+      githubRepository: board.githubRepository,
+      // Waterline 은 조건의 Date 객체를 빈 조건으로 읽는다
+      githubLinkedAt: board.githubLinkedAt && new Date(board.githubLinkedAt).toISOString(),
+    },
     values,
   );
 
@@ -133,13 +130,7 @@ module.exports = {
     // 목록 조회가 실패하면 그대로 던진다. 조회 시각을 저장하지 않으므로 다음 주기에 같은 구간을 다시 본다.
     const { issues, resumeSince } = await client.listIssuesSince(repository, since);
 
-    const remoteIssues = {
-      repository,
-      issueByNumber: _.keyBy(issues, 'number'),
-      issuesByCardId: _.groupBy(issues, (issue) =>
-        extractCardIdFromBody(issue.body, sails.config.session.secret),
-      ),
-    };
+    const remoteIssues = { board, issueByNumber: _.keyBy(issues, 'number') };
     const listById = _.keyBy(lists, 'id');
     const jobs = cards
       .map((card) => ({ card, remoteIssue: findRemoteIssue(card, remoteIssues) }))
@@ -148,6 +139,7 @@ module.exports = {
       );
 
     let isCompleted = true;
+    let canCreateIssue = true;
 
     // GitHub 2차 한도 권고에 따라 변경 요청을 동시에 보내지 않는다
     // eslint-disable-next-line no-restricted-syntax
@@ -156,7 +148,7 @@ module.exports = {
       // eslint-disable-next-line no-await-in-loop
       const currentBoard = await Board.qm.getOneById(board.id);
 
-      if (!currentBoard || currentBoard.githubRepository !== repository) {
+      if (!currentBoard || !isSameLink(currentBoard, board)) {
         sails.log.info(`[github-sync] ${repository}: 주기 도중 연결이 바뀌어 멈춤`);
         return { isCompleted: false };
       }
@@ -171,6 +163,10 @@ module.exports = {
           cardId: card.id,
           actorUser: actorUser || undefined,
           remoteIssue,
+          isRepositoryChecked: true,
+          canCreateIssue,
+          // 목록을 상한까지만 받았으면 못 본 이슈는 그사이 GitHub 에서 바뀌었을 수 있다(다 받은 다음 주기에 보낸다)
+          isIssueStateKnown: !resumeSince || !!remoteIssue,
         });
       } catch (error) {
         // 남은 카드도 같은 이유로 실패할 테니(요청마다 타임아웃이 쌓인다) 이번 주기를 접는다
@@ -179,9 +175,18 @@ module.exports = {
           return { isCompleted: false };
         }
 
-        // 받아온 변경을 반영하지 못했을 수 있으니 조회 시각을 저장하지 않는다
-        isCompleted = false;
-        sails.log.error(`[github-sync] 카드 ${card.id} 동기화 실패: ${error.message}`);
+        // 토큰에 이슈 쓰기 권한이 없으면 남은 카드도 같은 이유로 실패하니 이번 주기에는 만들지 않는다.
+        // 이슈 없는 카드는 조회 구간과 상관없이 찾으므로 조회 시각은 그대로 저장한다.
+        if (error.isIssueCreationForbidden) {
+          canCreateIssue = false;
+          sails.log.warn(
+            `[github-sync] ${repository}: ${error.message}, 이번 주기에는 이슈를 만들지 않음`,
+          );
+        } else {
+          // 받아온 변경을 반영하지 못했을 수 있으니 조회 시각을 저장하지 않는다
+          isCompleted = false;
+          sails.log.error(`[github-sync] 카드 ${card.id} 동기화 실패: ${error.message}`);
+        }
       }
     }
 
@@ -189,9 +194,12 @@ module.exports = {
       return { isCompleted };
     }
 
-    // 목록 상한에 걸려 다 못 받았으면 이어 받을 시각부터 다시 본다
+    // 목록 상한에 걸려 다 못 받았으면 다음 주기는 이어 받을 시각부터 정확히 받는다. 다음 주기가 겹침(5분)을
+    // 빼므로 그만큼 더해 둔다(그대로 두면 5분 안에 1,000건 넘게 바뀐 구간에서 같은 앞부분만 계속 읽는다).
     const updatedBoard = await saveBoard(board, {
-      githubSyncedAt: resumeSince || startedAt.toISOString(),
+      githubSyncedAt: resumeSince
+        ? new Date(Date.parse(resumeSince) + SINCE_OVERLAP_MS).toISOString()
+        : startedAt.toISOString(),
     });
 
     return { isCompleted: !!updatedBoard };

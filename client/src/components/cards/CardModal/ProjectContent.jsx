@@ -15,6 +15,7 @@ import entryActions from '../../../entry-actions';
 import { usePopupInClosableContext } from '../../../hooks';
 import { startStopwatch, stopStopwatch } from '../../../utils/stopwatch';
 import { isUsableMarkdownElement } from '../../../utils/element-helpers';
+import { isGithubIssueSyncing } from '../../../utils/github-sync';
 import { BoardMembershipRoles, CardTypes, ListTypes } from '../../../constants/Enums';
 import { CardTypeIcons } from '../../../constants/Icons';
 import { ClosableContext } from '../../../contexts';
@@ -52,6 +53,9 @@ const ProjectContent = React.memo(() => {
 
   const card = useSelector(selectors.selectCurrentCard);
   const board = useSelector(selectors.selectCurrentBoard);
+  const isGithubSyncEnabled = useSelector(
+    (state) => selectors.selectBootstrap(state).isGithubSyncEnabled,
+  );
   const userIds = useSelector(selectors.selectUserIdsForCurrentCard);
   const labelIds = useSelector(selectors.selectLabelIdsForCurrentCard);
   const attachmentIds = useSelector(selectors.selectAttachmentIdsForCurrentCard);
@@ -312,9 +316,11 @@ const ProjectContent = React.memo(() => {
                   {`#${String(card.id).slice(-6)}`}
                   <GithubIssueLink
                     githubIssue={card.githubIssue}
-                    isSyncing={
-                      !!card.githubIssue && board.githubRepository === card.githubIssue.repository
-                    }
+                    isSyncing={isGithubIssueSyncing({
+                      board,
+                      githubIssue: card.githubIssue,
+                      isGithubSyncEnabled,
+                    })}
                   />
                 </div>
               )}

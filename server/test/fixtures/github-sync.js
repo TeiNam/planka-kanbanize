@@ -53,6 +53,10 @@ const createFakeGithub = () => {
       });
       return snapshot(number);
     },
+    async getIssue(repository, number) {
+      github.calls.push({ method: 'getIssue', repository, number });
+      return snapshot(number);
+    },
     async updateIssue(repository, number, fields) {
       github.calls.push({ method: 'updateIssue', repository, number, fields });
 
@@ -115,6 +119,7 @@ const createFixture = async ({
   syncedAt = null,
   repositoryId = null,
   syncError = null,
+  publicConfirmed = false,
 } = {}) => {
   seq += 1;
   const project = await Project.create({ name: `GitHub Sync ${seq}` }).fetch();
@@ -128,6 +133,7 @@ const createFixture = async ({
     githubLinkedByUserId: user.id,
     githubRepositoryId: repositoryId,
     githubSyncError: syncError,
+    githubPublicConfirmed: publicConfirmed,
   }).fetch();
 
   const createList = (type, position, name) =>

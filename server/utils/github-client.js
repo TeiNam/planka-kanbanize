@@ -49,6 +49,25 @@ const readErrorMessage = async (response) => {
 const isValidIssue = (issue) =>
   !!issue && Number.isInteger(issue.number) && ISSUE_STATES.includes(issue.state);
 
+// fetch 오류 메시지·cause 에는 헤더 값(토큰)이 담길 수 있어 원인 코드만 남긴다.
+// 연결 문제는 주기 작업이 남은 카드마다 타임아웃을 쌓지 않고 이번 주기를 접는 신호다(isNetworkError).
+const createNetworkError = (method, pathname, error, suffix = '') =>
+  Object.assign(
+    new Error(
+      `GitHub API ${method} ${pathname} failed: ${(error.cause && error.cause.code) || error.name}${suffix}`,
+    ),
+    { isNetworkError: true },
+  );
+
+// 헤더 뒤 본문을 받다 멈추거나(타임아웃) 끊겨도 연결 문제로 다룬다
+const readJson = async (response, method, pathname) => {
+  try {
+    return await response.json();
+  } catch (error) {
+    throw createNetworkError(method, pathname, error, ' while reading the response');
+  }
+};
+
 const toRepositoryPath = (fullName) => fullName.split('/').map(encodeURIComponent).join('/');
 
 // 토큰이 다른 호스트로 새지 않게 api.github.com 주소만 따라간다
@@ -79,13 +98,7 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
         dispatcher,
       });
     } catch (error) {
-      // fetch 오류 메시지·cause 에는 헤더 값(토큰)이 담길 수 있어 원인 코드만 남긴다
-      throw Object.assign(
-        new Error(
-          `GitHub API ${method} ${pathname} failed: ${(error.cause && error.cause.code) || error.name}`,
-        ),
-        { isNetworkError: true },
-      );
+      throw createNetworkError(method, pathname, error);
     }
 
     if (!response.ok) {
@@ -102,7 +115,7 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
 
   const request = async (method, path, body) => {
     const response = await send(method, `${GITHUB_API_BASE_URL}${path}`, body);
-    return response.json();
+    return readJson(response, method, path);
   };
 
   const requestIssue = async (method, path, body) => {
@@ -119,6 +132,7 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
   // 밀려 빠지므로, 받은 마지막 시각부터 다시 묻는다(같은 초가 겹치게 1초 앞에서, 중복은 번호로 지운다).
   // 상한까지 받고도 남았으면 resumeSince(다음에 이어 받을 시각)를 돌려준다.
   const listIssuesSince = async (fullName, sinceIso, { maxPages = MAX_PAGES } = {}) => {
+    const listPath = `/repos/${toRepositoryPath(fullName)}/issues`;
     const buildUrl = (since) => {
       const query = new URLSearchParams({
         state: 'all',
@@ -128,7 +142,7 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
         direction: 'asc',
       });
 
-      return `${GITHUB_API_BASE_URL}/repos/${toRepositoryPath(fullName)}/issues?${query}`;
+      return `${GITHUB_API_BASE_URL}${listPath}?${query}`;
     };
 
     let since = sinceIso;
@@ -140,16 +154,24 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
       // eslint-disable-next-line no-await-in-loop
       const response = await send('GET', url);
       // eslint-disable-next-line no-await-in-loop
-      const page = await response.json();
+      const page = await readJson(response, 'GET', listPath);
+      // 이슈 목록 API 는 PR 도 섞어 돌려준다
+      const issues = page.filter((issue) => !issue.pull_request);
 
-      // 이슈 목록 API 는 PR 도 섞어 돌려준다. 같은 이슈는 뒤에 받은(더 새) 것을 쓴다.
+      // 번호·상태가 없는 이슈를 버리면 그 변경을 놓친 채 조회 시각이 넘어간다. 멈추고 다음 주기에 다시 받는다.
+      if (!issues.every(isValidIssue)) {
+        throw new GithubApiError({
+          method: 'GET',
+          path: listPath,
+          status: 'invalid-response',
+          isRateLimited: false,
+        });
+      }
+
+      // 같은 이슈는 뒤에 받은(더 새) 것을 쓴다
       issueByNumber = {
         ...issueByNumber,
-        ...Object.fromEntries(
-          page
-            .filter((issue) => !issue.pull_request && isValidIssue(issue))
-            .map((issue) => [issue.number, issue]),
-        ),
+        ...Object.fromEntries(issues.map((issue) => [issue.number, issue])),
       };
 
       if (page.length < PER_PAGE) {
@@ -176,6 +198,8 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
 
   return {
     getRepository: (fullName) => request('GET', `/repos/${toRepositoryPath(fullName)}`),
+    getIssue: (fullName, number) =>
+      requestIssue('GET', `/repos/${toRepositoryPath(fullName)}/issues/${Number(number)}`),
     createIssue: (fullName, { title, body }) =>
       requestIssue('POST', `/repos/${toRepositoryPath(fullName)}/issues`, { title, body }),
     updateIssue: (fullName, number, fields) =>

@@ -77,22 +77,22 @@ describe('helpers/cards → github-sync 훅 연결', () => {
     expect(calls).to.deep.equal([{ cardId: card.id }]);
   });
 
-  it('리스트를 옮기면 사람이 옮긴 것으로(isListChanged: true) 요청한다', async () => {
+  it('리스트를 옮기면 동기화를 요청한다', async () => {
     const fixture = await createFixture();
     const card = await createCard(fixture, fixture.backlog);
 
     await updateCard(fixture, card, fixture.backlog, { list: fixture.task, position: 65536 });
 
-    expect(calls).to.deep.equal([{ cardId: card.id, isListChanged: true }]);
+    expect(calls).to.deep.equal([{ cardId: card.id }]);
   });
 
-  it('이름만 바꾸면 isListChanged: false 로 요청한다', async () => {
+  it('이름만 바꿔도 동기화를 요청한다', async () => {
     const fixture = await createFixture();
     const card = await createCard(fixture, fixture.task);
 
     await updateCard(fixture, card, fixture.task, { name: '새 이름' });
 
-    expect(calls).to.deep.equal([{ cardId: card.id, isListChanged: false }]);
+    expect(calls).to.deep.equal([{ cardId: card.id }]);
   });
 
   it('반영 대기 중 사람이 옮기면 이동과 함께 반영 대기를 끈다(동기화가 돌기 전에 서버가 멈춰도 사람이 이긴다)', async () => {

@@ -146,7 +146,7 @@ describe('helpers/github-sync/sync-board', () => {
     expect((await reloadBoard(fixture)).githubSyncedAt).to.not.equal(null);
   });
 
-  it('번호가 같은 이슈를 해당 카드에, 표식 이슈를 이슈 없는 카드에 넘긴다', async () => {
+  it('번호가 같은 이슈는 해당 카드에 넘기고, 이슈 없는 카드는 표식으로 찾아 묶는다', async () => {
     const fixture = await createFixture();
     const linkedCard = await createLinkedCard(fixture, fixture.task);
     github.remoteChange(linkedCard.githubIssue.number, {
@@ -217,6 +217,54 @@ describe('helpers/github-sync/sync-board', () => {
     expect(github.writes()).to.not.include('createIssue');
   });
 
+  it('이슈 없는 카드는 이번 조회 구간 밖의 원본 이슈도 찾아 묶는다(구간 안의 복사본에 묶지 않음)', async () => {
+    const now = Date.now();
+    const fixture = await createFixture({ linkedAt: now - 3 * HOUR_MS, syncedAt: now });
+    // 모델의 beforeCreate 가 createdAt 을 지금으로 덮어써서, 만든 뒤 두 시간 전으로 바꾼다
+    const { card } = await Card.qm.updateOne((await createCard(fixture, fixture.task)).id, {
+      createdAt: new Date(now - 2 * HOUR_MS).toISOString(),
+    });
+    // 만들기 응답을 못 받은 원본은 한 시간 전에 마지막으로 바뀌어 이번 조회 구간(마지막 조회 − 5분) 밖이다
+    const original = await github.createIssue('o/r', { title: '카드', body: signedBody(card.id) });
+    github.remoteChange(
+      original.number,
+      { created_at: new Date(now - 2 * HOUR_MS + 1000).toISOString() },
+      new Date(now - HOUR_MS).toISOString(),
+    );
+    // 누군가 표식을 복사해 방금 새 이슈를 만들었다
+    const copy = await github.createIssue('o/r', { title: '복사', body: signedBody(card.id) });
+    github.calls.length = 0;
+
+    await syncBoard(fixture);
+
+    expect((await Card.qm.getOneById(card.id)).githubIssue.number).to.equal(original.number);
+    expect(copy.number).to.be.above(original.number);
+    expect(github.writes()).to.not.include('createIssue');
+  });
+
+  it('이슈를 만들 권한이 없으면(403) 이번 주기 남은 카드는 만들려 하지 않는다(카드마다 표식 검색·생성을 되풀이하지 않게)', async () => {
+    const fixture = await createFixture();
+    await createCard(fixture, fixture.task);
+    await createCard(fixture, fixture.task);
+    github.createIssue = async (repository, { title, body }) => {
+      github.calls.push({ method: 'createIssue', repository, title, body });
+      throw new GithubApiError({
+        method: 'POST',
+        path: '/repos/o/r/issues',
+        status: 403,
+        isRateLimited: false,
+      });
+    };
+
+    const result = await syncBoard(fixture);
+    const count = (name) => github.methods().filter((method) => method === name).length;
+
+    expect(count('createIssue')).to.equal(1);
+    // 주기 목록 1번 + 첫 카드의 표식 검색 1번
+    expect(count('listIssuesSince')).to.equal(2);
+    expect(result.isCompleted).to.equal(true);
+  });
+
   it('다시 연결한 뒤 첫 조회는 카드가 마지막으로 본 시각까지 거슬러 본다', async () => {
     const fixture = await createFixture();
     const card = await createLinkedCard(fixture, fixture.task);
@@ -237,14 +285,44 @@ describe('helpers/github-sync/sync-board', () => {
     expect((await Card.qm.getOneById(card.id)).listId).to.equal(fixture.closed.id);
   });
 
-  it('목록이 페이지 상한에 걸리면 이어 받을 시각을 조회 시각으로 저장한다', async () => {
+  it('목록이 페이지 상한에 걸리면 다음 주기는 이어 받을 시각부터 정확히 받는다(겹침을 또 빼면 같은 앞부분만 읽는다)', async () => {
     const fixture = await createFixture();
-    github.resumeSince = new Date(Date.now() - 30 * MINUTE_MS).toISOString();
+    const resumeSince = new Date(Date.now() - 30 * MINUTE_MS).toISOString();
+    github.resumeSince = resumeSince;
 
     const result = await syncBoard(fixture);
 
     expect(result.isCompleted).to.equal(true);
-    expect((await reloadBoard(fixture)).githubSyncedAt.toISOString()).to.equal(github.resumeSince);
+    github.calls.length = 0;
+    github.resumeSince = null;
+    await sails.helpers.githubSync.syncBoard.with({
+      board: await reloadBoard(fixture),
+      client: github,
+    });
+    expect(listCall().since).to.equal(resumeSince);
+  });
+
+  it('목록을 다 받지 못한 주기에는 이번에 못 본 이슈에 상태를 보내지 않는다(그사이 GitHub 변경을 덮지 않게)', async () => {
+    // 조회 시각이 이슈 갱신 시각보다 뒤라 이번 목록에 이 이슈가 없다
+    const fixture = await createFixture({ syncedAt: Date.now() + HOUR_MS });
+    await createLinkedCard(fixture, fixture.discard);
+    github.calls.length = 0;
+    github.resumeSince = new Date(Date.now() + HOUR_MS).toISOString();
+
+    await syncBoard(fixture);
+
+    expect(github.writes()).to.deep.equal([]);
+
+    // 목록을 끝까지 받았으면(그사이 이 이슈가 안 바뀐 게 확실하다) 보낸다
+    github.resumeSince = null;
+    await sails.helpers.githubSync.syncBoard.with({
+      board: await reloadBoard(fixture),
+      client: github,
+    });
+
+    expect(github.writeCalls().map(({ fields }) => fields)).to.deep.equal([
+      { state: 'closed', state_reason: 'not_planned' },
+    ]);
   });
 
   it('네트워크 장애면 남은 카드를 건너뛰고 githubSyncedAt을 바꾸지 않는다', async () => {
@@ -329,6 +407,44 @@ describe('helpers/github-sync/sync-board', () => {
       await syncBoard(fixture);
 
       expect((await reloadBoard(fixture)).githubSyncError).to.equal('repositoryNotAccessible');
+    });
+
+    it('일시적인 5xx 는 오류로 남기지 않고 이번 주기만 접는다(다음 주기에 다시 본다)', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      github.repositoryError = new GithubApiError({
+        method: 'GET',
+        path: '/repos/o/r',
+        status: 502,
+        isRateLimited: false,
+      });
+
+      const error = await syncBoard(fixture).catch((e) => e);
+
+      expect(String(error && error.message)).to.include('502');
+      const board = await reloadBoard(fixture);
+      expect(board.githubSyncError).to.equal(null);
+      expect(board.githubSyncedAt).to.equal(null);
+    });
+
+    it('저장소를 확인하는 사이 같은 이름으로 다시 연결되면(공개 동의) 옛 판정을 새 연결에 남기지 않는다', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      github.repository = { ...github.repository, private: false };
+      const { getRepository } = github;
+      github.getRepository = async (...args) => {
+        // 관리자가 공개 게시에 동의하고 같은 저장소로 다시 연결했다
+        await Board.qm.updateOne(fixture.board.id, {
+          githubPublicConfirmed: true,
+          githubLinkedAt: new Date(Date.now() + 1000).toISOString(),
+          githubSyncedAt: null,
+          githubSyncError: null,
+        });
+        return getRepository(...args);
+      };
+
+      const result = await syncBoard(fixture);
+
+      expect(result.isCompleted).to.equal(false);
+      expect((await reloadBoard(fixture)).githubSyncError).to.equal(null);
     });
 
     it('이름은 같지만 다른 저장소면(이름 재사용) repositoryReplaced 로 멈춘다', async () => {

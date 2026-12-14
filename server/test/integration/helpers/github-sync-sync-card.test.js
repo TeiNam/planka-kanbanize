@@ -63,6 +63,17 @@ describe('helpers/github-sync/sync-card', () => {
     return moved;
   };
 
+  // 사람이 화면에서 옮기는 경로(cards.updateOne): 이동과 함께 반영 대기를 끄고 동기화를 요청한다
+  const moveByHuman = (fixture, card, fromList, toList) =>
+    sails.helpers.cards.updateOne.with({
+      record: card,
+      values: { list: toList, position: 65536 },
+      project: fixture.project,
+      board: fixture.board,
+      list: fromList,
+      actorUser: user,
+    });
+
   it('연결 이후 카드 → 이슈 생성, 표식 본문, githubIssue 저장', async () => {
     const fixture = await createFixture();
     const card = await createCard(fixture, fixture.task, { description: '설명' });
@@ -79,6 +90,37 @@ describe('helpers/github-sync/sync-card', () => {
       contentHash: buildContentHash({ name: '카드', description: '설명' }),
     });
     expect(synced.githubIssue.updatedAt).to.be.a('string');
+  });
+
+  it('만들거나 복구한 이슈에 보드의 저장소 id 를 함께 저장한다', async () => {
+    const fixture = await createFixture({ repositoryId: '7' });
+    github.repository = { ...github.repository, id: 7 };
+    const created = await sync(fixture, await createCard(fixture, fixture.task));
+    const orphan = await createCard(fixture, fixture.task);
+    const remoteIssue = await github.createIssue('o/r', {
+      title: '카드',
+      body: signedBody(orphan.id),
+    });
+
+    const recovered = await sync(fixture, orphan, { remoteIssue });
+
+    expect(created.githubIssue.repositoryId).to.equal('7');
+    expect(recovered.githubIssue.repositoryId).to.equal('7');
+  });
+
+  it('이름 재사용 뒤 같은 이름으로 다시 연결해도 옛 저장소 카드는 새 저장소 이슈를 건드리지 않는다', async () => {
+    const fixture = await createFixture({ repositoryId: '1' });
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    // 옛 저장소가 사라지고 같은 이름의 다른 저장소(id 2)로 다시 연결했다
+    github.repository = { ...github.repository, id: 2 };
+    const relinked = await Board.qm.updateOne(fixture.board.id, { githubRepositoryId: '2' });
+    await Card.qm.updateOne(card.id, { name: '옛 저장소 카드의 새 이름' });
+    const remoteIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+
+    const synced = await sync({ ...fixture, board: relinked }, card, { remoteIssue });
+
+    expect(github.writes()).to.deep.equal(['createIssue']);
+    expect(synced.listId).to.equal(fixture.task.id);
   });
 
   it('연결 이전 카드 → 이슈를 만들지 않음', async () => {
@@ -153,7 +195,7 @@ describe('helpers/github-sync/sync-card', () => {
     const card = await sync(fixture, await createCard(fixture, fixture.task));
     await moveDirectly(card, fixture.discard);
 
-    const synced = await sync(fixture, card, { isListChanged: true });
+    const synced = await sync(fixture, card);
 
     expect(github.writeCalls()[1]).to.deep.include({
       method: 'updateIssue',
@@ -163,15 +205,16 @@ describe('helpers/github-sync/sync-card', () => {
     expect(synced.githubIssue).to.include({ state: 'not_planned', pending: false });
   });
 
-  it('pending 중 사람이 옮기면(isListChanged) Planka가 이긴다 → PATCH', async () => {
+  it('pending 중 사람이 옮기면 Planka가 이긴다 → PATCH', async () => {
     const fixture = await createFixture();
     const card = await sync(fixture, await createCard(fixture, fixture.task));
     await Blocker.create({ cardId: card.id, reason: '대기' });
     const remoteIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
     const pendingCard = await sync(fixture, card, { remoteIssue });
-    await moveDirectly(pendingCard, fixture.backlog);
+    await Blocker.update({ cardId: card.id }).set({ status: Blocker.Statuses.RESOLVED });
+    await moveByHuman(fixture, pendingCard, fixture.task, fixture.backlog);
 
-    const synced = await sync(fixture, pendingCard, { isListChanged: true });
+    const synced = await sync(fixture, pendingCard);
 
     expect(github.writeCalls()[1]).to.deep.include({
       method: 'updateIssue',
@@ -179,6 +222,32 @@ describe('helpers/github-sync/sync-card', () => {
     });
     expect(synced.listId).to.equal(fixture.backlog.id);
     expect(synced.githubIssue).to.include({ state: 'open', pending: false });
+  });
+
+  it('사람이 옮긴 뒤 늦게 돈 훅은 그사이 주기 작업이 받은 GitHub 변경(반영 대기)을 되돌리지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    // 사람이 backlog 로 옮겼다. 그 훅은 앞선 동기화 뒤에 줄을 서므로 요청한 값을 받아 두었다가 나중에 돌린다.
+    const hookInputs = [];
+    const { scheduleCardSync } = sails.helpers.githubSync;
+    sails.helpers.githubSync.scheduleCardSync = { with: (inputs) => hookInputs.push(inputs) };
+    let moved;
+
+    try {
+      moved = await moveByHuman(fixture, card, fixture.task, fixture.backlog);
+    } finally {
+      sails.helpers.githubSync.scheduleCardSync = scheduleCardSync;
+    }
+
+    // 훅보다 먼저 돈 주기 작업이 그 뒤 GitHub 에서 닫힌 것을 받았지만 블로커 때문에 옮기지 못했다
+    await Blocker.create({ cardId: card.id, reason: '대기' });
+    const remoteIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+    await sync(fixture, moved, { remoteIssue });
+
+    const synced = await sync(fixture, moved, hookInputs[0]);
+
+    expect(github.writes()).to.deep.equal(['createIssue']);
+    expect(synced.githubIssue).to.include({ state: 'completed', pending: true });
   });
 
   it('오래된 remoteIssue(updated_at <= 저장값) → 무시', async () => {
@@ -190,6 +259,40 @@ describe('helpers/github-sync/sync-card', () => {
 
     expect(synced.listId).to.equal(fixture.task.id);
     expect(synced.githubIssue).to.include({ state: 'open', pending: false });
+  });
+
+  it('우리가 닫은 그 초에 받아 둔 옛 목록(같은 초, 열림)은 이슈를 다시 읽어 확인하고 다시 열지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await moveDirectly(card, fixture.closed);
+    const closedCard = await sync(fixture, card);
+    // 주기 작업이 닫기 직전(같은 초)에 받아 둔 목록에는 아직 열린 이슈로 있다
+    const staleIssue = {
+      ...github.past(1, { state: 'open', state_reason: null }),
+      updated_at: closedCard.githubIssue.updatedAt,
+    };
+
+    const synced = await sync(fixture, closedCard, { remoteIssue: staleIssue });
+
+    expect(synced.listId).to.equal(fixture.closed.id);
+    expect(synced.githubIssue).to.include({ state: 'completed', pending: false });
+    expect(github.writes()).to.deep.equal(['createIssue', 'updateIssue']);
+    expect(github.methods()).to.include('getIssue');
+  });
+
+  it('만든 그 초에 GitHub 자동화가 닫으면(같은 초, 닫힘) 다시 읽은 이슈로 카드를 옮긴다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    const remoteIssue = github.remoteChange(
+      1,
+      { state: 'closed', state_reason: 'completed' },
+      card.githubIssue.updatedAt,
+    );
+
+    const synced = await sync(fixture, card, { remoteIssue });
+
+    expect(synced.listId).to.equal(fixture.closed.id);
+    expect(synced.githubIssue).to.include({ state: 'completed', pending: false });
   });
 
   it('대기열에서 늦게 돈 동기화는 그사이 끊긴 연결의 옛 저장소에 쓰지 않는다', async () => {
@@ -210,6 +313,59 @@ describe('helpers/github-sync/sync-card', () => {
     await sync(fixture, card);
 
     expect(github.calls).to.have.lengthOf(callCount);
+  });
+
+  it('대기열에 있는 사이 주기 작업이 동기화를 멈추면(공개 전환 등) 쓰지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task, { description: '비공개 내용' });
+    // 훅이 보드를 읽은 뒤(오류 없음) 앞 작업을 기다리는 사이 주기 작업이 오류를 저장했다
+    await Board.qm.updateOne(fixture.board.id, { githubSyncError: 'publicRepositoryNotConfirmed' });
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.deep.equal([]);
+  });
+
+  it('공개 동의 없이 연결한 보드는 쓰기 직전에 저장소가 공개로 바뀌었는지 보고 쓰지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task, { description: '비공개 내용' });
+    // 연결 뒤 공개로 바뀌었지만 주기 작업이 아직 못 봤다(보드에 오류 없음)
+    github.repository = { ...github.repository, private: false };
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.deep.equal([]);
+    expect(github.methods()).to.include('getRepository');
+  });
+
+  it('주기 작업(저장소를 이미 확인)이나 공개에 동의한 보드는 쓰기 전에 저장소를 다시 묻지 않는다', async () => {
+    const checked = await createFixture();
+    const confirmed = await createFixture({ publicConfirmed: true });
+
+    await sync(checked, await createCard(checked, checked.task), { isRepositoryChecked: true });
+    await sync(confirmed, await createCard(confirmed, confirmed.task));
+
+    expect(github.methods()).to.not.include('getRepository');
+    expect(github.writes()).to.deep.equal(['createIssue', 'createIssue']);
+  });
+
+  it('이슈를 만들기 전 표식을 찾는 사이 연결이 끊기면 옛 저장소에 만들지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const { listIssuesSince } = github;
+    github.listIssuesSince = async (...args) => {
+      await Board.qm.updateOne(fixture.board.id, {
+        githubRepository: null,
+        githubLinkedAt: null,
+        githubLinkedByUserId: null,
+        githubSyncedAt: null,
+      });
+      return listIssuesSince(...args);
+    };
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.deep.equal([]);
   });
 
   it('GitHub 요청 도중 카드가 다른 보드로 가면 카드 변경은 새 보드에만 알린다', async () => {
@@ -272,6 +428,32 @@ describe('helpers/github-sync/sync-card', () => {
 
     expect(synced.githubIssue).to.include({ state: 'completed', pending: true });
     expect(github.writes()).to.deep.equal(['createIssue', 'updateIssue']);
+  });
+
+  it('내용 PATCH 응답을 기다리는 사이 사람이 옮기면 늦게 온 응답이 그 이동을 덮지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await Blocker.create({ cardId: card.id, reason: '대기' });
+    const remoteIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+    const pendingCard = await sync(fixture, card, { remoteIssue });
+    await Blocker.update({ cardId: card.id }).set({ status: Blocker.Statuses.RESOLVED });
+    await Card.qm.updateOne(card.id, { name: '새 이름' });
+    // 제목 PATCH 가 나가 있는 사이 사람이 다시 하려고 backlog 로 옮겼다
+    const { updateIssue } = github;
+    github.updateIssue = async (...args) => {
+      github.updateIssue = updateIssue;
+      await moveByHuman(fixture, await Card.qm.getOneById(card.id), fixture.task, fixture.backlog);
+      return updateIssue(...args);
+    };
+
+    const synced = await sync(fixture, pendingCard);
+    // 그 이동의 훅이 돌면 사람이 옮긴 리스트를 따라 이슈를 다시 연다
+    const reopened = await sync(fixture, synced);
+
+    expect(synced.listId).to.equal(fixture.backlog.id);
+    expect(synced.githubIssue.pending).to.equal(false);
+    expect(reopened.listId).to.equal(fixture.backlog.id);
+    expect(github.writeCalls().pop().fields).to.deep.equal({ state: 'open' });
   });
 
   it('githubIssue 없는 카드 + 표식 이슈 → 연결 복구, 새 이슈를 만들지 않음', async () => {
