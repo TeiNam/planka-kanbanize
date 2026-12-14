@@ -53,6 +53,10 @@ const createFakeGithub = () => {
       });
       return snapshot(number);
     },
+    async getIssue(repository, number) {
+      github.calls.push({ method: 'getIssue', repository, number });
+      return snapshot(number);
+    },
     async updateIssue(repository, number, fields) {
       github.calls.push({ method: 'updateIssue', repository, number, fields });
 

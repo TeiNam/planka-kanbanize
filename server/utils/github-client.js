@@ -198,6 +198,8 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
 
   return {
     getRepository: (fullName) => request('GET', `/repos/${toRepositoryPath(fullName)}`),
+    getIssue: (fullName, number) =>
+      requestIssue('GET', `/repos/${toRepositoryPath(fullName)}/issues/${Number(number)}`),
     createIssue: (fullName, { title, body }) =>
       requestIssue('POST', `/repos/${toRepositoryPath(fullName)}/issues`, { title, body }),
     updateIssue: (fullName, number, fields) =>

@@ -86,6 +86,22 @@ describe('github-client', () => {
     });
   });
 
+  it('getIssue: GET 경로, 번호·상태가 없는 응답은 invalid-response 오류', async () => {
+    const { client, calls } = setup([
+      { status: 200, body: { number: 3, state: 'closed' } },
+      { status: 200, body: { message: 'x' } },
+    ]);
+
+    const issue = await client.getIssue('o/r', 3);
+    const error = await client.getIssue('o/r', 3).catch((e) => e);
+
+    expect(issue.state).to.equal('closed');
+    expect(calls[0].init.method).to.equal('GET');
+    expect(calls[0].url).to.equal('https://api.github.com/repos/o/r/issues/3');
+    expect(error).to.be.instanceOf(GithubApiError);
+    expect(error.status).to.equal('invalid-response');
+  });
+
   it('getRepository: GET 결과를 돌려준다', async () => {
     const { client, calls } = setup([
       { status: 200, body: { full_name: 'O/R', private: true, has_issues: true } },

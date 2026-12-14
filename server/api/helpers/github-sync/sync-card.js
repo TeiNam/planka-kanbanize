@@ -123,7 +123,13 @@ const saveGithubIssue = async (card, githubIssue) => {
   return updatedCard;
 };
 
-const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desiredState }) => {
+const isSameSecond = (remoteIssue, githubIssue) =>
+  new Date(remoteIssue.updated_at).getTime() === new Date(githubIssue.updatedAt).getTime();
+
+const ingestRemoteIssue = async (card, context) => {
+  const { board, repository, client, desiredState } = context;
+  let { remoteIssue } = context;
+
   if (!remoteIssue || isStaleIssue(remoteIssue, card.githubIssue)) {
     return card;
   }
@@ -152,6 +158,16 @@ const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desired
     normalizeIssueState(remoteIssue) === card.githubIssue.state
   ) {
     return card;
+  }
+
+  // updated_at 은 초 단위라 같은 초에 상태만 다르면 어느 쪽이 나중인지 모른다(우리가 그 초에 바꾸기 전에 받아 둔
+  // 목록일 수도, 만든 그 초에 자동화가 닫았을 수도 있다). 이슈를 다시 읽어 지금 상태를 따른다.
+  if (isSameSecond(remoteIssue, card.githubIssue)) {
+    remoteIssue = await client.getIssue(repository, remoteIssue.number);
+
+    if (normalizeIssueState(remoteIssue) === card.githubIssue.state) {
+      return card;
+    }
   }
 
   return saveGithubIssue(card, absorbIssue(card.githubIssue, remoteIssue, desiredState));

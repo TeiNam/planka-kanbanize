@@ -261,6 +261,40 @@ describe('helpers/github-sync/sync-card', () => {
     expect(synced.githubIssue).to.include({ state: 'open', pending: false });
   });
 
+  it('우리가 닫은 그 초에 받아 둔 옛 목록(같은 초, 열림)은 이슈를 다시 읽어 확인하고 다시 열지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await moveDirectly(card, fixture.closed);
+    const closedCard = await sync(fixture, card);
+    // 주기 작업이 닫기 직전(같은 초)에 받아 둔 목록에는 아직 열린 이슈로 있다
+    const staleIssue = {
+      ...github.past(1, { state: 'open', state_reason: null }),
+      updated_at: closedCard.githubIssue.updatedAt,
+    };
+
+    const synced = await sync(fixture, closedCard, { remoteIssue: staleIssue });
+
+    expect(synced.listId).to.equal(fixture.closed.id);
+    expect(synced.githubIssue).to.include({ state: 'completed', pending: false });
+    expect(github.writes()).to.deep.equal(['createIssue', 'updateIssue']);
+    expect(github.methods()).to.include('getIssue');
+  });
+
+  it('만든 그 초에 GitHub 자동화가 닫으면(같은 초, 닫힘) 다시 읽은 이슈로 카드를 옮긴다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    const remoteIssue = github.remoteChange(
+      1,
+      { state: 'closed', state_reason: 'completed' },
+      card.githubIssue.updatedAt,
+    );
+
+    const synced = await sync(fixture, card, { remoteIssue });
+
+    expect(synced.listId).to.equal(fixture.closed.id);
+    expect(synced.githubIssue).to.include({ state: 'completed', pending: false });
+  });
+
   it('대기열에서 늦게 돈 동기화는 그사이 끊긴 연결의 옛 저장소에 쓰지 않는다', async () => {
     const fixture = await createFixture();
     const card = await sync(fixture, await createCard(fixture, fixture.task));
