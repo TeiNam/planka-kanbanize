@@ -294,6 +294,12 @@ const getRepositorySyncError = (githubRepository, board) => {
 const isBlockingSyncError = (syncError) =>
   !!syncError && syncError !== GithubSyncErrors.LINKED_USER_UNAVAILABLE;
 
+// 연결마다 연결 시각이 새로 찍히므로, 저장소 이름과 연결 시각이 같아야 같은 연결이다
+// (같은 저장소로 다시 연결하며 공개에 동의했을 수 있다)
+const isSameLink = (a, b) =>
+  a.githubRepository === b.githubRepository &&
+  new Date(a.githubLinkedAt).getTime() === new Date(b.githubLinkedAt).getTime();
+
 module.exports = {
   IssueStates,
   SINCE_OVERLAP_MS,
@@ -316,4 +322,5 @@ module.exports = {
   needsSync,
   getRepositorySyncError,
   isBlockingSyncError,
+  isSameLink,
 };

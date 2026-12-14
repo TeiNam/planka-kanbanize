@@ -212,6 +212,59 @@ describe('helpers/github-sync/sync-card', () => {
     expect(github.calls).to.have.lengthOf(callCount);
   });
 
+  it('대기열에 있는 사이 주기 작업이 동기화를 멈추면(공개 전환 등) 쓰지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task, { description: '비공개 내용' });
+    // 훅이 보드를 읽은 뒤(오류 없음) 앞 작업을 기다리는 사이 주기 작업이 오류를 저장했다
+    await Board.qm.updateOne(fixture.board.id, { githubSyncError: 'publicRepositoryNotConfirmed' });
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.deep.equal([]);
+  });
+
+  it('공개 동의 없이 연결한 보드는 쓰기 직전에 저장소가 공개로 바뀌었는지 보고 쓰지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task, { description: '비공개 내용' });
+    // 연결 뒤 공개로 바뀌었지만 주기 작업이 아직 못 봤다(보드에 오류 없음)
+    github.repository = { ...github.repository, private: false };
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.deep.equal([]);
+    expect(github.methods()).to.include('getRepository');
+  });
+
+  it('주기 작업(저장소를 이미 확인)이나 공개에 동의한 보드는 쓰기 전에 저장소를 다시 묻지 않는다', async () => {
+    const checked = await createFixture();
+    const confirmed = await createFixture({ publicConfirmed: true });
+
+    await sync(checked, await createCard(checked, checked.task), { isRepositoryChecked: true });
+    await sync(confirmed, await createCard(confirmed, confirmed.task));
+
+    expect(github.methods()).to.not.include('getRepository');
+    expect(github.writes()).to.deep.equal(['createIssue', 'createIssue']);
+  });
+
+  it('이슈를 만들기 전 표식을 찾는 사이 연결이 끊기면 옛 저장소에 만들지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const { listIssuesSince } = github;
+    github.listIssuesSince = async (...args) => {
+      await Board.qm.updateOne(fixture.board.id, {
+        githubRepository: null,
+        githubLinkedAt: null,
+        githubLinkedByUserId: null,
+        githubSyncedAt: null,
+      });
+      return listIssuesSince(...args);
+    };
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.deep.equal([]);
+  });
+
   it('GitHub 요청 도중 카드가 다른 보드로 가면 카드 변경은 새 보드에만 알린다', async () => {
     const fixture = await createFixture();
     const other = await createFixture();

@@ -19,6 +19,9 @@ const {
   isStaleIssue,
   isCreatedAfterLink,
   pickOriginalIssue,
+  getRepositorySyncError,
+  isBlockingSyncError,
+  isSameLink,
 } = require('../../../utils/github-sync');
 const { GithubApiError } = require('../../../utils/github-client');
 const { createExclusiveRunner } = require('../../../utils/run-exclusive');
@@ -47,6 +50,36 @@ const isRecoverableIssue = (card, board, remoteIssue) =>
 
 // 저장소 쪽 오류(404·권한 등)는 기록만 하고 넘어간다. rate limit·네트워크 오류는 주기를 멈추도록 던진다.
 const isSkippableError = (error) => error instanceof GithubApiError && !error.isRateLimited;
+
+// 공개 동의 없이 연결한 보드는 GitHub 에 쓰기 전에 저장소를 다시 본다. 주기 검사 사이에 공개로 바뀌었으면
+// 동의 없이 카드 내용이 공개된다. 주기 작업은 주기를 시작할 때 이미 봤다(isRepositoryChecked). 한 번 실행에 한 번만 묻는다.
+const createWriteCheck = ({ board, client, isRepositoryChecked }) => {
+  let check = isRepositoryChecked || board.githubPublicConfirmed ? Promise.resolve(true) : null;
+
+  return () => {
+    check =
+      check ||
+      client
+        .getRepository(board.githubRepository)
+        .then(
+          (githubRepository) =>
+            !isBlockingSyncError(getRepositorySyncError(githubRepository, board)),
+        );
+
+    return check;
+  };
+};
+
+// 표식을 찾는 사이(여러 페이지) 연결이 끊기거나 바뀌었거나 주기 작업이 동기화를 멈췄을 수 있다
+const isStillLinked = async (board) => {
+  const currentBoard = await Board.qm.getOneById(board.id);
+
+  return (
+    !!currentBoard &&
+    isSameLink(currentBoard, board) &&
+    !isBlockingSyncError(currentBoard.githubSyncError)
+  );
+};
 
 // GitHub 응답(조회·수정)으로 알게 된 이슈 상태를 반영한다. GitHub 쪽이 바뀌었고 리스트와 다르면 반영 대기.
 const absorbIssue = (githubIssue, issue, desiredState) => {
@@ -136,6 +169,10 @@ const createIssueIfMissing = async (card, context) => {
     return ingestRemoteIssue(card, { ...context, remoteIssue: createdIssue });
   }
 
+  if (!(await isStillLinked(board)) || !(await context.canWrite())) {
+    return card;
+  }
+
   const issue = await client.createIssue(repository, buildIssueContent(card));
 
   return saveGithubIssue(card, {
@@ -148,10 +185,10 @@ const createIssueIfMissing = async (card, context) => {
   });
 };
 
-const pushContentIfChanged = async (card, { repository, client, desiredState }) => {
+const pushContentIfChanged = async (card, { repository, client, desiredState, canWrite }) => {
   const contentHash = buildContentHash(card);
 
-  if (contentHash === card.githubIssue.contentHash) {
+  if (contentHash === card.githubIssue.contentHash || !(await canWrite())) {
     return card;
   }
 
@@ -238,13 +275,17 @@ const moveCard = async (card, { board, project, lists, list, actorUser }) => {
 };
 
 const applyStateAction = async (card, context) => {
-  const { repository, client, desiredState } = context;
+  const { repository, client, desiredState, canWrite } = context;
   const action = decideStateAction({ desiredState, githubIssue: card.githubIssue });
 
   switch (action) {
     case 'clearPending':
       return saveGithubIssue(card, { ...card.githubIssue, pending: false });
     case 'patchGithub': {
+      if (!(await canWrite())) {
+        return card;
+      }
+
       const issue = await client.updateIssue(
         repository,
         card.githubIssue.number,
@@ -269,6 +310,7 @@ const syncCard = async ({
   client,
   remoteIssue,
   isListChanged,
+  isRepositoryChecked,
 }) => {
   let card = await Card.qm.getOneById(cardId);
 
@@ -276,10 +318,11 @@ const syncCard = async ({
     return null;
   }
 
-  // 앞 작업을 기다리는 사이 연결이 끊기거나 바뀌었을 수 있어, 카드를 읽은 뒤 보드를 다시 읽는다
+  // 앞 작업을 기다리는 사이 연결이 끊기거나 바뀌었거나, 주기 작업이 저장소 문제(공개 전환 등)를 찾아
+  // 동기화를 멈췄을 수 있어 카드를 읽은 뒤 보드를 다시 읽는다
   const board = await Board.qm.getOneById(boardId);
 
-  if (!board || !board.githubRepository) {
+  if (!board || !board.githubRepository || isBlockingSyncError(board.githubSyncError)) {
     return card;
   }
 
@@ -306,6 +349,7 @@ const syncCard = async ({
     repository,
     remoteIssue,
     desiredState: getDesiredIssueState(list.type),
+    canWrite: createWriteCheck({ board, client, isRepositoryChecked }),
   };
 
   try {
@@ -365,6 +409,10 @@ module.exports = {
       type: 'ref',
     },
     isListChanged: {
+      type: 'boolean',
+      defaultsTo: false,
+    },
+    isRepositoryChecked: {
       type: 'boolean',
       defaultsTo: false,
     },
