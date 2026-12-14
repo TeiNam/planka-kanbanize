@@ -76,13 +76,14 @@ const GithubPane = React.memo(() => {
               className={styles.field}
               onChange={handleFieldChange}
             />
-            <Checkbox
-              name="isPublicConfirmed"
-              checked={data.isPublicConfirmed}
-              label={t('common.githubConfirmPublic')}
-              className={styles.field}
-              onChange={handleFieldChange}
-            />
+            <div className={styles.field}>
+              <Checkbox
+                name="isPublicConfirmed"
+                checked={data.isPublicConfirmed}
+                label={t('common.githubConfirmPublic')}
+                onChange={handleFieldChange}
+              />
+            </div>
             {errorMessage}
             <Button
               positive
