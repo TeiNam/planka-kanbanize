@@ -40,24 +40,34 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
   const dispatcher = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
 
   const send = async (method, url, body) => {
-    const response = await fetchImpl(url, {
-      method,
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
-        'User-Agent': 'planka-github-sync',
-        'X-GitHub-Api-Version': GITHUB_API_VERSION,
-        ...(body && { 'Content-Type': 'application/json' }),
-      },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      dispatcher,
-    });
+    const { pathname } = new URL(url);
+    let response;
+
+    try {
+      response = await fetchImpl(url, {
+        method,
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'User-Agent': 'planka-github-sync',
+          'X-GitHub-Api-Version': GITHUB_API_VERSION,
+          ...(body && { 'Content-Type': 'application/json' }),
+        },
+        body: body && JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        dispatcher,
+      });
+    } catch (error) {
+      // fetch 오류 메시지·cause 에는 헤더 값(토큰)이 담길 수 있어 원인 코드만 남긴다
+      throw new Error(
+        `GitHub API ${method} ${pathname} failed: ${(error.cause && error.cause.code) || error.name}`,
+      );
+    }
 
     if (!response.ok) {
       throw new GithubApiError({
         method,
-        path: new URL(url).pathname,
+        path: pathname,
         status: response.status,
         isRateLimited: isRateLimitResponse(response),
       });

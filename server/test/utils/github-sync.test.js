@@ -203,11 +203,24 @@ describe('github-sync', () => {
 
   it('isStaleIssue', () => {
     expect(
-      isStaleIssue({ updated_at: '2026-12-15T10:00:00Z' }, { updatedAt: '2026-12-15T10:00:00Z' }),
+      isStaleIssue(
+        { updated_at: '2026-12-15T10:00:00Z', state: 'open' },
+        { updatedAt: '2026-12-15T10:00:00Z', state: 'open' },
+      ),
     ).to.equal(true);
     expect(
       isStaleIssue({ updated_at: '2026-12-15T10:00:01Z' }, { updatedAt: '2026-12-15T10:00:00Z' }),
     ).to.equal(false);
     expect(isStaleIssue({ updated_at: '2026-12-15T10:00:00Z' }, null)).to.equal(false);
+  });
+
+  it('isStaleIssue: 같은 초라도 상태가 다르면 새 변경으로 본다', () => {
+    // 이슈를 만든 그 초에 GitHub 자동화가 닫으면 updated_at 이 같다
+    expect(
+      isStaleIssue(
+        { updated_at: '2026-12-15T10:00:00Z', state: 'closed', state_reason: 'completed' },
+        { updatedAt: '2026-12-15T10:00:00Z', state: 'open' },
+      ),
+    ).to.equal(false);
   });
 });

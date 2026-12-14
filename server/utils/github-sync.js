@@ -199,10 +199,21 @@ const getTopPosition = (positions) =>
     ? positions.reduce((min, position) => Math.min(min, position), Infinity) / 2
     : POSITION_GAP;
 
-// 우리가 이미 본(또는 만든) 변경보다 오래된 조회 결과는 무시한다. 같은 초의 변경은 놓칠 수 있다.
-const isStaleIssue = (remoteIssue, githubIssue) =>
-  Boolean(githubIssue && githubIssue.updatedAt) &&
-  new Date(remoteIssue.updated_at).getTime() <= new Date(githubIssue.updatedAt).getTime();
+// 우리가 이미 본(또는 만든) 변경보다 오래된 조회 결과는 무시한다.
+// updated_at 은 초 단위라 같은 초면 상태로 가린다(만든 그 초에 자동화가 닫는 경우).
+const isStaleIssue = (remoteIssue, githubIssue) => {
+  if (!githubIssue || !githubIssue.updatedAt) {
+    return false;
+  }
+
+  const remoteTime = new Date(remoteIssue.updated_at).getTime();
+  const storedTime = new Date(githubIssue.updatedAt).getTime();
+
+  return (
+    remoteTime < storedTime ||
+    (remoteTime === storedTime && normalizeIssueState(remoteIssue) === githubIssue.state)
+  );
+};
 
 module.exports = {
   IssueStates,

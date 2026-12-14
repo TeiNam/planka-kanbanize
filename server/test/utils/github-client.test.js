@@ -117,4 +117,25 @@ describe('github-client', () => {
     expect(notFound.isRateLimited).to.equal(false);
     expect(notFound.message).to.not.include('tok');
   });
+
+  it('fetch 가 헤더 값을 거절해도 오류 메시지에 토큰이 없다', async () => {
+    // 실제 fetch: 줄바꿈이 섞인 값은 네트워크 전에 거절되고, 기본 메시지에는 헤더 값이 통째로 들어간다
+    const client = createGithubClient({ token: 'tok-SECRET\nsecond-line' });
+
+    const error = await client.getRepository('o/r').catch((e) => e);
+
+    expect(error).to.be.an('error');
+    expect(error.message).to.not.include('SECRET');
+  });
+
+  it('네트워크 실패는 메서드·경로와 원인 코드만 남긴다', async () => {
+    const fetchImpl = async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    };
+    const client = createGithubClient({ token: 'tok', fetchImpl });
+
+    const error = await client.getRepository('o/r').catch((e) => e);
+
+    expect(error.message).to.equal('GitHub API GET /repos/o/r failed: ECONNREFUSED');
+  });
 });

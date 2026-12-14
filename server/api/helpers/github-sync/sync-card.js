@@ -57,14 +57,15 @@ const absorbIssue = (githubIssue, issue, desiredState) => {
   };
 };
 
-const saveGithubIssue = async (card, board, githubIssue) => {
+const saveGithubIssue = async (card, githubIssue) => {
   const { card: updatedCard } = await Card.qm.updateOne(card.id, { githubIssue });
 
   if (!updatedCard) {
     return card;
   }
 
-  sails.sockets.broadcast(`board:${board.id}`, 'cardUpdate', {
+  // GitHub 요청 중에 카드가 다른 보드로 갔을 수 있어, 읽어 둔 보드가 아니라 지금 보드에 알린다
+  sails.sockets.broadcast(`board:${updatedCard.boardId}`, 'cardUpdate', {
     item: updatedCard,
   });
 
@@ -83,7 +84,7 @@ const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desired
 
     // 이슈를 만든 직후 번호를 저장하지 못한 경우: 본문 표식으로 연결을 복구한다.
     // 막 만든 이슈이므로 카드 리스트를 따른다(반영 대기 없음).
-    return saveGithubIssue(card, board, {
+    return saveGithubIssue(card, {
       repository,
       number: remoteIssue.number,
       state: normalizeIssueState(remoteIssue),
@@ -100,7 +101,7 @@ const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desired
     return card;
   }
 
-  return saveGithubIssue(card, board, absorbIssue(card.githubIssue, remoteIssue, desiredState));
+  return saveGithubIssue(card, absorbIssue(card.githubIssue, remoteIssue, desiredState));
 };
 
 const createIssueIfMissing = async (card, { board, repository, client }) => {
@@ -119,7 +120,7 @@ const createIssueIfMissing = async (card, { board, repository, client }) => {
     });
   }
 
-  return saveGithubIssue(card, board, {
+  return saveGithubIssue(card, {
     repository,
     number: issue.number,
     state: IssueStates.OPEN,
@@ -129,7 +130,7 @@ const createIssueIfMissing = async (card, { board, repository, client }) => {
   });
 };
 
-const pushContentIfChanged = async (card, { board, repository, client, desiredState }) => {
+const pushContentIfChanged = async (card, { repository, client, desiredState }) => {
   const contentHash = buildContentHash(card);
 
   if (contentHash === card.githubIssue.contentHash) {
@@ -142,7 +143,7 @@ const pushContentIfChanged = async (card, { board, repository, client, desiredSt
     buildIssueContent(card),
   );
 
-  return saveGithubIssue(card, board, {
+  return saveGithubIssue(card, {
     ...absorbIssue(card.githubIssue, issue, desiredState),
     contentHash,
   });
@@ -211,12 +212,12 @@ const moveCard = async (card, { board, project, lists, list, actorUser }) => {
 };
 
 const applyStateAction = async (card, context) => {
-  const { board, repository, client, desiredState } = context;
+  const { repository, client, desiredState } = context;
   const action = decideStateAction({ desiredState, githubIssue: card.githubIssue });
 
   switch (action) {
     case 'clearPending':
-      return saveGithubIssue(card, board, { ...card.githubIssue, pending: false });
+      return saveGithubIssue(card, { ...card.githubIssue, pending: false });
     case 'patchGithub': {
       const issue = await client.updateIssue(
         repository,
@@ -224,7 +225,7 @@ const applyStateAction = async (card, context) => {
         toIssueStatePatch(desiredState),
       );
 
-      return saveGithubIssue(card, board, absorbIssue(card.githubIssue, issue, desiredState));
+      return saveGithubIssue(card, absorbIssue(card.githubIssue, issue, desiredState));
     }
     case 'movePlanka':
       return moveCard(card, context);
@@ -235,7 +236,7 @@ const applyStateAction = async (card, context) => {
 
 const syncCard = async ({
   cardId,
-  board,
+  board: { id: boardId },
   project,
   lists,
   actorUser,
@@ -245,8 +246,15 @@ const syncCard = async ({
 }) => {
   let card = await Card.qm.getOneById(cardId);
 
-  if (!card || card.boardId !== board.id) {
+  if (!card || card.boardId !== boardId) {
     return null;
+  }
+
+  // 앞 작업을 기다리는 사이 연결이 끊기거나 바뀌었을 수 있어, 카드를 읽은 뒤 보드를 다시 읽는다
+  const board = await Board.qm.getOneById(boardId);
+
+  if (!board || !board.githubRepository) {
+    return card;
   }
 
   const repository = board.githubRepository;
@@ -284,7 +292,7 @@ const syncCard = async ({
 
     // 반영 대기 중에 사람이 옮기면 그 뒤로는 Planka 를 따른다
     if (isListChanged && card.githubIssue.pending) {
-      card = await saveGithubIssue(card, board, { ...card.githubIssue, pending: false });
+      card = await saveGithubIssue(card, { ...card.githubIssue, pending: false });
     }
 
     // 내용 PATCH 응답으로 알게 된 상태까지 반영한 뒤 상태를 판단한다
