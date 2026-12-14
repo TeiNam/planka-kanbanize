@@ -12,113 +12,30 @@ const { expect } = require('chai');
 
 const { GithubApiError } = require('../../../utils/github-client');
 const { buildContentHash } = require('../../../utils/github-sync');
-
-const HOUR_MS = 60 * 60 * 1000;
-
-// 이슈 상태를 메모리에 들고 있는 가짜 GitHub. updated_at 은 호출마다 1초씩 늘어난다.
-const createFakeGithub = () => {
-  const issues = new Map();
-  let nextNumber = 1;
-  let clock = Date.parse('2026-12-15T10:00:00Z');
-  const tick = () => {
-    clock += 1000;
-    return new Date(clock).toISOString();
-  };
-  const snapshot = (number) => ({ number, ...issues.get(number) });
-
-  const github = {
-    calls: [],
-    error: null,
-    async createIssue(repository, { title, body }) {
-      github.calls.push({ method: 'createIssue', repository, title, body });
-      const number = nextNumber;
-      nextNumber += 1;
-      issues.set(number, { title, body, state: 'open', state_reason: null, updated_at: tick() });
-      return snapshot(number);
-    },
-    async updateIssue(repository, number, fields) {
-      github.calls.push({ method: 'updateIssue', repository, number, fields });
-
-      if (github.error) {
-        const { error } = github;
-        github.error = null;
-        throw error;
-      }
-
-      issues.set(number, { ...issues.get(number), ...fields, updated_at: tick() });
-      return snapshot(number);
-    },
-    // GitHub 쪽에서 일어난 변경을 흉내 낸다
-    remoteChange(number, fields) {
-      issues.set(number, { ...issues.get(number), ...fields, updated_at: tick() });
-      return snapshot(number);
-    },
-    past(number, fields) {
-      return { ...snapshot(number), ...fields, updated_at: '2026-12-15T09:00:00.000Z' };
-    },
-    methods: () => github.calls.map(({ method }) => method),
-  };
-
-  return github;
-};
+const {
+  HOUR_MS,
+  createFakeGithub,
+  createGithubUser,
+  createFixture: createGithubFixture,
+  createCard,
+  skipUnlessPostgres,
+} = require('../../fixtures/github-sync');
 
 describe('helpers/github-sync/sync-card', () => {
   let user;
   let github;
-  let seq = 0;
 
-  before(function beforeCallback() {
-    if (sails.config.datastores.default.adapter !== 'sails-postgresql') {
-      this.skip();
-    }
-  });
+  before(skipUnlessPostgres);
 
   before(async () => {
-    user = await User.create({
-      email: `github-sync-card-${Date.now()}@test.com`,
-      name: 'GitHub Sync User',
-      role: User.Roles.ADMIN,
-    }).fetch();
+    user = await createGithubUser();
   });
 
   beforeEach(() => {
     github = createFakeGithub();
   });
 
-  const createFixture = async ({ withDiscard = true, linkedAt = Date.now() - HOUR_MS } = {}) => {
-    seq += 1;
-    const project = await Project.create({ name: `GitHub Sync ${seq}` }).fetch();
-    const board = await Board.create({
-      projectId: project.id,
-      position: 65536,
-      name: `GitHub Sync Board ${seq}`,
-      githubRepository: 'o/r',
-      githubLinkedAt: new Date(linkedAt).toISOString(),
-      githubLinkedByUserId: user.id,
-    }).fetch();
-
-    const createList = (type, position, name) =>
-      List.qm.createOne({ boardId: board.id, type, position, name });
-
-    const backlog = await createList(List.Types.BACKLOG, 65536, 'Backlog');
-    const task = await createList(List.Types.TASK, 131072, 'Doing');
-    const closed = await createList(List.Types.CLOSED, 196608, 'Done');
-    const discard = withDiscard ? await createList(List.Types.DISCARD, 262144, 'Discard') : null;
-    const lists = await List.qm.getByBoardId(board.id);
-
-    return { project, board, lists, backlog, task, closed, discard };
-  };
-
-  const createCard = (fixture, list, values = {}) =>
-    Card.create({
-      boardId: fixture.board.id,
-      listId: list.id,
-      creatorUserId: user.id,
-      type: Card.Types.PROJECT,
-      position: 65536,
-      name: '카드',
-      ...values,
-    }).fetch();
+  const createFixture = (options) => createGithubFixture({ user, ...options });
 
   const sync = (fixture, card, inputs = {}) =>
     sails.helpers.githubSync.syncCard.with({

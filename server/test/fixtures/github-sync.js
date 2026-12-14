@@ -1,0 +1,136 @@
+/**
+ * GitHub 동기화 통합 테스트용 가짜 GitHub 와 보드 픽스처.
+ * sails 가 뜬 뒤에만 쓴다(모델 전역 사용).
+ */
+
+const HOUR_MS = 60 * 60 * 1000;
+
+// 이슈 상태를 메모리에 들고 있는 가짜 GitHub. updated_at 은 지금부터 호출마다 1초씩 늘어난다.
+const createFakeGithub = () => {
+  const issues = new Map();
+  let nextNumber = 1;
+  let clock = Date.now();
+  const tick = () => {
+    clock += 1000;
+    return new Date(clock).toISOString();
+  };
+  const snapshot = (number) => ({ number, ...issues.get(number) });
+
+  const github = {
+    calls: [],
+    // 다음 updateIssue 한 번을 실패시킨다
+    error: null,
+    // listIssuesSince 를 실패시킨다
+    listError: null,
+    async createIssue(repository, { title, body }) {
+      github.calls.push({ method: 'createIssue', repository, title, body });
+      const number = nextNumber;
+      nextNumber += 1;
+      issues.set(number, { title, body, state: 'open', state_reason: null, updated_at: tick() });
+      return snapshot(number);
+    },
+    async updateIssue(repository, number, fields) {
+      github.calls.push({ method: 'updateIssue', repository, number, fields });
+
+      if (github.error) {
+        const { error } = github;
+        github.error = null;
+        throw error;
+      }
+
+      issues.set(number, { ...issues.get(number), ...fields, updated_at: tick() });
+      return snapshot(number);
+    },
+    async listIssuesSince(repository, since) {
+      github.calls.push({ method: 'listIssuesSince', repository, since });
+
+      if (github.listError) {
+        throw github.listError;
+      }
+
+      return [...issues.keys()].map(snapshot).filter((issue) => issue.updated_at >= since);
+    },
+    // GitHub 쪽에서 일어난 변경을 흉내 낸다
+    remoteChange(number, fields) {
+      issues.set(number, { ...issues.get(number), ...fields, updated_at: tick() });
+      return snapshot(number);
+    },
+    // 저장된 값보다 오래된 조회 결과
+    past(number, fields) {
+      return {
+        ...snapshot(number),
+        ...fields,
+        updated_at: new Date(Date.now() - HOUR_MS).toISOString(),
+      };
+    },
+    methods: () => github.calls.map(({ method }) => method),
+  };
+
+  return github;
+};
+
+let seq = 0;
+
+const createGithubUser = () =>
+  User.create({
+    email: `github-sync-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`,
+    name: 'GitHub Sync User',
+    role: User.Roles.ADMIN,
+  }).fetch();
+
+const createFixture = async ({
+  user,
+  withDiscard = true,
+  linkedAt = Date.now() - HOUR_MS,
+  syncedAt = null,
+} = {}) => {
+  seq += 1;
+  const project = await Project.create({ name: `GitHub Sync ${seq}` }).fetch();
+  const board = await Board.create({
+    projectId: project.id,
+    position: 65536,
+    name: `GitHub Sync Board ${seq}`,
+    githubRepository: 'o/r',
+    githubLinkedAt: new Date(linkedAt).toISOString(),
+    githubSyncedAt: syncedAt && new Date(syncedAt).toISOString(),
+    githubLinkedByUserId: user.id,
+  }).fetch();
+
+  const createList = (type, position, name) =>
+    List.qm.createOne({ boardId: board.id, type, position, name });
+
+  const backlog = await createList(List.Types.BACKLOG, 65536, 'Backlog');
+  const task = await createList(List.Types.TASK, 131072, 'Doing');
+  const closed = await createList(List.Types.CLOSED, 196608, 'Done');
+  const discard = withDiscard ? await createList(List.Types.DISCARD, 262144, 'Discard') : null;
+  const lists = await List.qm.getByBoardId(board.id);
+
+  return { user, project, board, lists, backlog, task, closed, discard };
+};
+
+const createCard = (fixture, list, values = {}) =>
+  Card.create({
+    boardId: fixture.board.id,
+    listId: list.id,
+    creatorUserId: fixture.user.id,
+    type: Card.Types.PROJECT,
+    position: 65536,
+    name: '카드',
+    ...values,
+  }).fetch();
+
+// 통합 테스트는 Postgres 테스트 DB 에서만 돈다(카드 이동이 트랜잭션을 쓴다)
+function skipUnlessPostgres() {
+  if (sails.config.datastores.default.adapter !== 'sails-postgresql') {
+    this.skip();
+  }
+}
+
+module.exports = {
+  HOUR_MS,
+  createFakeGithub,
+  createGithubUser,
+  createFixture,
+  createCard,
+  skipUnlessPostgres,
+};
