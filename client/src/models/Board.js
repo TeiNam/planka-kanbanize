@@ -71,6 +71,15 @@ export default class extends BaseModel {
     cardPrefixNextNumber: attr({
       getDefault: () => 1,
     }),
+    githubRepository: attr({
+      getDefault: () => null,
+    }),
+    githubLinkedAt: attr({
+      getDefault: () => null,
+    }),
+    githubSyncedAt: attr({
+      getDefault: () => null,
+    }),
     projectId: fk({
       to: 'Project',
       as: 'project',
@@ -210,6 +219,8 @@ export default class extends BaseModel {
       case ActionTypes.BOARD_CREATE_HANDLE:
       case ActionTypes.BOARD_UPDATE__SUCCESS:
       case ActionTypes.BOARD_UPDATE_HANDLE:
+      case ActionTypes.BOARD_GITHUB_LINK__SUCCESS:
+      case ActionTypes.BOARD_GITHUB_UNLINK__SUCCESS:
         Board.upsert(payload.board);
 
         break;
