@@ -95,8 +95,21 @@ const absorbIssue = (githubIssue, issue, desiredState) => {
   };
 };
 
+// 카드를 읽은 뒤(GitHub 응답을 기다리는 사이) 사람이 옮겼는지. 사람이 옮기면 cards.updateOne 이 반영 대기도 끈다.
+const isMovedSince = (current, card) =>
+  current.listId !== card.listId || !_.isEqual(current.githubIssue, card.githubIssue);
+
 const saveGithubIssue = async (card, githubIssue) => {
-  const { card: updatedCard } = await Card.qm.updateOne(card.id, { githubIssue });
+  const current = await Card.qm.getOneById(card.id);
+
+  if (!current) {
+    return card;
+  }
+
+  // 그사이 사람이 옮겼으면 그 이동을 따른다(반영 대기를 되살리지 않는다). 그 이동의 훅이 새 리스트로 다시 맞춘다.
+  const { card: updatedCard } = await Card.qm.updateOne(card.id, {
+    githubIssue: isMovedSince(current, card) ? { ...githubIssue, pending: false } : githubIssue,
+  });
 
   if (!updatedCard) {
     return card;
@@ -313,7 +326,6 @@ const syncCard = async ({
   actorUser,
   client,
   remoteIssue,
-  isListChanged,
   isRepositoryChecked,
   isIssueStateKnown,
 }) => {
@@ -367,13 +379,16 @@ const syncCard = async ({
       return card;
     }
 
-    // 반영 대기 중에 사람이 옮기면 그 뒤로는 Planka 를 따른다
-    if (isListChanged && card.githubIssue.pending) {
-      card = await saveGithubIssue(card, { ...card.githubIssue, pending: false });
-    }
-
     // 내용 PATCH 응답으로 알게 된 상태까지 반영한 뒤 상태를 판단한다
     card = await pushContentIfChanged(card, context);
+
+    // GitHub 응답을 기다리는 사이 사람이 옮겼으면 옛 리스트로 상태를 정하지 않는다(그 이동의 훅이 다시 맞춘다)
+    const current = await Card.qm.getOneById(card.id);
+
+    if (!current || current.listId !== list.id || isMovedSince(current, card)) {
+      return current;
+    }
+
     card = await applyStateAction(card, context);
   } catch (error) {
     if (isSkippableError(error)) {
@@ -414,10 +429,6 @@ module.exports = {
     },
     remoteIssue: {
       type: 'ref',
-    },
-    isListChanged: {
-      type: 'boolean',
-      defaultsTo: false,
     },
     isRepositoryChecked: {
       type: 'boolean',

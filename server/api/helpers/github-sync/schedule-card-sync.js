@@ -6,7 +6,7 @@
 const { createGithubClient } = require('../../../utils/github-client');
 const { isBlockingSyncError } = require('../../../utils/github-sync');
 
-const syncLater = async ({ cardId, isListChanged }) => {
+const syncLater = async ({ cardId }) => {
   const card = await Card.qm.getOneById(cardId);
 
   if (!card) {
@@ -31,7 +31,6 @@ const syncLater = async ({ cardId, isListChanged }) => {
     board,
     project,
     lists,
-    isListChanged,
     actorUser: actorUser || undefined,
     client: createGithubClient({
       token: sails.config.custom.githubSyncToken,
@@ -47,10 +46,6 @@ module.exports = {
     cardId: {
       type: 'string',
       required: true,
-    },
-    isListChanged: {
-      type: 'boolean',
-      defaultsTo: false,
     },
   },
 
