@@ -50,7 +50,7 @@ module.exports = {
       repository,
       issueByNumber: _.keyBy(issues, 'number'),
       issueByCardId: issues.reduce((result, issue) => {
-        const cardId = extractCardIdFromBody(issue.body);
+        const cardId = extractCardIdFromBody(issue.body, sails.config.session.secret);
         return cardId ? { ...result, [cardId]: issue } : result;
       }, {}),
     };
@@ -60,10 +60,19 @@ module.exports = {
     // GitHub 2차 한도 권고에 따라 변경 요청을 동시에 보내지 않는다
     // eslint-disable-next-line no-restricted-syntax
     for (const card of cards) {
+      // 주기 도중 연결을 끊거나 다른 저장소로 바꿨으면 옛 저장소에 쓰지 않도록 멈춘다
+      // eslint-disable-next-line no-await-in-loop
+      const currentBoard = await Board.qm.getOneById(board.id);
+
+      if (!currentBoard || currentBoard.githubRepository !== repository) {
+        sails.log.info(`[github-sync] ${repository}: 주기 도중 연결이 바뀌어 멈춤`);
+        return { isCompleted: false };
+      }
+
       try {
         // eslint-disable-next-line no-await-in-loop
         await sails.helpers.githubSync.syncCard.with({
-          board,
+          board: currentBoard,
           project,
           lists,
           client,
@@ -87,15 +96,19 @@ module.exports = {
       return { isCompleted };
     }
 
-    const updatedBoard = await Board.qm.updateOne(board.id, {
-      githubSyncedAt: startedAt.toISOString(),
-    });
+    // 마지막 카드 뒤에 연결이 바뀌었으면 새 연결의 조회 시각을 덮어쓰지 않는다
+    const updatedBoard = await Board.qm.updateOne(
+      { id: board.id, githubRepository: repository },
+      { githubSyncedAt: startedAt.toISOString() },
+    );
 
-    if (updatedBoard) {
-      sails.sockets.broadcast(`board:${board.id}`, 'boardUpdate', {
-        item: updatedBoard,
-      });
+    if (!updatedBoard) {
+      return { isCompleted: false };
     }
+
+    sails.sockets.broadcast(`board:${board.id}`, 'boardUpdate', {
+      item: updatedBoard,
+    });
 
     return { isCompleted };
   },

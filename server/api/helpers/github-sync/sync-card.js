@@ -12,6 +12,7 @@ const {
   pickTargetList,
   buildIssueTitle,
   buildIssueBody,
+  extractCardIdFromBody,
   buildContentHash,
   getTopPosition,
   isStaleIssue,
@@ -30,12 +31,18 @@ const buildIssueContent = (card) => ({
     cardId: card.id,
     description: card.description,
     cardUrl: buildCardUrl(card),
+    secret: sails.config.session.secret,
   }),
 });
 
 const isCreatedAfterLink = (card, board) =>
   !!board.githubLinkedAt &&
   new Date(card.createdAt).getTime() >= new Date(board.githubLinkedAt).getTime();
+
+// 연결 이전 카드는 게시 대상이 아니고, 서명이 맞는 표식만 우리가 이 카드로 만든 이슈다
+const isRecoverableIssue = (card, board, remoteIssue) =>
+  isCreatedAfterLink(card, board) &&
+  extractCardIdFromBody(remoteIssue.body, sails.config.session.secret) === card.id;
 
 // GitHub 응답(조회·수정)으로 알게 된 이슈 상태를 반영한다. GitHub 쪽이 바뀌었고 리스트와 다르면 반영 대기.
 const absorbIssue = (githubIssue, issue, desiredState) => {
@@ -70,6 +77,10 @@ const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desired
   }
 
   if (!card.githubIssue) {
+    if (!isRecoverableIssue(card, board, remoteIssue)) {
+      return card;
+    }
+
     // 이슈를 만든 직후 번호를 저장하지 못한 경우: 본문 표식으로 연결을 복구한다.
     // 막 만든 이슈이므로 카드 리스트를 따른다(반영 대기 없음).
     return saveGithubIssue(card, board, {
@@ -98,6 +109,15 @@ const createIssueIfMissing = async (card, { board, repository, client }) => {
   }
 
   const issue = await client.createIssue(repository, buildIssueContent(card));
+
+  // 응답은 외부 데이터다. 번호 없이 저장하면 링크가 영영 깨지므로 기록만 하고 넘긴다(표식으로 나중에 복구).
+  if (!Number.isInteger(issue && issue.number)) {
+    throw new GithubApiError({
+      method: 'POST',
+      path: `/repos/${repository}/issues`,
+      status: 'invalid-response',
+    });
+  }
 
   return saveGithubIssue(card, board, {
     repository,

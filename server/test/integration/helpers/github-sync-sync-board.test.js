@@ -6,7 +6,11 @@
 const { expect } = require('chai');
 
 const { GithubApiError } = require('../../../utils/github-client');
-const { SINCE_OVERLAP_MS, buildContentHash } = require('../../../utils/github-sync');
+const {
+  SINCE_OVERLAP_MS,
+  buildContentHash,
+  buildIssueBody,
+} = require('../../../utils/github-sync');
 const {
   createFakeGithub,
   createGithubUser,
@@ -141,7 +145,12 @@ describe('helpers/github-sync/sync-board', () => {
     const orphanCard = await createCard(fixture, fixture.task, { name: '고아' });
     const orphanIssue = await github.createIssue('o/r', {
       title: '고아',
-      body: `Planka 카드: x\n<!-- planka-card:${orphanCard.id} -->`,
+      body: buildIssueBody({
+        cardId: orphanCard.id,
+        description: null,
+        cardUrl: 'x',
+        secret: sails.config.session.secret,
+      }),
     });
     github.calls.length = 0;
 
@@ -152,6 +161,36 @@ describe('helpers/github-sync/sync-board', () => {
       orphanIssue.number,
     );
     expect(github.methods()).to.not.include('createIssue');
+  });
+
+  it('주기 도중 연결이 해제되면(낡은 보드 스냅샷) 옛 저장소에 쓰지 않고 조회 시각도 저장하지 않는다', async () => {
+    const fixture = await createFixture();
+    await createCard(fixture, fixture.task);
+    await Board.qm.updateOne(fixture.board.id, {
+      githubRepository: null,
+      githubLinkedAt: null,
+      githubSyncedAt: null,
+      githubLinkedByUserId: null,
+    });
+
+    const result = await syncBoard(fixture);
+
+    expect(result.isCompleted).to.equal(false);
+    expect(github.methods()).to.not.include('createIssue');
+    expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
+  });
+
+  it('주기 도중 다른 저장소로 다시 연결되면 옛 저장소에 쓰지 않는다', async () => {
+    const fixture = await createFixture();
+    await createCard(fixture, fixture.task);
+    await Board.qm.updateOne(fixture.board.id, { githubRepository: 'o/other' });
+
+    await syncBoard(fixture);
+
+    expect(github.calls.filter(({ repository }) => repository === 'o/r')).to.deep.equal(
+      github.calls.filter(({ method }) => method === 'listIssuesSince'),
+    );
+    expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
   });
 
   describe('sync-all', () => {

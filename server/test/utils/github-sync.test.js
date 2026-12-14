@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { expect } = require('chai');
 
 const { Types: ListTypes } = require('../../api/models/List');
@@ -146,27 +147,44 @@ describe('github-sync', () => {
     expect(buildIssueTitle('짧은 제목')).to.equal('짧은 제목');
   });
 
-  it('buildIssueBody: 설명 + 링크 + 표식, 한도 안으로 자른다', () => {
+  // 표식 서명: HMAC-SHA256(secret, 'planka-card:<id>') 앞 16자
+  const SECRET = 's3cret';
+  const sign = (cardId, secret = SECRET) =>
+    crypto.createHmac('sha256', secret).update(`planka-card:${cardId}`).digest('hex').slice(0, 16);
+  const marker = (cardId, secret = SECRET) =>
+    `<!-- planka-card:${cardId}:${sign(cardId, secret)} -->`;
+
+  it('buildIssueBody: 설명 + 링크 + 서명한 표식, 한도 안으로 자른다', () => {
     const body = buildIssueBody({
       cardId: '42',
       description: '설명',
       cardUrl: 'https://p/cards/42',
+      secret: SECRET,
     });
-    expect(body).to.equal('설명\n\n---\nPlanka 카드: https://p/cards/42\n<!-- planka-card:42 -->');
-    expect(buildIssueBody({ cardId: '42', description: null, cardUrl: 'u' })).to.equal(
-      'Planka 카드: u\n<!-- planka-card:42 -->',
-    );
-    const long = buildIssueBody({ cardId: '42', description: 'y'.repeat(70000), cardUrl: 'u' });
+    expect(body).to.equal(`설명\n\n---\nPlanka 카드: https://p/cards/42\n${marker('42')}`);
+    expect(
+      buildIssueBody({ cardId: '42', description: null, cardUrl: 'u', secret: SECRET }),
+    ).to.equal(`Planka 카드: u\n${marker('42')}`);
+    const long = buildIssueBody({
+      cardId: '42',
+      description: 'y'.repeat(70000),
+      cardUrl: 'u',
+      secret: SECRET,
+    });
     expect(long.length).to.be.at.most(MAX_ISSUE_BODY_LENGTH);
-    expect(long.endsWith('<!-- planka-card:42 -->')).to.equal(true);
+    expect(long.endsWith(marker('42'))).to.equal(true);
   });
 
-  it('extractCardIdFromBody: 마지막 표식만 믿는다', () => {
-    expect(extractCardIdFromBody('a <!-- planka-card:1 --> b\n<!-- planka-card:42 -->')).to.equal(
-      '42',
-    );
-    expect(extractCardIdFromBody('표식 없음')).to.equal(null);
-    expect(extractCardIdFromBody(null)).to.equal(null);
+  it('extractCardIdFromBody: 마지막 표식만, 서명이 맞을 때만 믿는다', () => {
+    expect(extractCardIdFromBody(`a ${marker('1')} b\n${marker('42')}`, SECRET)).to.equal('42');
+    // 서명 없는 표식, 다른 키로 서명한 표식, 마지막이 위조면 거부
+    expect(extractCardIdFromBody('<!-- planka-card:42 -->', SECRET)).to.equal(null);
+    expect(extractCardIdFromBody(marker('42', 'other'), SECRET)).to.equal(null);
+    expect(
+      extractCardIdFromBody(`${marker('42')}\n<!-- planka-card:7:0000000000000000 -->`, SECRET),
+    ).to.equal(null);
+    expect(extractCardIdFromBody('표식 없음', SECRET)).to.equal(null);
+    expect(extractCardIdFromBody(null, SECRET)).to.equal(null);
   });
 
   it('buildContentHash: 내용이 같으면 같고 다르면 다르다', () => {

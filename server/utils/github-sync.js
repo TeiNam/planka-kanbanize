@@ -21,7 +21,9 @@ const MAX_ISSUE_TITLE_LENGTH = 256;
 const MAX_ISSUE_BODY_LENGTH = 65536;
 
 const REPOSITORY_REGEX = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
-const CARD_MARKER_REGEX = /<!-- planka-card:(\d+) -->/g;
+const CARD_MARKER_REGEX = /<!-- planka-card:(\d+):([0-9a-f]{16}) -->/g;
+// 표식 서명 길이(hex 16자 = 64비트). 짐작으로 맞히기엔 충분하고 본문에 부담이 없다
+const MARKER_SIGNATURE_LENGTH = 16;
 const BODY_SEPARATOR = '\n\n---\n';
 const TRUNCATION_NOTICE = '…\n\n(설명이 길어 잘렸습니다)';
 
@@ -139,9 +141,18 @@ const truncate = (text, maxLength) => {
 
 const buildIssueTitle = (name) => truncate(name, MAX_ISSUE_TITLE_LENGTH);
 
-const buildIssueBody = ({ cardId, description, cardUrl }) => {
+// 누구나 이슈 본문에 표식을 쓸 수 있으므로 서버 키로 서명해 우리가 만든 이슈만 알아본다
+const signCardMarker = (cardId, secret) =>
+  crypto
+    .createHmac('sha256', secret)
+    .update(`planka-card:${cardId}`)
+    .digest('hex')
+    .slice(0, MARKER_SIGNATURE_LENGTH);
+
+const buildIssueBody = ({ cardId, description, cardUrl, secret }) => {
   // 숨은 표식은 이슈를 만든 직후 번호 저장에 실패했을 때 연결을 복구하는 데 쓴다
-  const footer = `Planka 카드: ${cardUrl}\n<!-- planka-card:${cardId} -->`;
+  const marker = `<!-- planka-card:${cardId}:${signCardMarker(cardId, secret)} -->`;
+  const footer = `Planka 카드: ${cardUrl}\n${marker}`;
 
   if (!description) {
     return footer;
@@ -156,14 +167,25 @@ const buildIssueBody = ({ cardId, description, cardUrl }) => {
   return `${text}${BODY_SEPARATOR}${footer}`;
 };
 
-// 설명 안에 위조한 표식이 있어도 맨 뒤(우리가 붙인 것)만 믿는다
-const extractCardIdFromBody = (body) => {
+// 맨 뒤(우리가 붙인 것) 표식만 보고, 서명이 맞을 때만 카드 id 를 돌려준다
+const extractCardIdFromBody = (body, secret) => {
   if (typeof body !== 'string') {
     return null;
   }
 
   const matches = [...body.matchAll(CARD_MARKER_REGEX)];
-  return matches.length > 0 ? matches[matches.length - 1][1] : null;
+
+  if (matches.length === 0) {
+    return null;
+  }
+
+  const [, cardId, signature] = matches[matches.length - 1];
+  const isSigned = crypto.timingSafeEqual(
+    Buffer.from(signature),
+    Buffer.from(signCardMarker(cardId, secret)),
+  );
+
+  return isSigned ? cardId : null;
 };
 
 const buildContentHash = ({ name, description }) =>

@@ -11,7 +11,11 @@
 const { expect } = require('chai');
 
 const { GithubApiError } = require('../../../utils/github-client');
-const { buildContentHash } = require('../../../utils/github-sync');
+const {
+  buildContentHash,
+  buildIssueBody,
+  extractCardIdFromBody,
+} = require('../../../utils/github-sync');
 const {
   HOUR_MS,
   createFakeGithub,
@@ -37,6 +41,11 @@ describe('helpers/github-sync/sync-card', () => {
 
   const createFixture = (options) => createGithubFixture({ user, ...options });
 
+  // 서버가 이슈 본문 표식에 서명할 때 쓰는 키
+  const secret = () => sails.config.session.secret;
+  const signedBody = (cardId) =>
+    buildIssueBody({ cardId, description: null, cardUrl: 'x', secret: secret() });
+
   const sync = (fixture, card, inputs = {}) =>
     sails.helpers.githubSync.syncCard.with({
       cardId: card.id,
@@ -61,7 +70,7 @@ describe('helpers/github-sync/sync-card', () => {
     const synced = await sync(fixture, card);
 
     expect(github.methods()).to.deep.equal(['createIssue']);
-    expect(github.calls[0].body.endsWith(`<!-- planka-card:${card.id} -->`)).to.equal(true);
+    expect(extractCardIdFromBody(github.calls[0].body, secret())).to.equal(card.id);
     expect(synced.githubIssue).to.include({
       repository: 'o/r',
       number: 1,
@@ -192,7 +201,7 @@ describe('helpers/github-sync/sync-card', () => {
 
     expect(github.calls[1].method).to.equal('updateIssue');
     expect(github.calls[1].fields.title).to.equal('새 이름');
-    expect(github.calls[1].fields.body).to.include(`<!-- planka-card:${card.id} -->`);
+    expect(extractCardIdFromBody(github.calls[1].fields.body, secret())).to.equal(card.id);
     expect(synced.githubIssue.contentHash).to.equal(
       buildContentHash({ name: '새 이름', description: null }),
     );
@@ -216,7 +225,7 @@ describe('helpers/github-sync/sync-card', () => {
     const card = await createCard(fixture, fixture.task);
     const remoteIssue = await github.createIssue('o/r', {
       title: '카드',
-      body: `Planka 카드: x\n<!-- planka-card:${card.id} -->`,
+      body: signedBody(card.id),
     });
     github.calls.length = 0;
 
@@ -225,6 +234,43 @@ describe('helpers/github-sync/sync-card', () => {
     expect(github.methods()).to.not.include('createIssue');
     expect(synced.githubIssue).to.include({ repository: 'o/r', number: 1, state: 'open' });
     expect(synced.githubIssue.pending).to.equal(false);
+  });
+
+  it('연결 이전 카드는 서명이 맞는 표식 이슈라도 복구하지 않는다(내용을 게시하지 않음)', async () => {
+    const fixture = await createFixture({ linkedAt: Date.now() + HOUR_MS });
+    const card = await createCard(fixture, fixture.task, { description: '비공개 내용' });
+    const remoteIssue = await github.createIssue('o/r', { title: 'x', body: signedBody(card.id) });
+    github.calls.length = 0;
+
+    const synced = await sync(fixture, card, { remoteIssue });
+
+    expect(synced.githubIssue).to.equal(null);
+    expect(github.calls).to.have.lengthOf(0);
+  });
+
+  it('서명 없는(위조) 표식 이슈에는 묶지 않고 새 이슈를 만든다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const remoteIssue = await github.createIssue('o/r', {
+      title: 'x',
+      body: `<!-- planka-card:${card.id} -->`,
+    });
+    github.calls.length = 0;
+
+    const synced = await sync(fixture, card, { remoteIssue });
+
+    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(synced.githubIssue.number).to.equal(2);
+  });
+
+  it('이슈 생성 응답에 번호가 없으면 githubIssue 를 저장하지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    github.createIssue = async () => ({ message: 'unexpected payload' });
+
+    const synced = await sync(fixture, card);
+
+    expect(synced.githubIssue).to.equal(null);
   });
 
   it('404는 로그만 남기고 넘어가고, rate limit은 다시 던진다', async () => {
