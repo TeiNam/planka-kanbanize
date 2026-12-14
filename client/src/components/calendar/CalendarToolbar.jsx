@@ -20,46 +20,49 @@ const CalendarToolbar = React.memo(
   ({ year, month, onPrevMonth, onNextMonth, onToday, SettingsPopup }) => {
     const [t, { language }] = useTranslation();
 
-    // 현재 월 라벨을 뷰어 로컬 로케일로 포매팅 (예: "2026년 6월" / "June 2026")
-    const monthLabel = useMemo(() => {
+    // 월(크게)과 연도(작게)를 나눠 뷰어 로컬 로케일로 포매팅 (예: "6월"+"2026년" / "June"+"2026")
+    const { monthName, yearName } = useMemo(() => {
       const date = new Date(year, month, 1);
-      return new Intl.DateTimeFormat(language, {
-        year: 'numeric',
-        month: 'long',
-      }).format(date);
+      return {
+        monthName: new Intl.DateTimeFormat(language, { month: 'long' }).format(date),
+        yearName: new Intl.DateTimeFormat(language, { year: 'numeric' }).format(date),
+      };
     }, [year, month, language]);
 
     return (
       <div className={styles.toolbar}>
-        <div className={styles.navGroup}>
-          <Button
-            icon
-            type="button"
-            className={styles.navButton}
-            aria-label={t('action.previous', { defaultValue: 'Previous' })}
-            title={t('action.previous', { defaultValue: 'Previous' })}
-            onClick={onPrevMonth}
-          >
-            <Icon fitted name="angle left" />
-          </Button>
-          <Button type="button" className={styles.todayButton} onClick={onToday}>
-            {t('common.today', { defaultValue: 'Today' })}
-          </Button>
-          <Button
-            icon
-            type="button"
-            className={styles.navButton}
-            aria-label={t('action.next', { defaultValue: 'Next' })}
-            title={t('action.next', { defaultValue: 'Next' })}
-            onClick={onNextMonth}
-          >
-            <Icon fitted name="angle right" />
-          </Button>
-        </div>
+        <h2 className={styles.title} aria-live="polite">
+          <span className={styles.month}>{monthName}</span>
+          <span className={styles.year}>{yearName}</span>
+        </h2>
 
-        <div className={styles.monthLabel}>{monthLabel}</div>
+        <div className={styles.controls}>
+          <div className={styles.navGroup}>
+            <Button
+              icon
+              type="button"
+              className={styles.navButton}
+              aria-label={t('action.previous', { defaultValue: 'Previous' })}
+              title={t('action.previous', { defaultValue: 'Previous' })}
+              onClick={onPrevMonth}
+            >
+              <Icon fitted name="angle left" />
+            </Button>
+            <Button type="button" className={styles.todayButton} onClick={onToday}>
+              {t('common.today', { defaultValue: 'Today' })}
+            </Button>
+            <Button
+              icon
+              type="button"
+              className={styles.navButton}
+              aria-label={t('action.next', { defaultValue: 'Next' })}
+              title={t('action.next', { defaultValue: 'Next' })}
+              onClick={onNextMonth}
+            >
+              <Icon fitted name="angle right" />
+            </Button>
+          </div>
 
-        <div className={styles.actionsGroup}>
           {SettingsPopup && (
             <SettingsPopup>
               <Button

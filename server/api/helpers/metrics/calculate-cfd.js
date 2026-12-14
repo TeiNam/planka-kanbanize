@@ -10,7 +10,7 @@
  *                 날짜별 각 컬럼의 누적 카드 수를 반환한다.
  */
 
-const { endOfLocalDayMs } = require('../../../utils/local-date');
+const { endOfLocalDayMs, formatLocalDate } = require('../../../utils/local-date');
 
 module.exports = {
   inputs: {
@@ -51,11 +51,12 @@ module.exports = {
     // CoS 필터: 스냅샷은 CoS를 보존하지 않으므로 CardMovementLog로 시점별 listId를 재구성한다.
     // 추정 로직 단순화: 카드별 movement 이력에서 endOfDay 이전 마지막 toListId를 사용한다.
     const dateMap = {};
+    // pg 는 date 컬럼을 로컬 자정 Date 로 준다. toISOString(UTC)로 자르면 UTC+ 타임존에서 하루 앞당겨진다.
     const collectedDates = new Set(
       snapshots.map((s) =>
         typeof s.snapshotDate === 'string'
           ? s.snapshotDate.split('T')[0]
-          : new Date(s.snapshotDate).toISOString().split('T')[0],
+          : formatLocalDate(new Date(s.snapshotDate)),
       ),
     );
 
@@ -107,7 +108,7 @@ module.exports = {
         const date =
           typeof snapshot.snapshotDate === 'string'
             ? snapshot.snapshotDate.split('T')[0]
-            : new Date(snapshot.snapshotDate).toISOString().split('T')[0];
+            : formatLocalDate(new Date(snapshot.snapshotDate));
         if (!dateMap[date]) {
           dateMap[date] = {};
         }

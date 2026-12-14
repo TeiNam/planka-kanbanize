@@ -1,13 +1,42 @@
-.wrapper {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  padding: 16px;
-  width: 100%;
-}
+:global(#app) {
+  // 보드 배경 위에 놓이는 한 장의 종이(sheet). 화면 높이에서 고정 헤더 영역(Static 의
+  // --board-offset-top)과 하단 여백을 빼 마지막 주까지 스크롤 없이 보이게 한다.
+  .wrapper {
+    animation: calendarEnter var(--duration-enter) var(--ease-out) both;
+    background: var(--color-paper);
+    box-shadow: var(--shadow-card);
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    height: calc(100dvh - var(--board-offset-top, 174px) - 20px);
+    margin: 0 20px 20px;
+    min-height: 560px;
+    min-width: 0;
 
-.holidayNotice {
-  flex: 0 0 auto;
-  margin: 0 0 12px !important;
+    @keyframes calendarEnter {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  .holidayNotice {
+    background: var(--color-beige);
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--color-ink);
+    flex: 0 0 auto;
+    margin: 12px 24px 0;
+  }
 }

@@ -3,166 +3,132 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 import {
-  ComposedChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
   Scatter,
-  Line,
+  ScatterChart,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  CartesianGrid,
 } from 'recharts';
 
-import styles from './RunChart.module.scss';
+import { AXIS_LINE, AXIS_TICK, ChartColors, REFERENCE_DASH } from '../chartTheme';
+import { ChartEmpty, ChartFrame, ChartTooltip } from '../ChartParts';
 
-// 커스텀 툴팁 컴포넌트
-function RunChartTooltip({ active, payload }) {
-  if (!active || !payload || payload.length === 0) {
-    return null;
-  }
+const DOT_RADIUS = 4;
+const HIT_RADIUS = 12;
 
-  return (
-    <div className={styles.tooltip}>
-      {payload.map((entry) => (
-        <p key={entry.name} style={{ color: entry.color }}>
-          {entry.name}: {entry.value !== null ? entry.value : '-'}
-          {entry.name === 'Lead Time' ? '일' : '건/주'}
-        </p>
-      ))}
-    </div>
+// 점 하나 = 카드 하나. 흰 테두리로 겹친 점을 가르고, 투명한 큰 원으로 마우스 대상 영역을 넓힌다.
+const renderDot = ({ cx, cy }) => (
+  <g>
+    <circle cx={cx} cy={cy} r={HIT_RADIUS} fill="transparent" />
+    <circle
+      cx={cx}
+      cy={cy}
+      r={DOT_RADIUS}
+      fill={ChartColors.SERIES}
+      stroke={ChartColors.SURFACE}
+      strokeWidth={2}
+    />
+  </g>
+);
+
+// 리드타임 Run Chart: 완료 순서대로 카드별 리드타임을 찍고 85% 기준선을 긋는다.
+// 처리량은 단위가 달라 같은 축에 두지 않는다 (ThroughputChart 로 분리).
+const RunChart = React.memo(({ data }) => {
+  const [t] = useTranslation();
+
+  const points = useMemo(
+    () => (data ? data.values.map((days, index) => ({ order: index + 1, days })) : []),
+    [data],
   );
-}
 
-RunChartTooltip.propTypes = {
-  active: PropTypes.bool,
-  payload: PropTypes.arrayOf(PropTypes.shape({})),
-};
-
-RunChartTooltip.defaultProps = {
-  active: false,
-  payload: [],
-};
-
-// Run Chart 컴포넌트
-// 완료된 카드의 Lead Time을 점으로, 주 단위 Throughput을 선으로 표시
-const RunChart = React.memo(({ leadTimeData, throughputData }) => {
-  if (!leadTimeData && !throughputData) {
-    return (
-      <div className={styles.wrapper}>
-        <h4 className={styles.title}>Run Chart</h4>
-        <div className={styles.noData}>데이터가 없습니다</div>
-      </div>
-    );
+  if (points.length === 0) {
+    return <ChartEmpty icon="chart line" />;
   }
 
-  // Lead Time 산점도 데이터 구성
-  const scatterData = leadTimeData
-    ? leadTimeData.values.map((leadTime, index) => ({
-        index,
-        leadTime,
-      }))
-    : [];
+  const getTooltipContent = (payload) => {
+    const { order, days } = payload[0].payload;
 
-  // Throughput 라인 데이터 구성
-  const lineData = throughputData
-    ? throughputData.weeks.map((week, index) => ({
-        week,
-        throughput: throughputData.counts[index],
-      }))
-    : [];
-
-  // 두 데이터를 합쳐서 ComposedChart에 사용
-  const maxLength = Math.max(scatterData.length, lineData.length);
-  const composedData = Array.from({ length: maxLength }, (_, i) => ({
-    index: i,
-    leadTime: scatterData[i] ? scatterData[i].leadTime : null,
-    throughput: lineData[i] ? lineData[i].throughput : null,
-    week: lineData[i] ? lineData[i].week : null,
-  }));
+    return {
+      title: t('common.metricsCardNumber', { value: order }),
+      rows: [
+        {
+          key: 'days',
+          value: t('common.metricsDaysValue', { count: days }),
+          name: t('common.metricsLeadTime'),
+        },
+      ],
+    };
+  };
 
   return (
-    <div className={styles.wrapper}>
-      <h4 className={styles.title}>Run Chart</h4>
+    <ChartFrame
+      yUnit={t('common.metricsAxisLeadTimeDays')}
+      xUnit={t('common.metricsAxisCompletionOrder')}
+    >
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={composedData} margin={{ top: 10, right: 40, left: 10, bottom: 48 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+        <ScatterChart margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke={ChartColors.GRID} vertical={false} />
           <XAxis
-            dataKey="index"
-            label={{
-              value: '완료 순서',
-              position: 'insideBottom',
-              offset: -38,
-              fontSize: 12,
-            }}
-            tick={{ fontSize: 12 }}
+            type="number"
+            dataKey="order"
+            domain={[1, 'dataMax']}
+            allowDecimals={false}
+            tick={AXIS_TICK}
+            axisLine={AXIS_LINE}
+            tickLine={false}
           />
           <YAxis
-            yAxisId="left"
-            label={{
-              value: 'Lead Time (일)',
-              angle: -90,
-              position: 'insideLeft',
-              offset: 10,
-              fontSize: 12,
-            }}
-            tick={{ fontSize: 12 }}
+            type="number"
+            dataKey="days"
+            allowDecimals={false}
+            tick={AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            width={36}
           />
-          <YAxis
-            yAxisId="right"
-            orientation="right"
+          <Tooltip cursor={false} content={<ChartTooltip getContent={getTooltipContent} />} />
+          <ReferenceLine
+            y={data.percentile85}
+            stroke={ChartColors.INK_SECONDARY}
+            strokeDasharray={REFERENCE_DASH}
+            strokeWidth={1.5}
             label={{
-              value: 'Throughput (건/주)',
-              angle: 90,
-              position: 'insideRight',
-              offset: 10,
-              fontSize: 12,
+              value: t('common.metricsPercentile85Label', {
+                value: t('common.metricsDaysValue', { count: data.percentile85 }),
+              }),
+              position: 'insideTopRight',
+              fill: ChartColors.INK,
+              fontSize: 11,
             }}
-            tick={{ fontSize: 12 }}
           />
-          <Tooltip content={<RunChartTooltip />} />
-          <Legend verticalAlign="bottom" wrapperStyle={{ paddingTop: 8, bottom: 0 }} />
           <Scatter
-            yAxisId="left"
-            name="Lead Time"
-            dataKey="leadTime"
-            fill="#4A90D9"
-            shape="circle"
-            r={4}
+            name={t('common.metricsLeadTime')}
+            data={points}
+            shape={renderDot}
+            isAnimationActive={false}
           />
-          <Line
-            yAxisId="right"
-            name="Throughput"
-            dataKey="throughput"
-            stroke="#F5A623"
-            strokeWidth={2}
-            dot={false}
-            connectNulls
-          />
-        </ComposedChart>
+        </ScatterChart>
       </ResponsiveContainer>
-    </div>
+    </ChartFrame>
   );
 });
 
 RunChart.propTypes = {
-  leadTimeData: PropTypes.shape({
+  data: PropTypes.shape({
     values: PropTypes.arrayOf(PropTypes.number).isRequired,
-    percentile85: PropTypes.number,
-    average: PropTypes.number,
-  }),
-  throughputData: PropTypes.shape({
-    weeks: PropTypes.arrayOf(PropTypes.string).isRequired,
-    counts: PropTypes.arrayOf(PropTypes.number).isRequired,
+    percentile85: PropTypes.number.isRequired,
   }),
 };
 
 RunChart.defaultProps = {
-  leadTimeData: null,
-  throughputData: null,
+  data: null,
 };
 
 export default RunChart;

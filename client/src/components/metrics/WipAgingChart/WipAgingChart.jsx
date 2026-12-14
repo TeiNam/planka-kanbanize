@@ -5,180 +5,172 @@
 
 import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 import {
-  ScatterChart,
-  Scatter,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
   CartesianGrid,
   Cell,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from 'recharts';
 
-import styles from './WipAgingChart.module.scss';
+import { AXIS_LINE, AXIS_TICK, ChartColors, StatusColors } from '../chartTheme';
+import { ChartEmpty, ChartFrame, ChartTooltip } from '../ChartParts';
 
-// 나이에 따른 색상 결정
-// 녹색: 5일 미만, 노란색: 5~10일, 빨간색: 10일 초과
-const getAgingColor = (ageDays) => {
-  if (ageDays < 5) return '#21ba45';
-  if (ageDays <= 10) return '#fbbd08';
-  return '#db2828';
+// 체류 일수 상태: 5일 미만 정상, 5~10일 주의, 10일 초과 위험.
+const AgeStatuses = {
+  GOOD: { key: 'good', color: StatusColors.GOOD, labelKey: 'common.metricsAgeUnder5' },
+  WARNING: { key: 'warning', color: StatusColors.WARNING, labelKey: 'common.metricsAge5To10' },
+  CRITICAL: { key: 'critical', color: StatusColors.CRITICAL, labelKey: 'common.metricsAgeOver10' },
 };
 
-// 커스텀 툴팁 컴포넌트
-function WipAgingTooltip({ active, payload }) {
-  if (!active || !payload || payload.length === 0) {
-    return null;
+const WARNING_AGE_DAYS = 5;
+const CRITICAL_AGE_DAYS = 10;
+
+const getAgeStatus = (ageDays) => {
+  if (ageDays < WARNING_AGE_DAYS) {
+    return AgeStatuses.GOOD;
   }
 
-  const data = payload[0].payload;
-
-  return (
-    <div className={styles.tooltip}>
-      <p>
-        <strong>{data.cardName}</strong>
-      </p>
-      <p>체류 일수: {data.ageDays}일</p>
-      <p>컬럼: {data.listName}</p>
-    </div>
-  );
-}
-
-WipAgingTooltip.propTypes = {
-  active: PropTypes.bool,
-  payload: PropTypes.arrayOf(
-    PropTypes.shape({
-      payload: PropTypes.shape({
-        cardName: PropTypes.string,
-        ageDays: PropTypes.number,
-        listName: PropTypes.string,
-      }),
-    }),
-  ),
+  return ageDays <= CRITICAL_AGE_DAYS ? AgeStatuses.WARNING : AgeStatuses.CRITICAL;
 };
 
-WipAgingTooltip.defaultProps = {
-  active: false,
-  payload: [],
-};
+// 같은 컬럼·같은 일수의 점이 겹치지 않게 컬럼 안에서 좌우로 벌린다. 카드 순서 기반이라 매번 같은 자리다.
+const JITTER_SLOTS = 5;
+const JITTER_STEP = 0.1;
+const getJitter = (index) => ((index % JITTER_SLOTS) - (JITTER_SLOTS - 1) / 2) * JITTER_STEP;
 
-// WIP Aging Chart 컴포넌트
-// 컬럼별 현재 진행 카드의 체류 일수를 산점도로 표시
-const WipAgingChart = React.memo(({ wipAgingData, lists }) => {
-  // 리스트 ID → 이름 매핑 및 인덱스 부여
-  const listMap = useMemo(() => {
-    const map = {};
-    if (lists) {
-      lists.forEach((list, index) => {
-        map[list.id] = { name: list.name, index };
-      });
-    }
-    return map;
-  }, [lists]);
+const MAX_TICK_LENGTH = 12;
+const truncate = (text) =>
+  text.length > MAX_TICK_LENGTH ? `${text.slice(0, MAX_TICK_LENGTH - 1)}…` : text;
 
-  // 차트 데이터 구성
-  const chartData = useMemo(
+const DOT_RADIUS = 5;
+const HIT_RADIUS = 12;
+
+// fill 은 Cell 에서 온 상태 색이다.
+const renderDot = ({ cx, cy, fill }) => (
+  <g>
+    <circle cx={cx} cy={cy} r={HIT_RADIUS} fill="transparent" />
+    <circle
+      cx={cx}
+      cy={cy}
+      r={DOT_RADIUS}
+      fill={fill}
+      stroke={ChartColors.SURFACE}
+      strokeWidth={2}
+    />
+  </g>
+);
+
+// WIP 에이징: 진행 중 카드가 지금 컬럼에 머문 일수를 컬럼별로 찍는다.
+const WipAgingChart = React.memo(({ data }) => {
+  const [t] = useTranslation();
+
+  const lists = useMemo(() => (data ? data.lists : []), [data]);
+
+  const points = useMemo(
     () =>
-      (wipAgingData || []).map((item) => {
-        const listInfo = listMap[item.listId] || { name: 'Unknown', index: 0 };
-        return {
-          ...item,
-          listName: listInfo.name,
-          listIndex: listInfo.index,
-        };
-      }),
-    [wipAgingData, listMap],
+      lists.flatMap((list, listIndex) =>
+        list.cards.map((card, cardIndex) => ({
+          cardId: card.cardId,
+          cardName: card.name,
+          listName: list.name,
+          ageDays: card.age,
+          x: listIndex + getJitter(cardIndex),
+        })),
+      ),
+    [lists],
   );
 
-  // X축 틱 값 (컬럼 인덱스)
-  const xTicks = useMemo(() => {
-    if (!lists) return [];
-    return lists.map((_, index) => index);
-  }, [lists]);
+  if (points.length === 0) {
+    return <ChartEmpty icon="hourglass outline" message={t('common.metricsNoCardsInProgress')} />;
+  }
 
-  // X축 틱 포맷터 (인덱스 → 컬럼 이름)
-  const formatXTick = (index) => {
-    if (!lists || !lists[index]) return '';
-    const { name } = lists[index];
-    return name.length > 10 ? `${name.substring(0, 10)}...` : name;
+  const getTooltipContent = (payload) => {
+    const { cardName, listName, ageDays } = payload[0].payload;
+    const status = getAgeStatus(ageDays);
+
+    return {
+      title: cardName,
+      rows: [
+        {
+          key: 'age',
+          color: status.color,
+          value: t('common.metricsDaysValue', { count: ageDays }),
+          name: t(status.labelKey),
+        },
+        { key: 'list', value: listName, name: t('common.metricsColumn') },
+      ],
+    };
   };
 
-  if (!wipAgingData || wipAgingData.length === 0) {
-    return (
-      <div className={styles.wrapper}>
-        <h4 className={styles.title}>WIP Aging Chart</h4>
-        <div className={styles.noData}>데이터가 없습니다</div>
-      </div>
-    );
-  }
-
   return (
-    <div className={styles.wrapper}>
-      <h4 className={styles.title}>WIP Aging Chart</h4>
+    <ChartFrame
+      yUnit={t('common.metricsAxisDaysInColumn')}
+      legendItems={Object.values(AgeStatuses).map((status) => ({
+        key: status.key,
+        color: status.color,
+        label: t(status.labelKey),
+      }))}
+    >
       <ResponsiveContainer width="100%" height="100%">
-        <ScatterChart margin={{ top: 10, right: 30, left: 10, bottom: 10 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+        <ScatterChart margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke={ChartColors.GRID} vertical={false} />
           <XAxis
             type="number"
-            dataKey="listIndex"
-            domain={[0, lists ? lists.length - 1 : 0]}
-            ticks={xTicks}
-            tickFormatter={formatXTick}
-            tick={{ fontSize: 11 }}
+            dataKey="x"
+            domain={[-0.5, lists.length - 0.5]}
+            ticks={lists.map((_, index) => index)}
+            tickFormatter={(index) => (lists[index] ? truncate(lists[index].name) : '')}
+            interval={0}
+            tick={AXIS_TICK}
+            axisLine={AXIS_LINE}
+            tickLine={false}
           />
           <YAxis
             type="number"
             dataKey="ageDays"
-            label={{ value: '체류 일수', angle: -90, position: 'insideLeft' }}
-            tick={{ fontSize: 12 }}
+            allowDecimals={false}
+            tick={AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            width={36}
           />
-          <Tooltip content={<WipAgingTooltip />} />
-          <Scatter name="카드" data={chartData}>
-            {chartData.map((entry) => (
-              <Cell key={entry.cardId} fill={getAgingColor(entry.ageDays)} />
+          <Tooltip cursor={false} content={<ChartTooltip getContent={getTooltipContent} />} />
+          <Scatter data={points} shape={renderDot} isAnimationActive={false}>
+            {points.map((point) => (
+              <Cell key={point.cardId} fill={getAgeStatus(point.ageDays).color} />
             ))}
           </Scatter>
         </ScatterChart>
       </ResponsiveContainer>
-      <div className={styles.legendWrapper}>
-        <span className={styles.legendItem}>
-          <span className={styles.legendDot} style={{ backgroundColor: '#21ba45' }} />
-          &lt; 5일
-        </span>
-        <span className={styles.legendItem}>
-          <span className={styles.legendDot} style={{ backgroundColor: '#fbbd08' }} />
-          5~10일
-        </span>
-        <span className={styles.legendItem}>
-          <span className={styles.legendDot} style={{ backgroundColor: '#db2828' }} />
-          &gt; 10일
-        </span>
-      </div>
-    </div>
+    </ChartFrame>
   );
 });
 
 WipAgingChart.propTypes = {
-  wipAgingData: PropTypes.arrayOf(
-    PropTypes.shape({
-      cardId: PropTypes.string.isRequired,
-      cardName: PropTypes.string.isRequired,
-      listId: PropTypes.string.isRequired,
-      ageDays: PropTypes.number.isRequired,
-    }),
-  ),
-  lists: PropTypes.arrayOf(
-    PropTypes.shape({
-      id: PropTypes.string.isRequired,
-      name: PropTypes.string.isRequired,
-    }),
-  ),
+  data: PropTypes.shape({
+    lists: PropTypes.arrayOf(
+      PropTypes.shape({
+        listId: PropTypes.string.isRequired,
+        name: PropTypes.string.isRequired,
+        cards: PropTypes.arrayOf(
+          PropTypes.shape({
+            cardId: PropTypes.string.isRequired,
+            name: PropTypes.string.isRequired,
+            age: PropTypes.number.isRequired,
+          }),
+        ).isRequired,
+      }),
+    ).isRequired,
+  }),
 };
 
 WipAgingChart.defaultProps = {
-  wipAgingData: null,
-  lists: null,
+  data: null,
 };
 
 export default WipAgingChart;

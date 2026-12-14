@@ -125,11 +125,12 @@ module.exports = {
         movementsByCard[m.cardId].push(m);
       });
 
+      // pg 는 date 컬럼을 로컬 자정 Date 로 준다. toISOString(UTC)로 자르면 UTC+ 타임존에서 하루 앞당겨진다.
       const dateStrs = new Set(
         snapshots.map((s) =>
           typeof s.snapshotDate === 'string'
             ? s.snapshotDate.split('T')[0]
-            : new Date(s.snapshotDate).toISOString().split('T')[0],
+            : formatLocalDate(new Date(s.snapshotDate)),
         ),
       );
 
@@ -164,7 +165,7 @@ module.exports = {
         const dateStr =
           typeof snapshot.snapshotDate === 'string'
             ? snapshot.snapshotDate.split('T')[0]
-            : new Date(snapshot.snapshotDate).toISOString().split('T')[0];
+            : formatLocalDate(new Date(snapshot.snapshotDate));
 
         if (!dailyWipMap[dateStr]) {
           dailyWipMap[dateStr] = 0;

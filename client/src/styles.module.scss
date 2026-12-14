@@ -4,6 +4,79 @@
  */
 
 :global {
+  // DESIGN.md(Swiss 미니멀리즘) 디자인 토큰. 차트 색은 components/metrics/chartTheme.js 와 맞춘다.
+  :root {
+    --color-ink: #111111; // 순수 검정 금지 → off-black
+    --color-ink-secondary: #4d4d4d; // 흰색 8.4:1, 베이지 7.5:1 (AAA)
+    --color-neutral: #808080; // 텍스트 대비 미달 — 테두리·비활성 요소 전용
+    --color-line: #e3dfd6;
+    --color-paper: #ffffff;
+    --color-paper-muted: #faf8f3;
+    --color-beige: #f5f1e8;
+    --color-taupe: #b38b6d; // 장식·표시용 액센트 (텍스트 금지, 흰색 3.07:1)
+    --color-taupe-ink: #6b4a33; // 토프 계열 텍스트 (흰색 7.9:1)
+    --color-taupe-tint: #efe6dc; // 토프 옅은 면 (차콜 글자 15:1)
+    --color-danger: #9b1c1c; // 흰색 8.2:1, 베이지 7.2:1
+
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      "Helvetica Neue", "Apple SD Gothic Neo", "Malgun Gothic", Arial, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+      monospace;
+
+    --radius-sm: 2px;
+    --shadow-card: 0 2px 12px rgba(17, 17, 17, 0.06);
+    --shadow-lift: 0 6px 20px rgba(17, 17, 17, 0.12);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --duration-hover: 200ms;
+    --duration-enter: 420ms;
+  }
+
+  // 버튼: 2px 모서리, 주(primary/positive) 버튼은 차콜 채움 (DESIGN.md Components).
+  // 컴포넌트 모듈의 #app 스코프 재정의가 이기도록 Semantic 과 같은 specificity 로만 덮는다.
+  .ui.button {
+    border-radius: var(--radius-sm);
+  }
+
+  // Semantic 이 .ui.button 의 outline 을 없애므로 키보드 포커스 링을 되살린다.
+  .ui.button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid var(--color-taupe);
+    outline-offset: 2px;
+  }
+
+  .ui.primary.button,
+  .ui.positive.button {
+    background-color: var(--color-ink);
+    box-shadow: none;
+    color: var(--color-paper);
+    font-weight: 600;
+    transition: background-color var(--duration-hover) var(--ease-out),
+      box-shadow var(--duration-hover) var(--ease-out),
+      transform var(--duration-hover) var(--ease-out);
+
+    &:hover,
+    &:focus {
+      background-color: #2e2e2e;
+      box-shadow: var(--shadow-lift);
+      color: var(--color-paper);
+    }
+
+    &:active {
+      box-shadow: none;
+      transform: translateY(1px);
+    }
+  }
+
+  .ui.negative.button {
+    background-color: var(--color-danger);
+
+    &:hover,
+    &:focus {
+      background-color: #7f1717;
+    }
+  }
+
   #app {
     background: #22252a;
     overflow-x: auto;
@@ -42,7 +115,7 @@
       border: 0;
       color: #444444;
       font-size: 14px;
-      font-family: "Nunitoga", "Helvetica Neue", Arial, Helvetica, sans-serif;
+      font-family: var(--font-sans);
       padding-bottom: 8px;
     }
 
@@ -149,7 +222,7 @@
 
   .g-root {
     --g-font-family-monospace: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, Liberation Mono, monospace !important;
-    --g-font-family-sans: "Nunitoga", "Helvetica Neue", Arial, Helvetica, sans-serif !important;
+    --g-font-family-sans: var(--font-sans) !important;
 
     .g-md-settings-content__separator,
     .g-md-settings-content__toolbar,
@@ -163,7 +236,7 @@
     --yfm-color-link: #1e70bf !important;
     --yfm-color-text: #17394d !important;
     --yfm-font-family-monospace: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, Liberation Mono, monospace !important;
-    --yfm-font-family-sans: "Nunitoga", "Helvetica Neue", Arial, Helvetica, sans-serif !important;
+    --yfm-font-family-sans: var(--font-sans) !important;
 
     font-size: 1em !important;
 

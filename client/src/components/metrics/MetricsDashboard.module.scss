@@ -1,109 +1,176 @@
-.wrapper {
-  box-sizing: border-box;
-  padding: 16px;
-  width: 100%;
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
+/*!
+ * Copyright (c) 2024 PLANKA Software GmbH
+ * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
+ */
 
-.header {
-  flex: 0 0 auto;
-  margin-bottom: 12px;
-}
-
-// 대시보드 메인 제목은 보드 배경(어두운/컬러 이미지) 위에 직접 표시되므로
-// 가독성 확보를 위해 흰색/톤다운 흰색으로 처리한다 (캘린더/칸반과 동일한 밝은 텍스트 패턴).
-.title {
-  margin-bottom: 0 !important;
-  color: #fff !important;
-
-  :global(.icon) {
-    color: #fff !important;
-  }
-
-  :global(.sub.header) {
-    color: rgba(255, 255, 255, 0.8) !important;
-  }
-}
-
-.loadingSegment {
-  min-height: 200px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.noDataMessage {
-  margin-top: 20px !important;
-}
-
-.chartsGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-}
-
-.chartCard {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-
-  > :global(.ui.segment) {
+:global(#app) {
+  // 보드 배경 위에 흰 종이 한 장. 내용 높이만큼 늘어나고 페이지가 스크롤한다 (100vh 고정 없음).
+  // 부모는 height 100% 인 가로 flex 라서, stretch 를 끄지 않으면 높이가 부모에 묶여 내용이 종이 밖으로 넘친다.
+  .wrapper {
+    align-self: flex-start;
+    animation: metricsEnter var(--duration-enter) var(--ease-out) both;
+    background: var(--color-paper);
+    box-shadow: var(--shadow-card);
     flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-    width: 100%;
-    min-height: 0;
-    overflow: hidden;
+    margin: 0 20px 20px;
+    min-width: 0;
   }
 
-  // Segment 안의 직접 자식 (Header)는 고정, 그 다음 자식 (차트 내부 wrapper)는 남은 공간 차지
-  > :global(.ui.segment) > :global(.ui.header) {
-    flex: 0 0 auto;
-  }
-
-  > :global(.ui.segment) > div:not(:global(.ui.header)) {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    width: 100%;
-
-    > h4 {
-      flex: 0 0 auto;
+  @keyframes metricsEnter {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
     }
   }
 
-  :global(.recharts-responsive-container) {
-    flex: 1 1 auto !important;
-    min-height: 0;
-    width: 100% !important;
-    height: 100% !important;
-  }
-}
-
-.chartFallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-}
-
-@media (max-width: 1024px) {
-  .wrapper {
-    height: auto;
-    min-height: 100vh;
+  .header {
+    align-items: flex-end;
+    border-bottom: 1px solid var(--color-ink);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 32px;
+    justify-content: space-between;
+    padding: 24px 24px 16px;
   }
 
-  .chartsGrid {
-    grid-template-columns: 1fr;
-    grid-template-rows: repeat(4, minmax(280px, 1fr));
+  .title {
+    color: var(--color-ink);
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    margin: 0;
+  }
+
+  .description {
+    color: var(--color-ink-secondary);
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 6px 0 0;
+    max-width: 60ch;
+  }
+
+  .notice {
+    align-items: center;
+    background: var(--color-beige);
+    color: var(--color-danger);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 13px;
+    gap: 12px;
+    padding: 10px 24px;
+  }
+
+  .noticeAction {
+    background: transparent;
+    border: none;
+    box-shadow: inset 0 0 0 1.5px var(--color-line);
+    color: var(--color-ink);
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 10px;
+
+    &:hover {
+      background: var(--color-paper);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-taupe);
+      outline-offset: 2px;
+    }
+  }
+
+  // 다시 불러오는 동안 화면 틀은 그대로 두고 흐리게만 한다.
+  .content {
+    transition: opacity var(--duration-hover) var(--ease-out);
+  }
+
+  .contentBusy {
+    opacity: 0.5;
+  }
+
+  // 12열 벤토 그리드. 칸 사이 1px 간격에 선 색 배경이 비쳐 헤어라인이 된다.
+  .grid {
+    background: var(--color-line);
+    border-top: 1px solid var(--color-line);
+    display: grid;
+    gap: 1px;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .panel {
+    background: var(--color-paper);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 20px 24px 24px;
+  }
+
+  .panelCfd,
+  .panelThroughput {
+    grid-column: span 8;
+  }
+
+  .panelWipAging {
+    grid-column: span 4;
+    grid-row: span 2;
+  }
+
+  .panelDistribution {
+    grid-column: span 5;
+  }
+
+  .panelTrend {
+    grid-column: span 7;
+  }
+
+  .panelHeader {
+    margin-bottom: 16px;
+  }
+
+  .panelTitle {
+    color: var(--color-ink);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 16px;
+    margin: 0;
+    text-transform: uppercase;
+  }
+
+  .panelCaption {
+    color: var(--color-ink-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 4px 0 0;
+  }
+
+  // 차트는 부모 높이를 재서 그리므로 본문 높이를 확정해 둔다. 두 줄을 차지하는 패널은 남는 높이까지 쓴다.
+  .panelBody {
+    flex: 1 1 auto;
+    min-height: 240px;
+  }
+
+  @media (max-width: 1100px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .panelCfd,
+    .panelThroughput,
+    .panelWipAging,
+    .panelDistribution,
+    .panelTrend {
+      grid-column: auto;
+      grid-row: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wrapper {
+      animation: none;
+    }
   }
 }

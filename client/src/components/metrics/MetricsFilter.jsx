@@ -3,136 +3,82 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
+import classNames from 'classnames';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { Button, Dropdown, Form, Icon } from 'semantic-ui-react';
+import { Dropdown } from 'semantic-ui-react';
 
 import selectors from '../../selectors';
-import { useForm } from '../../hooks';
 
 import styles from './MetricsFilter.module.scss';
 
-// 날짜 범위 기본값 및 제한
-const DEFAULT_DAYS = 30;
-const MIN_DAYS = 1;
-const MAX_DAYS = 365;
+const PERIOD_PRESETS = [7, 14, 30, 90, 180, 365];
 
-const MetricsFilter = React.memo(({ boardId, onApply, isLoading }) => {
+// 기간 프리셋과 서비스 등급(CoS). 고르는 즉시 적용한다 (적용 버튼 없음).
+const MetricsFilter = React.memo(({ boardId, value, onChange }) => {
   const [t] = useTranslation();
 
   const selectClassesOfService = useMemo(() => selectors.makeSelectClassesOfServiceByBoardId(), []);
-
   const classesOfService = useSelector((state) => selectClassesOfService(state, boardId));
 
-  const [formData, , setFormData] = useForm(() => ({
-    days: DEFAULT_DAYS,
-    classOfServiceIds: [],
-  }));
-
-  // CoS 드롭다운 옵션 생성
-  const cosOptions = useMemo(() => {
-    if (!classesOfService) {
-      return [];
-    }
-
-    return classesOfService.map((cos) => ({
-      key: cos.id,
-      value: cos.id,
-      text: cos.name,
-      label: { color: cos.color, empty: true, circular: true },
-    }));
-  }, [classesOfService]);
-
-  const handleDaysChange = useCallback(
-    (e) => {
-      const value = parseInt(e.target.value, 10);
-      if (Number.isNaN(value)) {
-        return;
-      }
-      const clamped = Math.min(MAX_DAYS, Math.max(MIN_DAYS, value));
-      setFormData((prev) => ({ ...prev, days: clamped }));
-    },
-    [setFormData],
+  const cosOptions = useMemo(
+    () =>
+      (classesOfService || []).map((cos) => ({
+        key: cos.id,
+        value: cos.id,
+        text: cos.name,
+        label: { color: cos.color, empty: true, circular: true },
+      })),
+    [classesOfService],
   );
-
-  const handleCosChange = useCallback(
-    (e, { value }) => {
-      setFormData((prev) => ({ ...prev, classOfServiceIds: value }));
-    },
-    [setFormData],
-  );
-
-  const handleApply = useCallback(() => {
-    const endDate = new Date();
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - formData.days);
-
-    onApply({
-      startDate: startDate.toISOString().split('T')[0],
-      endDate: endDate.toISOString().split('T')[0],
-      classOfServiceIds:
-        formData.classOfServiceIds.length > 0 ? formData.classOfServiceIds : undefined,
-    });
-  }, [formData, onApply]);
 
   return (
     <div className={styles.wrapper}>
-      <Form size="small" className={styles.form}>
-        <Form.Field className={styles.field}>
-          {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-          <label>{t('common.dateRange', { defaultValue: 'Date Range (days)' })}</label>
-          <Form.Input
-            type="number"
-            min={MIN_DAYS}
-            max={MAX_DAYS}
-            value={formData.days}
-            onChange={handleDaysChange}
-            className={styles.daysInput}
-          />
-        </Form.Field>
-        <Form.Field className={styles.field}>
-          {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-          <label>{t('common.classOfService', { defaultValue: 'Class of Service' })}</label>
-          <Dropdown
-            multiple
-            selection
-            clearable
-            placeholder={t('common.all', { defaultValue: 'All' })}
-            options={cosOptions}
-            value={formData.classOfServiceIds}
-            onChange={handleCosChange}
-            className={styles.cosDropdown}
-          />
-        </Form.Field>
-        <Form.Field className={styles.applyField}>
-          <Button primary loading={isLoading} disabled={isLoading} onClick={handleApply}>
-            <Icon name="filter" />
-            {t('action.apply', { defaultValue: 'Apply' })}
-          </Button>
-        </Form.Field>
-      </Form>
-      <div className={styles.currentFilter}>
-        <span className={styles.filterInfo}>
-          {t('common.showing', { defaultValue: 'Showing' })}: {formData.days}{' '}
-          {t('common.days', { defaultValue: 'days' })}
-          {formData.classOfServiceIds.length > 0 &&
-            ` | ${formData.classOfServiceIds.length} ${t('common.classesOfServiceSelected', { defaultValue: 'CoS selected' })}`}
-        </span>
+      <div role="group" aria-label={t('common.metricsPeriod')} className={styles.periods}>
+        {PERIOD_PRESETS.map((days) => {
+          const isActive = value.days === days;
+
+          return (
+            <button
+              key={days}
+              type="button"
+              aria-pressed={isActive}
+              title={t('common.metricsPeriodPresetTitle', { days })}
+              className={classNames(styles.period, isActive && styles.periodActive)}
+              onClick={() => onChange({ ...value, days })}
+            >
+              {t('common.metricsPeriodPreset', { days })}
+            </button>
+          );
+        })}
       </div>
+      {cosOptions.length > 0 && (
+        <Dropdown
+          selection
+          clearable
+          aria-label={t('common.metricsClassOfService')}
+          placeholder={t('common.metricsAllClassesOfService')}
+          options={cosOptions}
+          value={value.classOfServiceId || ''}
+          className={styles.cos}
+          onChange={(_, { value: classOfServiceId }) =>
+            onChange({ ...value, classOfServiceId: classOfServiceId || null })
+          }
+        />
+      )}
     </div>
   );
 });
 
 MetricsFilter.propTypes = {
   boardId: PropTypes.string.isRequired,
-  onApply: PropTypes.func.isRequired,
-  isLoading: PropTypes.bool,
-};
-
-MetricsFilter.defaultProps = {
-  isLoading: false,
+  value: PropTypes.shape({
+    days: PropTypes.number.isRequired,
+    classOfServiceId: PropTypes.string,
+  }).isRequired,
+  onChange: PropTypes.func.isRequired,
 };
 
 export default MetricsFilter;
