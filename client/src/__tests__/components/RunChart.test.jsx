@@ -1,6 +1,6 @@
 /*!
  * RunChart 컴포넌트 단위 테스트
- * Run Chart 렌더링, 데이터 없을 때 빈 상태 표시, Lead Time 산점도 + Throughput 라인 검증
+ * 빈 상태, 완료 순서 기반 점 데이터, 단일 Y축, 85% 기준선 검증
  */
 
 /* eslint-disable react/prop-types */
@@ -9,82 +9,74 @@ import { render, screen } from '@testing-library/react';
 
 import RunChart from '../../components/metrics/RunChart/RunChart';
 
-// Recharts 모킹 - SVG 렌더링 대신 간단한 DOM 요소로 대체
+jest.mock('react-i18next', () => ({
+  useTranslation: () => [
+    (key, options) => {
+      const name = key.replace('common.', '');
+      return options ? `${name}(${Object.values(options).join(',')})` : name;
+    },
+  ],
+}));
+
+// Recharts 모킹 - 점 데이터와 기준선 속성을 DOM 으로 노출
 jest.mock('recharts', () => ({
-  ComposedChart: ({ children }) => <div data-testid="composed-chart">{children}</div>,
-  Scatter: ({ name, dataKey }) => <div data-testid={`scatter-${name}`} data-key={dataKey} />,
-  Line: ({ name, dataKey }) => <div data-testid={`line-${name}`} data-key={dataKey} />,
+  ScatterChart: ({ children }) => <div data-testid="scatter-chart">{children}</div>,
+  Scatter: ({ data }) => <div data-testid="scatter" data-points={JSON.stringify(data)} />,
   XAxis: () => <div data-testid="x-axis" />,
-  YAxis: ({ yAxisId }) => <div data-testid={`y-axis-${yAxisId}`} />,
+  YAxis: () => <div data-testid="y-axis" />,
   CartesianGrid: () => <div data-testid="cartesian-grid" />,
   Tooltip: () => <div data-testid="tooltip" />,
-  Legend: () => <div data-testid="legend" />,
+  ReferenceLine: ({ y, label }) => (
+    <div data-testid="reference-line" data-y={y} data-label={label?.value || ''} />
+  ),
   ResponsiveContainer: ({ children }) => <div data-testid="responsive-container">{children}</div>,
 }));
 
 describe('RunChart', () => {
-  const mockLeadTimeData = {
+  const mockData = {
     values: [3, 5, 7, 2, 10, 4],
     percentile85: 9,
-    average: 5,
   };
 
-  const mockThroughputData = {
-    weeks: ['2025-01-06', '2025-01-13', '2025-01-20'],
-    counts: [4, 6, 3],
-  };
+  it('데이터가 null일 때 빈 상태를 표시해야 함', () => {
+    render(<RunChart data={null} />);
 
-  it('두 데이터가 모두 null일 때 빈 상태 메시지를 표시해야 함', () => {
-    render(<RunChart leadTimeData={null} throughputData={null} />);
-
-    expect(screen.getByText('데이터가 없습니다')).toBeTruthy();
+    expect(screen.getByText('metricsNoData')).toBeTruthy();
   });
 
-  it('leadTimeData만 있을 때 차트를 렌더링해야 함', () => {
-    render(<RunChart leadTimeData={mockLeadTimeData} throughputData={null} />);
+  it('values가 빈 배열일 때 빈 상태를 표시해야 함', () => {
+    render(<RunChart data={{ values: [], percentile85: 0 }} />);
 
-    expect(screen.getByTestId('responsive-container')).toBeTruthy();
-    expect(screen.getByTestId('composed-chart')).toBeTruthy();
-    expect(screen.getByTestId('scatter-Lead Time')).toBeTruthy();
+    expect(screen.getByText('metricsNoData')).toBeTruthy();
   });
 
-  it('throughputData만 있을 때 차트를 렌더링해야 함', () => {
-    render(<RunChart leadTimeData={null} throughputData={mockThroughputData} />);
+  it('카드마다 완료 순서(1부터)와 리드타임으로 점을 찍어야 함', () => {
+    render(<RunChart data={mockData} />);
 
-    expect(screen.getByTestId('responsive-container')).toBeTruthy();
-    expect(screen.getByTestId('composed-chart')).toBeTruthy();
-    expect(screen.getByTestId('line-Throughput')).toBeTruthy();
+    const points = JSON.parse(screen.getByTestId('scatter').getAttribute('data-points'));
+    expect(points).toEqual([
+      { order: 1, days: 3 },
+      { order: 2, days: 5 },
+      { order: 3, days: 7 },
+      { order: 4, days: 2 },
+      { order: 5, days: 10 },
+      { order: 6, days: 4 },
+    ]);
   });
 
-  it('두 데이터가 모두 있을 때 Scatter와 Line을 모두 렌더링해야 함', () => {
-    render(<RunChart leadTimeData={mockLeadTimeData} throughputData={mockThroughputData} />);
+  it('Y축은 하나만 있어야 함 (처리량은 별도 차트)', () => {
+    render(<RunChart data={mockData} />);
 
-    expect(screen.getByTestId('scatter-Lead Time')).toBeTruthy();
-    expect(screen.getByTestId('line-Throughput')).toBeTruthy();
+    expect(screen.getAllByTestId('y-axis')).toHaveLength(1);
   });
 
-  it('Scatter의 dataKey가 leadTime이어야 함', () => {
-    render(<RunChart leadTimeData={mockLeadTimeData} throughputData={mockThroughputData} />);
+  it('85% 기준선을 긋고 일수를 라벨로 보여야 함', () => {
+    render(<RunChart data={mockData} />);
 
-    expect(screen.getByTestId('scatter-Lead Time').getAttribute('data-key')).toBe('leadTime');
-  });
-
-  it('Line의 dataKey가 throughput이어야 함', () => {
-    render(<RunChart leadTimeData={mockLeadTimeData} throughputData={mockThroughputData} />);
-
-    expect(screen.getByTestId('line-Throughput').getAttribute('data-key')).toBe('throughput');
-  });
-
-  it('이중 Y축이 렌더링되어야 함 (left, right)', () => {
-    render(<RunChart leadTimeData={mockLeadTimeData} throughputData={mockThroughputData} />);
-
-    expect(screen.getByTestId('y-axis-left')).toBeTruthy();
-    expect(screen.getByTestId('y-axis-right')).toBeTruthy();
-  });
-
-  it('타이틀이 Run Chart로 표시되어야 함', () => {
-    render(<RunChart leadTimeData={mockLeadTimeData} throughputData={mockThroughputData} />);
-
-    expect(screen.getByText('Run Chart')).toBeTruthy();
+    const referenceLine = screen.getByTestId('reference-line');
+    expect(referenceLine.getAttribute('data-y')).toBe('9');
+    expect(referenceLine.getAttribute('data-label')).toBe(
+      'metricsPercentile85Label(metricsDaysValue(9))',
+    );
   });
 });

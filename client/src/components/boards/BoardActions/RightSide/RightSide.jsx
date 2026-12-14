@@ -5,6 +5,7 @@
 
 import React, { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Icon } from 'semantic-ui-react';
 import { usePopup } from '../../../../lib/popup';
 
@@ -16,9 +17,20 @@ import ActionsStep from './ActionsStep';
 
 import styles from './RightSide.module.scss';
 
+// 캘린더도 다른 보기 방식과 같은 전환 묶음에 둔다 (보관함/휴지통 맥락에서는 그리드·목록만)
+const BOARD_CONTEXT_VIEWS = [
+  BoardViews.KANBAN,
+  BoardViews.GRID,
+  BoardViews.LIST,
+  BoardViews.CALENDAR,
+  BoardViews.METRICS,
+];
+const ARCHIVE_CONTEXT_VIEWS = [BoardViews.GRID, BoardViews.LIST];
+
 const RightSide = React.memo(() => {
   const board = useSelector(selectors.selectCurrentBoard);
 
+  const [t] = useTranslation();
   const dispatch = useDispatch();
 
   const handleSelectViewClick = useCallback(
@@ -30,11 +42,7 @@ const RightSide = React.memo(() => {
 
   const ActionsPopup = usePopup(ActionsStep);
 
-  const views = [BoardViews.GRID, BoardViews.LIST];
-  if (board.context === BoardContexts.BOARD) {
-    views.unshift(BoardViews.KANBAN);
-    views.push(BoardViews.METRICS);
-  }
+  const views = board.context === BoardContexts.BOARD ? BOARD_CONTEXT_VIEWS : ARCHIVE_CONTEXT_VIEWS;
 
   return (
     <>
@@ -42,6 +50,7 @@ const RightSide = React.memo(() => {
         <div className={styles.buttonGroup}>
           {views.map((view) => {
             const isActive = view === board.view;
+            const label = t(`common.${view}`);
 
             return (
               <button
@@ -49,6 +58,9 @@ const RightSide = React.memo(() => {
                 type="button"
                 value={view}
                 disabled={isActive}
+                aria-pressed={isActive}
+                aria-label={label}
+                title={label}
                 className={styles.button}
                 onClick={handleSelectViewClick}
               >
@@ -60,7 +72,12 @@ const RightSide = React.memo(() => {
       </div>
       <div className={styles.action}>
         <ActionsPopup>
-          <button type="button" className={styles.button}>
+          <button
+            type="button"
+            aria-label={t('common.boardActions_title')}
+            title={t('common.boardActions_title')}
+            className={styles.button}
+          >
             <Icon fitted name="ellipsis vertical" />
           </button>
         </ActionsPopup>

@@ -1,6 +1,6 @@
 /*!
  * WipAgingChart 컴포넌트 단위 테스트
- * WIP Aging 차트 렌더링, 데이터 없을 때 빈 상태 표시, 색상 코딩 검증
+ * 빈 상태, 체류 일수별 상태 색(경계값 포함), 범례 라벨, 컬럼 눈금 검증
  */
 
 /* eslint-disable react/prop-types */
@@ -9,7 +9,16 @@ import { render, screen } from '@testing-library/react';
 
 import WipAgingChart from '../../components/metrics/WipAgingChart/WipAgingChart';
 
-// Recharts 모킹
+jest.mock('react-i18next', () => ({
+  useTranslation: () => [
+    (key, options) => {
+      const name = key.replace('common.', '');
+      return options ? `${name}(${Object.values(options).join(',')})` : name;
+    },
+  ],
+}));
+
+// Recharts 모킹 - Cell 색과 X축 눈금 라벨을 DOM 으로 노출
 jest.mock('recharts', () => ({
   ScatterChart: ({ children }) => <div data-testid="scatter-chart">{children}</div>,
   Scatter: ({ children, data }) => (
@@ -17,7 +26,15 @@ jest.mock('recharts', () => ({
       {children}
     </div>
   ),
-  XAxis: () => <div data-testid="x-axis" />,
+  XAxis: ({ ticks, tickFormatter }) => (
+    <div data-testid="x-axis">
+      {ticks.map((tick) => (
+        <span key={tick} data-testid="x-tick">
+          {tickFormatter(tick)}
+        </span>
+      ))}
+    </div>
+  ),
   YAxis: () => <div data-testid="y-axis" />,
   CartesianGrid: () => <div data-testid="cartesian-grid" />,
   Tooltip: () => <div data-testid="tooltip" />,
@@ -25,80 +42,78 @@ jest.mock('recharts', () => ({
   Cell: ({ fill }) => <div data-testid="cell" data-fill={fill} />,
 }));
 
+const buildData = (ages) => ({
+  lists: [
+    {
+      listId: 'list-1',
+      name: 'In Progress',
+      cards: ages.map((age, index) => ({ cardId: `card-${index}`, name: `Task ${index}`, age })),
+    },
+  ],
+});
+
 describe('WipAgingChart', () => {
-  const mockLists = [
-    { id: 'list-1', name: 'Backlog' },
-    { id: 'list-2', name: 'In Progress' },
-    { id: 'list-3', name: 'Review' },
-  ];
+  // 서버 calculate-wip-aging 응답 형태 그대로
+  const mockData = {
+    lists: [
+      {
+        listId: 'list-1',
+        name: 'In Progress',
+        cards: [
+          { cardId: 'card-1', name: 'Task A', age: 3 },
+          { cardId: 'card-2', name: 'Task B', age: 7 },
+        ],
+      },
+      {
+        listId: 'list-2',
+        name: 'Very Long Review Column',
+        cards: [{ cardId: 'card-3', name: 'Task C', age: 12 }],
+      },
+      { listId: 'list-3', name: 'Testing', cards: [] },
+    ],
+  };
 
-  const mockWipAgingData = [
-    { cardId: 'card-1', cardName: 'Task A', listId: 'list-2', ageDays: 3 },
-    { cardId: 'card-2', cardName: 'Task B', listId: 'list-2', ageDays: 7 },
-    { cardId: 'card-3', cardName: 'Task C', listId: 'list-3', ageDays: 12 },
-  ];
+  it('데이터가 null일 때 빈 상태를 표시해야 함', () => {
+    render(<WipAgingChart data={null} />);
 
-  it('데이터가 null일 때 빈 상태 메시지를 표시해야 함', () => {
-    render(<WipAgingChart wipAgingData={null} lists={mockLists} />);
-
-    expect(screen.getByText('데이터가 없습니다')).toBeTruthy();
+    expect(screen.getByText('metricsNoCardsInProgress')).toBeTruthy();
   });
 
-  it('데이터가 빈 배열일 때 빈 상태 메시지를 표시해야 함', () => {
-    render(<WipAgingChart wipAgingData={[]} lists={mockLists} />);
+  it('진행 중 카드가 하나도 없을 때 빈 상태를 표시해야 함', () => {
+    render(<WipAgingChart data={{ lists: [{ listId: 'list-1', name: 'Doing', cards: [] }] }} />);
 
-    expect(screen.getByText('데이터가 없습니다')).toBeTruthy();
+    expect(screen.getByText('metricsNoCardsInProgress')).toBeTruthy();
   });
 
-  it('유효한 데이터가 있을 때 차트를 렌더링해야 함', () => {
-    render(<WipAgingChart wipAgingData={mockWipAgingData} lists={mockLists} />);
+  it('카드 수만큼 점(Cell)을 그려야 함', () => {
+    render(<WipAgingChart data={mockData} />);
 
-    expect(screen.getByTestId('responsive-container')).toBeTruthy();
-    expect(screen.getByTestId('scatter-chart')).toBeTruthy();
+    expect(screen.getByTestId('scatter').getAttribute('data-count')).toBe('3');
+    expect(screen.getAllByTestId('cell')).toHaveLength(3);
   });
 
-  it('카드 수만큼 Cell을 렌더링해야 함', () => {
-    render(<WipAgingChart wipAgingData={mockWipAgingData} lists={mockLists} />);
+  it('체류 일수에 따라 상태 색을 칠해야 함 (5일 미만 / 5~10일 / 10일 초과)', () => {
+    render(<WipAgingChart data={buildData([4, 5, 10, 11])} />);
 
-    const cells = screen.getAllByTestId('cell');
-    expect(cells).toHaveLength(3);
+    const fills = screen.getAllByTestId('cell').map((cell) => cell.getAttribute('data-fill'));
+    expect(fills).toEqual(['#3f8f5f', '#d9a520', '#d9a520', '#9b1c1c']);
   });
 
-  it('나이에 따라 올바른 색상을 적용해야 함 (녹색 < 5일)', () => {
-    render(<WipAgingChart wipAgingData={mockWipAgingData} lists={mockLists} />);
+  it('상태 범례를 라벨과 함께 표시해야 함', () => {
+    render(<WipAgingChart data={mockData} />);
 
-    const cells = screen.getAllByTestId('cell');
-    // card-1: 3일 → 녹색
-    expect(cells[0].getAttribute('data-fill')).toBe('#21ba45');
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'metricsAgeUnder5',
+      'metricsAge5To10',
+      'metricsAgeOver10',
+    ]);
   });
 
-  it('나이에 따라 올바른 색상을 적용해야 함 (노란색 5~10일)', () => {
-    render(<WipAgingChart wipAgingData={mockWipAgingData} lists={mockLists} />);
+  it('빈 컬럼을 포함해 모든 컬럼 눈금을 표시하고 긴 이름은 줄여야 함', () => {
+    render(<WipAgingChart data={mockData} />);
 
-    const cells = screen.getAllByTestId('cell');
-    // card-2: 7일 → 노란색
-    expect(cells[1].getAttribute('data-fill')).toBe('#fbbd08');
-  });
-
-  it('나이에 따라 올바른 색상을 적용해야 함 (빨간색 > 10일)', () => {
-    render(<WipAgingChart wipAgingData={mockWipAgingData} lists={mockLists} />);
-
-    const cells = screen.getAllByTestId('cell');
-    // card-3: 12일 → 빨간색
-    expect(cells[2].getAttribute('data-fill')).toBe('#db2828');
-  });
-
-  it('범례가 표시되어야 함', () => {
-    render(<WipAgingChart wipAgingData={mockWipAgingData} lists={mockLists} />);
-
-    expect(screen.getByText('< 5일')).toBeTruthy();
-    expect(screen.getByText('5~10일')).toBeTruthy();
-    expect(screen.getByText('> 10일')).toBeTruthy();
-  });
-
-  it('타이틀이 WIP Aging Chart로 표시되어야 함', () => {
-    render(<WipAgingChart wipAgingData={mockWipAgingData} lists={mockLists} />);
-
-    expect(screen.getByText('WIP Aging Chart')).toBeTruthy();
+    const ticks = screen.getAllByTestId('x-tick').map((tick) => tick.textContent);
+    expect(ticks).toEqual(['In Progress', 'Very Long R…', 'Testing']);
   });
 });

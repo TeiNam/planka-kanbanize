@@ -1,84 +1,92 @@
-/* 셀 내부 항목(공휴일 배지 / 일정 / 마감일 카드) 공용 스타일.
-   세 종류(공휴일/일정/마감일)와 일정의 두 종류(all-day/time-based)를 시각적으로 구분한다(R8.2). */
+/* 셀 내부 항목(공휴일 / 일정 / 마감일 카드) 공용 스타일.
+   종류별로 면·규칙선·글자색을 달리해 구분한다(R8.2):
+   공휴일 = 빨강 글자, 하루 종일 = 차콜 막대, 시간 일정 = 차콜 규칙선 + 시각, 마감일 = 토프 면 + 토프 규칙선 */
+:global(#app) {
+  .holidayBadge {
+    color: var(--color-danger);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    overflow: hidden;
+    padding: 0 4px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
-/* ── 공휴일 배지 ─────────────────────────────────────────────── */
-.holidayBadge {
-  background: rgba(255, 0, 0, 0.08);
-  border-radius: 4px;
-  color: #d0021b;
-  font-size: 13px;
-  font-weight: bold;
-  line-height: 1.4;
-  overflow: hidden;
-  padding: 2px 6px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+  .eventItem,
+  .dueDateItem {
+    cursor: pointer;
+    font-size: 12px;
+    line-height: 18px;
+    overflow: hidden;
+    padding: 0 6px;
+    text-overflow: ellipsis;
+    transition: background-color var(--duration-hover) var(--ease-out);
+    white-space: nowrap;
 
-/* ── 일정(Event) ─────────────────────────────────────────────── */
-.eventItem {
-  align-items: baseline;
-  border-radius: 4px;
-  color: #1b1c1d;
-  cursor: pointer;
-  display: flex;
-  font-size: 13px;
-  line-height: 1.4;
-  overflow: hidden;
-  padding: 2px 6px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+    &:focus-visible {
+      outline: 2px solid var(--color-taupe);
+      outline-offset: 1px;
+    }
+  }
 
-.eventItem:hover {
-  filter: brightness(0.96);
-}
+  .eventItem {
+    align-items: baseline;
+    color: var(--color-ink);
+    display: flex;
+  }
 
-/* all-day 일정: 채워진 배경(시각 라벨 없음, R7.2) */
-.eventItemAllDay {
-  background: #d6e6ff;
-}
+  // all-day 일정: 차콜 막대(시각 라벨 없음, R7.2)
+  .eventItemAllDay {
+    background: var(--color-ink);
+    color: var(--color-paper);
 
-/* time-based 일정: 좌측 컬러 바 + 옅은 배경으로 all-day 와 구분(R7.3) */
-.eventItemTimeBased {
-  background: #dcf0e1;
-  border-left: 3px solid #21ba45;
-  padding-left: 5px;
-}
+    &:hover {
+      background: #2e2e2e;
+    }
+  }
 
-.eventTime {
-  color: #2a4a5c;
-  flex: 0 0 auto;
-  font-weight: bold;
-  margin-right: 5px;
-}
+  // time-based 일정: 좌측 차콜 규칙선 + 고정폭 시각 (R7.3)
+  .eventItemTimeBased {
+    box-shadow: inset 2px 0 0 var(--color-ink);
+    padding-left: 8px;
 
-.eventName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+    &:hover {
+      background: var(--color-beige);
+    }
+  }
 
-/* ── 마감일 카드(Due_Date_Item) ──────────────────────────────────
-   일정과 명확히 구분되도록 주황 좌측 바 + 주황 계열 배경을 사용한다(R8.2). 읽기 전용. */
-.dueDateItem {
-  background: #ffe8cc;
-  border-left: 3px solid #f2711c;
-  border-radius: 4px;
-  color: #7a3e00;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1.4;
-  overflow: hidden;
-  padding: 2px 6px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+  .eventTime {
+    color: var(--color-ink-secondary);
+    flex: 0 0 auto;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    margin-right: 6px;
+  }
 
-.dueDateItem:hover {
-  background: #ffdbb0;
-}
+  .eventItemAllDay .eventTime {
+    color: var(--color-paper);
+  }
 
-.dueDateName {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  .eventName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // 마감일 카드: 토프 면 + 토프 규칙선 (읽기 전용 항목, R8.2)
+  .dueDateItem {
+    background: var(--color-taupe-tint);
+    box-shadow: inset 2px 0 0 var(--color-taupe);
+    color: var(--color-ink);
+    padding-left: 8px;
+
+    &:hover {
+      background: #e6d9cb;
+    }
+  }
+
+  .dueDateName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

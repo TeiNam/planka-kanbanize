@@ -40,12 +40,15 @@
     margin-top: 116px;
   }
 
+  // --board-offset-top: 고정 헤더 아래 보드 영역 시작점. 화면을 꽉 채우는 뷰(캘린더)가 높이 계산에 쓴다.
   .wrapperBoard {
-    margin-top: 174px;
+    --board-offset-top: 174px;
+    margin-top: var(--board-offset-top);
   }
 
   .wrapperBoardWithFavorites {
-    margin-top: 264px;
+    --board-offset-top: 264px;
+    margin-top: var(--board-offset-top);
   }
 
   .wrapperFlex {

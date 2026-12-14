@@ -3,88 +3,119 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 import {
-  AreaChart,
   Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
 } from 'recharts';
 
-import styles from './CfdChart.module.scss';
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartColors,
+  formatShortDate,
+  getOrdinalColors,
+} from '../chartTheme';
+import { ChartEmpty, ChartFrame, ChartTooltip } from '../ChartParts';
 
-// 컬럼별 기본 색상 팔레트
-const DEFAULT_COLORS = [
-  '#4A90D9',
-  '#F5A623',
-  '#7ED321',
-  '#D0021B',
-  '#9013FE',
-  '#50E3C2',
-  '#B8E986',
-  '#F8E71C',
-  '#BD10E0',
-  '#417505',
-];
-
-// 날짜 포맷 (MM/DD)
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  const parts = dateStr.split('-');
-  if (parts.length < 3) return dateStr;
-  return `${parts[1]}/${parts[2]}`;
-}
-
-// CFD (Cumulative Flow Diagram) 차트 컴포넌트
-// 일 단위 시간축 기반으로 각 컬럼별 누적 카드 수 변화를 시각화
+// CFD: 날짜별로 단계마다 카드 수를 쌓는다. 마지막 단계(완료)가 맨 아래에 오는 것이 표준이다.
 const CfdChart = React.memo(({ data }) => {
-  if (!data || !data.lists || data.lists.length === 0) {
-    return (
-      <div className={styles.emptyState}>
-        <p className={styles.emptyMessage}>데이터가 없습니다</p>
-      </div>
-    );
+  const [t] = useTranslation();
+
+  // 단계 색은 목록 위치(워크플로 순서)로 정한다. 백로그가 가장 밝고 완료가 가장 어둡다.
+  const series = useMemo(() => {
+    const lists = data ? data.lists : [];
+    const colors = getOrdinalColors(lists.length);
+
+    return lists.map((list, index) => ({ id: list.listId, name: list.name, color: colors[index] }));
+  }, [data]);
+
+  // dataKey 는 이름이 아니라 listId 다. 같은 이름의 목록이 있어도 섞이지 않는다.
+  const chartData = useMemo(
+    () =>
+      data
+        ? data.dates.map((date, index) =>
+            data.lists.reduce(
+              (entry, list) => ({ ...entry, [list.listId]: list.counts[index] || 0 }),
+              { date },
+            ),
+          )
+        : [],
+    [data],
+  );
+
+  if (series.length === 0 || chartData.length === 0) {
+    return <ChartEmpty icon="chart area" />;
   }
 
-  const { dates, lists } = data;
+  const colorById = Object.fromEntries(series.map((item) => [item.id, item.color]));
 
-  // Recharts용 데이터 변환: 날짜별 각 컬럼의 카드 수를 포함하는 객체 배열
-  const chartData = dates.map((date, index) => {
-    const entry = { date };
-    lists.forEach((list) => {
-      entry[list.name] = list.counts[index] || 0;
-    });
-    return entry;
+  // Recharts 는 먼저 그린 Area 를 맨 아래에 쌓는다.
+  const stackedSeries = [...series].reverse();
+
+  // 툴팁은 화면의 띠 순서(위 → 아래)대로 보여준다.
+  const getTooltipContent = (payload, label) => ({
+    title: formatShortDate(label),
+    rows: [...payload].reverse().map((entry) => ({
+      key: entry.dataKey,
+      color: colorById[entry.dataKey],
+      value: entry.value,
+      name: entry.name,
+    })),
   });
 
   return (
-    <div className={styles.wrapper}>
+    <ChartFrame
+      yUnit={t('common.metricsAxisCards')}
+      legendItems={series.map((item) => ({ key: item.id, color: item.color, label: item.name }))}
+    >
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={formatDate} />
-          <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
-          <Tooltip labelFormatter={formatDate} />
-          <Legend />
-          {lists.map((list, index) => (
+        <AreaChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke={ChartColors.GRID} vertical={false} />
+          <XAxis
+            dataKey="date"
+            tickFormatter={formatShortDate}
+            tick={AXIS_TICK}
+            axisLine={AXIS_LINE}
+            tickLine={false}
+            minTickGap={24}
+          />
+          <YAxis
+            allowDecimals={false}
+            tick={AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            width={36}
+          />
+          <Tooltip
+            cursor={{ stroke: ChartColors.AXIS }}
+            content={<ChartTooltip getContent={getTooltipContent} />}
+          />
+          {stackedSeries.map((item) => (
             <Area
-              key={list.listId}
-              type="monotone"
-              dataKey={list.name}
-              stackId="1"
-              stroke={list.color || DEFAULT_COLORS[index % DEFAULT_COLORS.length]}
-              fill={list.color || DEFAULT_COLORS[index % DEFAULT_COLORS.length]}
-              fillOpacity={0.6}
+              key={item.id}
+              type="linear"
+              dataKey={item.id}
+              name={item.name}
+              stackId="cfd"
+              fill={item.color}
+              fillOpacity={1}
+              stroke={ChartColors.SURFACE}
+              strokeWidth={2}
+              activeDot={{ r: 4, fill: item.color, stroke: ChartColors.SURFACE, strokeWidth: 2 }}
+              isAnimationActive={false}
             />
           ))}
         </AreaChart>
       </ResponsiveContainer>
-    </div>
+    </ChartFrame>
   );
 });
 
@@ -95,7 +126,6 @@ CfdChart.propTypes = {
       PropTypes.shape({
         listId: PropTypes.string.isRequired,
         name: PropTypes.string.isRequired,
-        color: PropTypes.string,
         counts: PropTypes.arrayOf(PropTypes.number).isRequired,
       }),
     ).isRequired,

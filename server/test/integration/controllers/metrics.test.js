@@ -243,6 +243,51 @@ describe('Metrics API (controllers)', () => {
       expect(res.body.item.median).to.be.a('number');
     });
 
+    it('values는 생성 순서가 아니라 완료 순서로 정렬되어야 함', async () => {
+      const DAY_MS = 24 * 60 * 60 * 1000;
+
+      // 먼저 생성됐지만 나중에(지금) 완료된 카드: 5일 전 시작 → 리드타임 6일
+      const laterCompleted = await Card.qm.createOne({
+        boardId: board.id,
+        listId: listDone.id,
+        position: 65536,
+        name: 'Later Completed',
+        type: 'card',
+        completedAt: new Date().toISOString(),
+      });
+
+      await CardCommitmentLog.create({
+        cardId: laterCompleted.id,
+        commitmentPointId: commitmentPoint.id,
+        direction: 'forward',
+        passedAt: new Date(Date.now() - 5 * DAY_MS).toISOString(),
+      });
+
+      // 나중에 생성됐지만 먼저(2일 전) 완료된 카드: 3일 전 시작 → 리드타임 2일
+      const earlierCompleted = await Card.qm.createOne({
+        boardId: board.id,
+        listId: listDone.id,
+        position: 131072,
+        name: 'Earlier Completed',
+        type: 'card',
+        completedAt: new Date(Date.now() - 2 * DAY_MS).toISOString(),
+      });
+
+      await CardCommitmentLog.create({
+        cardId: earlierCompleted.id,
+        commitmentPointId: commitmentPoint.id,
+        direction: 'forward',
+        passedAt: new Date(Date.now() - 3 * DAY_MS).toISOString(),
+      });
+
+      const res = await request(sails.hooks.http.app)
+        .get(`/api/boards/${board.id}/metrics/lead-time`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+
+      expect(res.body.item.values).to.deep.equal([2, 6]);
+    });
+
     it('classOfServiceId로 필터링할 수 있어야 함', async () => {
       // CoS 생성
       const cos = await ClassOfService.qm.createOne({

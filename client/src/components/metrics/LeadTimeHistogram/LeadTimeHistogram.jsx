@@ -5,99 +5,103 @@
 
 import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 import {
-  BarChart,
   Bar,
-  XAxis,
-  YAxis,
+  BarChart,
   CartesianGrid,
-  Tooltip,
   ReferenceLine,
   ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from 'recharts';
 
-import styles from './LeadTimeHistogram.module.scss';
+import { AXIS_LINE, AXIS_TICK, ChartColors, REFERENCE_DASH } from '../chartTheme';
+import { ChartEmpty, ChartFrame, ChartTooltip } from '../ChartParts';
 
-// 히스토그램 버킷 크기 (일 단위)
+// 히스토그램 구간 크기 (일)
 const BUCKET_SIZE = 2;
 
-// Lead Time 히스토그램 컴포넌트
-// 리드타임 분포를 시각화하고 85th percentile 기준선을 표시
+// 리드타임을 BUCKET_SIZE 일 구간으로 센다. 마지막 구간이 최댓값을 포함하도록 구간 수를 정한다.
+const buildBuckets = (values) =>
+  Array.from({ length: Math.floor(Math.max(...values) / BUCKET_SIZE) + 1 }, (_, index) => {
+    const start = index * BUCKET_SIZE;
+
+    return {
+      label: String(start),
+      start,
+      count: values.filter((value) => value >= start && value < start + BUCKET_SIZE).length,
+    };
+  });
+
 const LeadTimeHistogram = React.memo(({ data }) => {
-  const values = useMemo(() => data?.values || [], [data]);
-  const percentile85 = data?.percentile85 || 0;
+  const [t] = useTranslation();
 
-  // 히스토그램 버킷 생성
-  const chartData = useMemo(() => {
-    if (values.length === 0) return [];
-    const maxValue = Math.max(...values);
-    const bucketCount = Math.ceil(maxValue / BUCKET_SIZE) + 1;
-    const buckets = [];
+  const buckets = useMemo(
+    () => (data && data.values.length > 0 ? buildBuckets(data.values) : []),
+    [data],
+  );
 
-    for (let i = 0; i < bucketCount; i += 1) {
-      const rangeStart = i * BUCKET_SIZE;
-      const rangeEnd = rangeStart + BUCKET_SIZE;
-      const count = values.filter((v) => v >= rangeStart && v < rangeEnd).length;
-
-      buckets.push({
-        range: `${rangeStart}-${rangeEnd}`,
-        label: `${rangeStart}`,
-        count,
-        isOverSla: rangeStart >= percentile85,
-      });
-    }
-
-    return buckets;
-  }, [values, percentile85]);
-
-  if (!data || values.length === 0) {
-    return (
-      <div className={styles.emptyState}>
-        <p className={styles.emptyMessage}>데이터가 없습니다</p>
-      </div>
-    );
+  if (buckets.length === 0) {
+    return <ChartEmpty />;
   }
 
+  const { percentile85 } = data;
+
+  const getTooltipContent = (payload) => {
+    const { start, count } = payload[0].payload;
+
+    return {
+      title: t('common.metricsDaysRange', { from: start, to: start + BUCKET_SIZE }),
+      rows: [{ key: 'count', value: t('common.metricsCardsValue', { count }) }],
+    };
+  };
+
   return (
-    <div className={styles.wrapper}>
+    <ChartFrame yUnit={t('common.metricsAxisCards')} xUnit={t('common.metricsAxisLeadTimeDays')}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={chartData} margin={{ top: 16, right: 30, left: 8, bottom: 28 }}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis
-            dataKey="label"
-            tick={{ fontSize: 12 }}
-            label={{
-              value: 'Lead Time (일)',
-              position: 'insideBottom',
-              offset: -18,
-              fontSize: 12,
-            }}
-          />
+        <BarChart
+          data={buckets}
+          margin={{ top: 20, right: 32, bottom: 0, left: 0 }}
+          barCategoryGap={2}
+        >
+          <CartesianGrid stroke={ChartColors.GRID} vertical={false} />
+          <XAxis dataKey="label" tick={AXIS_TICK} axisLine={AXIS_LINE} tickLine={false} />
           <YAxis
-            tick={{ fontSize: 12 }}
             allowDecimals={false}
-            label={{ value: '카드 수', angle: -90, position: 'insideLeft', fontSize: 12 }}
+            tick={AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            width={36}
           />
           <Tooltip
-            formatter={(value) => [`${value}개`, '카드 수']}
-            labelFormatter={(label) => `${label}~${Number(label) + BUCKET_SIZE}일`}
+            cursor={{ fill: ChartColors.GRID }}
+            content={<ChartTooltip getContent={getTooltipContent} />}
           />
           <ReferenceLine
-            x={`${Math.floor(percentile85 / BUCKET_SIZE) * BUCKET_SIZE}`}
-            stroke="#db2828"
-            strokeDasharray="5 5"
-            strokeWidth={2}
+            x={String(Math.floor(percentile85 / BUCKET_SIZE) * BUCKET_SIZE)}
+            stroke={ChartColors.INK_SECONDARY}
+            strokeDasharray={REFERENCE_DASH}
+            strokeWidth={1.5}
             label={{
-              value: `85th: ${percentile85}일`,
+              value: t('common.metricsPercentile85Label', {
+                value: t('common.metricsDaysValue', { count: percentile85 }),
+              }),
               position: 'top',
-              fill: '#db2828',
-              fontSize: 12,
+              fill: ChartColors.INK,
+              fontSize: 11,
             }}
           />
-          <Bar dataKey="count" fill="#4A90D9" radius={[2, 2, 0, 0]} />
+          <Bar
+            dataKey="count"
+            fill={ChartColors.SERIES}
+            radius={[2, 2, 0, 0]}
+            isAnimationActive={false}
+          />
         </BarChart>
       </ResponsiveContainer>
-    </div>
+    </ChartFrame>
   );
 });
 
@@ -105,7 +109,6 @@ LeadTimeHistogram.propTypes = {
   data: PropTypes.shape({
     values: PropTypes.arrayOf(PropTypes.number).isRequired,
     percentile85: PropTypes.number.isRequired,
-    average: PropTypes.number,
   }),
 };
 

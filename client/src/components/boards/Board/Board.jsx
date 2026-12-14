@@ -68,7 +68,7 @@ const Board = React.memo(() => {
   if (isMetricsView) {
     mainNode = (
       <Suspense fallback={<Loader active inline="centered" />}>
-        <MetricsDashboard boardId={board.id} />
+        <MetricsDashboard key={board.id} boardId={board.id} />
       </Suspense>
     );
   } else if (isCalendarView) {

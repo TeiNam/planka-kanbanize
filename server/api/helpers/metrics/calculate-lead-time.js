@@ -81,10 +81,13 @@ module.exports = {
     const startMs = parseLocalDate(startDate).getTime();
     const endExclusiveMs = addLocalDays(parseLocalDate(endDate), 1).getTime();
 
-    const filteredCards = completedCards.filter((card) => {
-      const completedMs = new Date(card.completedAt).getTime();
-      return completedMs >= startMs && completedMs < endExclusiveMs;
-    });
+    // values 는 완료 순서여야 한다 (Run Chart 의 x 축이 완료 순서). DB 조회 순서는 보장되지 않는다.
+    const filteredCards = completedCards
+      .filter((card) => {
+        const completedMs = new Date(card.completedAt).getTime();
+        return completedMs >= startMs && completedMs < endExclusiveMs;
+      })
+      .sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
 
     if (filteredCards.length === 0) {
       return { values: [], percentile85: 0, average: 0, median: 0 };

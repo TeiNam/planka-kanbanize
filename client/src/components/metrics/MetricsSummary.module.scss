@@ -1,0 +1,93 @@
+/*!
+ * Copyright (c) 2024 PLANKA Software GmbH
+ * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
+ */
+
+:global(#app) {
+  .summary {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+    margin: 0;
+  }
+
+  .stat {
+    border-left: 1px solid var(--color-line);
+    min-width: 0;
+    padding: 20px 24px 24px;
+
+    &:first-child {
+      border-left: none;
+    }
+  }
+
+  .label {
+    color: var(--color-ink-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 16px;
+    text-transform: uppercase;
+  }
+
+  .value {
+    color: var(--color-ink);
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+    margin: 8px 0 0;
+  }
+
+  .valueHero {
+    font-size: 56px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .unit {
+    color: var(--color-ink-secondary);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0;
+    margin-left: 4px;
+  }
+
+  .caption {
+    color: var(--color-ink-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 10px 0 0;
+  }
+
+  .skeleton {
+    height: 30px;
+    width: 72px;
+  }
+
+  .skeletonHero {
+    height: 56px;
+    width: 140px;
+  }
+
+  @media (max-width: 1100px) {
+    .summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stat {
+      border-left: none;
+      border-top: 1px solid var(--color-line);
+    }
+
+    // 대표 수치는 한 줄을 다 쓰고, 나머지 넷은 2×2 로 놓는다 (오른쪽 열 = 3·5번째).
+    .statHero {
+      border-top: none;
+      grid-column: 1 / -1;
+    }
+
+    .stat:nth-child(2n + 3) {
+      border-left: 1px solid var(--color-line);
+    }
+  }
+}

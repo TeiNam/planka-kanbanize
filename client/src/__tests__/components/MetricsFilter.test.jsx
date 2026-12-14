@@ -1,23 +1,26 @@
 /*!
  * MetricsFilter 컴포넌트 단위 테스트
- * 날짜 범위 필터, CoS 필터, Apply 버튼 동작 검증
+ * 기간 프리셋(선택 상태·즉시 적용), 서비스 등급 단일 선택 검증
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import MetricsFilter from '../../components/metrics/MetricsFilter';
 
 const mockUseSelector = jest.fn();
-const mockDispatch = jest.fn();
 
 jest.mock('react-redux', () => ({
   useSelector: (fn) => mockUseSelector(fn),
-  useDispatch: () => mockDispatch,
 }));
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => [(key, opts) => opts?.defaultValue || key, { language: 'en' }],
+  useTranslation: () => [
+    (key, options) => {
+      const name = key.replace('common.', '');
+      return options ? `${name}(${Object.values(options).join(',')})` : name;
+    },
+  ],
 }));
 
 jest.mock('../../selectors', () => ({
@@ -27,76 +30,61 @@ jest.mock('../../selectors', () => ({
   },
 }));
 
-jest.mock('../../hooks', () => ({
-  useForm: (initializer) => {
-    const initial = typeof initializer === 'function' ? initializer() : initializer;
-    const data = { ...initial };
-    const handleFieldChange = jest.fn();
-    const setFormData = jest.fn((updater) => {
-      if (typeof updater === 'function') {
-        Object.assign(data, updater(data));
-      } else {
-        Object.assign(data, updater);
-      }
-    });
-    return [data, handleFieldChange, setFormData];
-  },
-}));
-
 describe('MetricsFilter', () => {
-  const mockOnApply = jest.fn();
+  const value = { days: 30, classOfServiceId: null };
+  const mockOnChange = jest.fn();
 
   beforeEach(() => {
     mockUseSelector.mockReset();
-    mockDispatch.mockReset();
-    mockOnApply.mockReset();
+    mockOnChange.mockReset();
   });
 
-  it('기본 상태로 렌더링되어야 함', () => {
-    mockUseSelector.mockReturnValue([
-      { id: 'cos-1', name: 'Expedite', color: '#ff0000' },
-      { id: 'cos-2', name: 'Standard', color: '#0000ff' },
+  it('기간 프리셋을 모두 보여주고 현재 기간만 눌린 상태여야 함', () => {
+    mockUseSelector.mockReturnValue([]);
+
+    render(<MetricsFilter boardId="board-1" value={value} onChange={mockOnChange} />);
+
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'metricsPeriodPreset(7)',
+      'metricsPeriodPreset(14)',
+      'metricsPeriodPreset(30)',
+      'metricsPeriodPreset(90)',
+      'metricsPeriodPreset(180)',
+      'metricsPeriodPreset(365)',
     ]);
-
-    const { container } = render(<MetricsFilter boardId="board-1" onApply={mockOnApply} />);
-
-    expect(container.firstChild).not.toBeNull();
+    expect(buttons.filter((button) => button.getAttribute('aria-pressed') === 'true')).toEqual([
+      screen.getByText('metricsPeriodPreset(30)'),
+    ]);
   });
 
-  it('Apply 버튼이 렌더링되어야 함', () => {
+  it('프리셋을 누르면 적용 버튼 없이 바로 onChange 를 호출해야 함', () => {
     mockUseSelector.mockReturnValue([]);
 
-    const { getByText } = render(<MetricsFilter boardId="board-1" onApply={mockOnApply} />);
+    render(<MetricsFilter boardId="board-1" value={value} onChange={mockOnChange} />);
+    fireEvent.click(screen.getByText('metricsPeriodPreset(7)'));
 
-    expect(getByText('Apply')).toBeDefined();
+    expect(mockOnChange).toHaveBeenCalledWith({ days: 7, classOfServiceId: null });
   });
 
-  it('isLoading이 true일 때 Apply 버튼이 비활성화되어야 함', () => {
-    mockUseSelector.mockReturnValue([]);
-
-    const { container } = render(
-      <MetricsFilter boardId="board-1" onApply={mockOnApply} isLoading />,
-    );
-
-    const button = container.querySelector('button.primary');
-    expect(button).not.toBeNull();
-    expect(button.classList.contains('disabled')).toBe(true);
-  });
-
-  it('현재 필터 상태 정보가 표시되어야 함', () => {
-    mockUseSelector.mockReturnValue([]);
-
-    const { getByText } = render(<MetricsFilter boardId="board-1" onApply={mockOnApply} />);
-
-    expect(getByText(/Showing/)).toBeDefined();
-    expect(getByText(/30/)).toBeDefined();
-  });
-
-  it('CoS가 없을 때도 정상 렌더링되어야 함', () => {
+  it('서비스 등급이 없으면 드롭다운을 숨겨야 함', () => {
     mockUseSelector.mockReturnValue(null);
 
-    const { container } = render(<MetricsFilter boardId="board-1" onApply={mockOnApply} />);
+    render(<MetricsFilter boardId="board-1" value={value} onChange={mockOnChange} />);
 
-    expect(container.firstChild).not.toBeNull();
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('서비스 등급을 하나 고르면 그 id 로 onChange 를 호출해야 함', () => {
+    mockUseSelector.mockReturnValue([
+      { id: 'cos-1', name: 'Expedite', color: 'red' },
+      { id: 'cos-2', name: 'Standard', color: 'blue' },
+    ]);
+
+    render(<MetricsFilter boardId="board-1" value={value} onChange={mockOnChange} />);
+    fireEvent.click(screen.getByRole('listbox'));
+    fireEvent.click(screen.getByRole('option', { name: 'Expedite' }));
+
+    expect(mockOnChange).toHaveBeenCalledWith({ days: 30, classOfServiceId: 'cos-1' });
   });
 });
