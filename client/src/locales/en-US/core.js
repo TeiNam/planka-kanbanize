@@ -222,6 +222,22 @@ export default {
       fullKeyIsHiddenForSecurityReasons:
         'The full key is hidden for security reasons. Regenerate it to create a new one.',
       general: 'General',
+      github_title: 'GitHub',
+      githubConfirmPublic:
+        'If the repository is public, I agree that card titles and descriptions of this board become publicly visible',
+      githubInvalidRepository: 'Enter the repository as owner/repo',
+      githubIssuesDisabled: 'Issues are disabled in this repository',
+      githubLastSynced: 'Last synced',
+      githubNeverSynced: 'Not synced yet',
+      githubPublicNotConfirmed:
+        'This repository is public. Agree to publish card content to link it',
+      githubRepository: 'GitHub repository',
+      githubRepositoryNotAccessible: 'Repository not found or not accessible',
+      githubSyncDescription:
+        'Cards created after linking get a GitHub issue, and their open/closed state syncs every 5 minutes.',
+      githubSyncNotConfigured:
+        'GitHub sync is not configured on the server (GITHUB_SYNC_TOKEN). Contact your administrator.',
+      githubSyncPending: 'Waiting to apply GitHub state',
       gradients: 'Gradients',
       grid: 'Grid',
       hideCompletedTasks: 'Hide completed tasks',
@@ -319,6 +335,7 @@ export default {
       noLists: 'No lists',
       noProjects: 'No projects',
       noUnreadNotifications: 'No unread notifications.',
+      notEnoughRights: 'Not enough rights',
       notifications: 'Notifications',
       oldestFirst: 'Oldest first',
       onlyOneManagerShouldRemainToMakeThisProjectPrivate:
@@ -554,6 +571,8 @@ export default {
       editWipLimit_title: 'Edit WIP Limit',
       emptyTrash: 'Empty trash',
       emptyTrash_title: 'Empty Trash',
+      githubLinkRepository: 'Link repository',
+      githubUnlinkRepository: 'Unlink',
       import: 'Import',
       join: 'Join',
       leave: 'Leave',
