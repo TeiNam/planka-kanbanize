@@ -8,6 +8,7 @@ Monorepo with two npm workspaces driven by a thin root `package.json`:
 
 - `server/` — Sails.js (Node.js) API + WebSocket gateway, PostgreSQL via Waterline ORM and Knex migrations
 - `client/` — React + Redux + Redux-Saga + Redux-ORM SPA, built with Vite
+- `mcp/` — stdio MCP server exposing the REST API to agents with an API key (Node ESM, `node --test`, own `package.json`; installed by the root `postinstall`). Run it with `node mcp/src/index.js`, never `npm start` (npm banners corrupt the JSON-RPC stdout)
 - `.kiro/` — local product/architecture spec docs (`steering/`, `specs/`); not shipped
 - `kanban-docs/`, `assets/`, `charts/` — docs site, marketing assets, Helm chart
 
@@ -21,8 +22,8 @@ There is no top-level lint/test target that introspects workspaces — root scri
 - `docker-compose -f docker-compose-dev.yml up --build` — full dev stack (server + client + Postgres) when Postgres isn't installed locally. The dev image's `command` runs `npm install && npm run db:init && npm start` for the server container, so first boot is slow
 
 ### Build / lint / test
-- `npm run lint` — runs both `server:lint` (ESLint, airbnb base + Prettier) and `client:lint`. **Server lint is `--max-warnings=0`** — warnings break the build
-- `npm run test` — runs `server:test` (Mocha + Chai + Supertest, `test/lifecycle.test.js test/integration/**/*.test.js test/utils/**/*.test.js`) then `client:test` (Jest)
+- `npm run lint` — runs `server:lint` (ESLint, airbnb base + Prettier), `client:lint` and `mcp:lint` (ESLint recommended). **Server and MCP lint are `--max-warnings=0`** — warnings break the build
+- `npm run test` — runs `server:test` (Mocha + Chai + Supertest, `test/lifecycle.test.js test/integration/**/*.test.js test/utils/**/*.test.js`), then `client:test` (Jest), then `mcp:test` (`node --test`). `.github/workflows/mcp.yml` runs the MCP lint and tests on PRs to `main`; the upstream workflows target `master` and don't run here
 - Single server test: `npm test --prefix server -- test/integration/path/to.test.js`
 - Single client test: `npm test --prefix client -- path/to.test.js` (Jest pattern)
 - Client E2E (Cucumber + Playwright): `npm test:acceptance --prefix client`

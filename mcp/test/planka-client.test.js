@@ -105,15 +105,126 @@ describe('createPlankaClient', () => {
     assert.deepEqual(await client.request('DELETE', '/api/cards/1'), {});
   });
 
-  it('JSON 이 아닌 성공 본문은 text 로 돌려준다(빈 객체로 버리지 않음)', async () => {
-    const { fetchImpl } = createRecorder(new Response('plain', { status: 200 }));
+  it('JSON 이 아닌 성공 본문(웹 페이지 등)은 Planka API 응답이 아니라고 알린다', async () => {
+    // PLANKA_URL 을 프런트엔드나 다른 서버로 잘못 주면 200 HTML 이 온다
+    const { fetchImpl } = createRecorder(
+      new Response('<!doctype html><html></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    );
     const client = createPlankaClient({
       baseUrl: 'http://planka:1337',
       apiKey: API_KEY,
       fetchImpl,
     });
 
-    assert.deepEqual(await client.request('GET', '/api/x'), { text: 'plain' });
+    await assert.rejects(client.request('GET', '/api/projects'), (error) => {
+      assert.match(error.message, /not a Planka API response/);
+      assert.match(error.message, /PLANKA_URL/);
+      return true;
+    });
+  });
+
+  it('성공 응답의 falsy JSON(false·0)을 빈 객체로 바꾸지 않는다', async () => {
+    const clientFor = (value) =>
+      createPlankaClient({
+        baseUrl: 'http://planka:1337',
+        apiKey: API_KEY,
+        fetchImpl: createRecorder(jsonResponse(200, value)).fetchImpl,
+      });
+
+    assert.equal(await clientFor(false).request('GET', '/api/x'), false);
+    assert.equal(await clientFor(0).request('GET', '/api/x'), 0);
+  });
+
+  it('본문을 읽다 끊겨도 받은 HTTP 상태를 담아 알린다', async () => {
+    const fetchImpl = async () => ({
+      ok: false,
+      status: 503,
+      text: async () => {
+        throw new TypeError(`terminated ${API_KEY}`, {
+          cause: Object.assign(new Error('other side closed'), { code: 'ECONNRESET' }),
+        });
+      },
+    });
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(client.request('GET', '/api/projects'), (error) => {
+      assert.ok(error instanceof PlankaApiError);
+      assert.equal(error.status, 503);
+      assert.match(error.message, /503/);
+      assert.match(error.message, /ECONNRESET/);
+      assert.ok(!error.message.includes(API_KEY));
+      return true;
+    });
+  });
+
+  it('2xx 응답의 본문을 못 읽으면 서버에서 이미 처리됐을 수 있다고 알린다', async () => {
+    // 카드 생성 POST 가 서버에서는 끝났는데 오류만 보고 다시 보내면 카드가 겹친다
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 201,
+      text: async () => {
+        throw new TypeError('terminated', {
+          cause: Object.assign(new Error('other side closed'), { code: 'ECONNRESET' }),
+        });
+      },
+    });
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(
+      client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } }),
+      (error) => {
+        assert.equal(error.status, 201);
+        assert.match(error.message, /may have been applied/);
+        return true;
+      },
+    );
+  });
+
+  it('GET 에 본문을 주면 요청 전에 query 를 쓰라고 거부한다', async () => {
+    const { calls, fetchImpl } = createRecorder(jsonResponse(200, {}));
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl,
+    });
+
+    await assert.rejects(client.request('GET', '/api/projects', { body: {} }), /query/);
+    assert.equal(calls.length, 0);
+  });
+
+  it('응답에 API 키가 되돌아오면 성공·오류 모두 가린다', async () => {
+    // 요청 헤더를 그대로 되돌려주는 진단용 프록시·게이트웨이
+    const echo = { headers: { 'x-api-key': API_KEY } };
+    const success = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl: createRecorder(jsonResponse(200, echo)).fetchImpl,
+    });
+    const failure = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl: createRecorder(jsonResponse(400, { message: `bad key ${API_KEY}` })).fetchImpl,
+    });
+
+    const result = await success.request('GET', '/api/projects');
+
+    assert.ok(!JSON.stringify(result).includes(API_KEY));
+    assert.match(JSON.stringify(result), /\[REDACTED\]/);
+    await assert.rejects(failure.request('GET', '/api/projects'), (error) => {
+      assert.ok(!error.message.includes(API_KEY));
+      return true;
+    });
   });
 
   it('4xx 는 서버의 code·message·problems 를 담은 PlankaApiError', async () => {

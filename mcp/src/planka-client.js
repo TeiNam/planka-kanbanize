@@ -1,5 +1,5 @@
 // Planka REST API 최소 클라이언트.
-// API 키는 X-Api-Key 헤더로만 보내고 오류 메시지·로그에는 넣지 않는다.
+// API 키는 X-Api-Key 헤더로만 보내고 오류 메시지·로그에는 넣지 않는다. 응답에 키가 되돌아오면 가린다.
 
 const REQUEST_TIMEOUT_MS = 15000;
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
@@ -60,6 +60,7 @@ const describeNetworkError = (error) => {
   return (error && error.cause && error.cause.code) || (error && error.name) || 'network error';
 };
 
+// 빈 본문은 null, JSON 이 아니면 undefined
 const parseBody = (text) => {
   if (!text) {
     return null;
@@ -68,9 +69,12 @@ const parseBody = (text) => {
   try {
     return JSON.parse(text);
   } catch {
-    return { text };
+    return undefined;
   }
 };
+
+// 요청 헤더를 되돌려주는 프록시·게이트웨이가 있어도 키가 도구 결과로 새지 않게 한다
+const redact = (text, secret) => (secret ? text.split(secret).join('[REDACTED]') : text);
 
 export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
   const root = baseUrl.replace(/\/+$/, '');
@@ -85,6 +89,12 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
     assertSafePath(path);
 
     const hasBody = body !== undefined;
+
+    // fetch 는 본문 있는 GET 을 TypeError 로만 거부한다
+    if (hasBody && normalizedMethod === 'GET') {
+      throw new Error('GET requests cannot have a body; pass parameters in "query"');
+    }
+
     let response;
 
     try {
@@ -101,10 +111,27 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
         redirect: 'manual',
       });
     } catch (error) {
+      // eslint-disable-next-line preserve-caught-error -- 원인 오류에 요청 정보(API 키 헤더)가 담길 수 있다
       throw new Error(`${normalizedMethod} ${path} failed: ${describeNetworkError(error)}`);
     }
 
-    const data = parseBody(await response.text());
+    let text;
+
+    try {
+      text = redact(await response.text(), apiKey);
+    } catch (error) {
+      // 상태는 이미 받았다. 2xx 면 서버에서는 처리됐을 수 있어 다시 보내기 전에 확인하라고 알린다.
+      const hint = response.ok ? ' The request may have been applied; check before retrying.' : '';
+
+      throw new PlankaApiError({
+        status: response.status,
+        code: null,
+        message: `${normalizedMethod} ${path} failed: ${response.status} (reading the response failed: ${describeNetworkError(error)}).${hint}`,
+        problems: null,
+      });
+    }
+
+    const data = parseBody(text);
 
     if (!response.ok) {
       const isRedirect = response.status >= 300 && response.status < 400;
@@ -120,7 +147,15 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
       });
     }
 
-    return data || {};
+    // /api/ 아래 엔드포인트는 모두 JSON 을 준다. 웹 페이지 등이 오면 다른 서버를 부른 것이다.
+    if (data === undefined) {
+      throw new Error(
+        `${normalizedMethod} ${path}: not a Planka API response (expected JSON; check PLANKA_URL)`,
+      );
+    }
+
+    // 빈 본문(204 등)과 JSON null 은 빈 객체로, false·0 같은 값은 그대로 돌려준다
+    return data === null ? {} : data;
   };
 
   return { request };

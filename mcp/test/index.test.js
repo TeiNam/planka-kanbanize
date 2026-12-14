@@ -88,5 +88,26 @@ describe('src/index.js', () => {
         await client.close();
       }
     });
+
+    it('PLANKA_URL 끝의 빈 # 은 버리고 /api 경로로 부른다', async () => {
+      // 빈 # 이 남으면 /api/... 가 조각으로 붙어 fetch 가 배포 루트(/)를 부른다
+      const client = new Client({ name: 'test-client', version: '0.0.0' });
+      await client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [ENTRY],
+          env: { PATH: process.env.PATH, PLANKA_URL: `${baseUrl}/#`, PLANKA_API_KEY: API_KEY },
+          stderr: 'pipe',
+        }),
+      );
+
+      try {
+        await client.callTool({ name: 'planka_list_projects', arguments: {} });
+
+        assert.equal(requests.at(-1).url, '/api/projects');
+      } finally {
+        await client.close();
+      }
+    });
   });
 });

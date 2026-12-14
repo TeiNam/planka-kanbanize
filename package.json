@@ -10,9 +10,9 @@
     "client:test:acceptance": "npm run test:acceptance --prefix client",
     "docker:build": "docker build -t planka .",
     "gv": "npm i --package-lock-only --ignore-scripts && genversion --source . --template server/version-template.ejs server/version.js && genversion --source . --template client/version-template.ejs client/src/version.js",
-    "postinstall": "npm i --prefix server && npm i --prefix client",
-    "lint": "npm run server:lint && npm run client:lint",
-    "mcp:start": "npm start --prefix mcp",
+    "postinstall": "npm i --prefix server && npm i --prefix client && npm i --prefix mcp",
+    "lint": "npm run server:lint && npm run client:lint && npm run mcp:lint",
+    "mcp:lint": "npm run lint --prefix mcp",
     "mcp:test": "npm test --prefix mcp",
     "prepare": "husky",
     "server:build": "npm run build --prefix server",
@@ -28,7 +28,7 @@
     "server:swagger:generate": "npm run swagger:generate --prefix server",
     "server:test": "npm test --prefix server",
     "start": "concurrently -n server,client \"npm run server:start\" \"npm run client:start\"",
-    "test": "npm run server:test && npm run client:test"
+    "test": "npm run server:test && npm run client:test && npm run mcp:test"
   },
   "lint-staged": {
     "client/src/**/*.{js,jsx}": [
@@ -36,6 +36,9 @@
     ],
     "server/**/*.js": [
       "npm run server:lint"
+    ],
+    "mcp/**/*.js": [
+      "npm run mcp:lint"
     ]
   },
   "dependencies": {
