@@ -189,6 +189,54 @@ describe('helpers/github-sync/sync-card', () => {
     expect(synced.githubIssue).to.include({ state: 'open', pending: false });
   });
 
+  it('대기열에서 늦게 돈 동기화는 그사이 끊긴 연결의 옛 저장소에 쓰지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    // 앞 작업을 기다리는 사이 관리자가 연결을 끊고, 누군가 카드에 비공개 내용을 적었다
+    await Board.qm.updateOne(fixture.board.id, {
+      githubRepository: null,
+      githubLinkedAt: null,
+      githubLinkedByUserId: null,
+      githubSyncedAt: null,
+    });
+    await Card.qm.updateOne(card.id, { description: '연결 해제 뒤 적은 내용' });
+
+    // fixture.board 는 작업이 잡힐 때 읽은, 아직 연결돼 있던 보드 값이다
+    await sync(fixture, card);
+
+    expect(github.methods()).to.deep.equal(['createIssue']);
+  });
+
+  it('GitHub 요청 도중 카드가 다른 보드로 가면 카드 변경은 새 보드에만 알린다', async () => {
+    const fixture = await createFixture();
+    const other = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await Card.qm.updateOne(card.id, { name: '새 이름' });
+
+    // 제목 PATCH 가 나가 있는 사이 카드가 옮겨지고, 옛 보드 사람은 못 볼 내용이 적힌다
+    const { updateIssue } = github;
+    github.updateIssue = async (...args) => {
+      await Card.qm.updateOne(card.id, {
+        boardId: other.board.id,
+        listId: other.task.id,
+        description: '옮긴 뒤 적은 내용',
+      });
+      return updateIssue(...args);
+    };
+
+    const rooms = [];
+    const { broadcast } = sails.sockets;
+    sails.sockets.broadcast = (room, event) => rooms.push(`${room} ${event}`);
+
+    try {
+      await sync(fixture, card);
+    } finally {
+      sails.sockets.broadcast = broadcast;
+    }
+
+    expect(rooms).to.deep.equal([`board:${other.board.id} cardUpdate`]);
+  });
+
   it('카드 이름 변경 → title·body PATCH, 같은 내용이면 PATCH 없음', async () => {
     const fixture = await createFixture();
     const card = await sync(fixture, await createCard(fixture, fixture.task));
