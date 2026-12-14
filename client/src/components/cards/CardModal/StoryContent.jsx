@@ -298,7 +298,12 @@ const StoryContent = React.memo(() => {
               {card.id && (
                 <div className={styles.trackingId}>
                   {`#${String(card.id).slice(-6)}`}
-                  <GithubIssueLink githubIssue={card.githubIssue} />
+                  <GithubIssueLink
+                    githubIssue={card.githubIssue}
+                    isSyncing={
+                      !!card.githubIssue && board.githubRepository === card.githubIssue.repository
+                    }
+                  />
                 </div>
               )}
               {canEditName ? (

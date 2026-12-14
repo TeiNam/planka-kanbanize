@@ -230,9 +230,23 @@ export default {
       githubPublicNotConfirmed:
         '공개 저장소입니다. 카드 내용이 공개되는 데 동의해야 연결할 수 있습니다',
       githubRepository: 'GitHub 저장소',
+      githubRepositoryArchived: '보관(archive)된 저장소에는 이슈를 만들 수 없습니다',
       githubRepositoryNotAccessible: '저장소를 찾을 수 없거나 접근 권한이 없습니다',
       githubSyncDescription:
         '연결한 뒤 만든 카드는 GitHub 이슈로 만들어지고, 열림·닫힘 상태가 5분마다 동기화됩니다.',
+      githubSyncErrorIssuesDisabled:
+        '저장소의 이슈 기능이 꺼져 동기화를 멈췄습니다. 이슈를 다시 켜면 이어서 동기화합니다.',
+      githubSyncErrorLinkedUserUnavailable:
+        '연결한 사용자가 없거나 비활성이라 GitHub 변경으로 카드를 옮기지 못합니다. 연결을 해제한 뒤 다시 연결하세요.',
+      githubSyncErrorPublicRepositoryNotConfirmed:
+        '저장소가 공개로 바뀌어 동기화를 멈췄습니다. 카드 내용 공개에 동의하려면 연결을 해제하고 동의한 뒤 다시 연결하세요.',
+      githubSyncErrorRepositoryArchived: '저장소가 보관(archive)되어 동기화를 멈췄습니다.',
+      githubSyncErrorRepositoryNotAccessible:
+        '저장소를 찾을 수 없거나 토큰에 접근 권한이 없어 동기화를 멈췄습니다.',
+      githubSyncErrorRepositoryReplaced:
+        '연결한 저장소가 아닌 다른 저장소가 같은 이름을 쓰고 있어 동기화를 멈췄습니다. 저장소를 확인하고 다시 연결하세요.',
+      githubSyncErrorUnauthorized:
+        'GitHub 토큰이 거절되어 동기화를 멈췄습니다. 서버의 GITHUB_SYNC_TOKEN을 확인하세요.',
       githubSyncNotConfigured:
         '서버에 GitHub 동기화 토큰(GITHUB_SYNC_TOKEN)이 설정되지 않았습니다. 관리자에게 문의하세요.',
       githubSyncPending: 'GitHub 상태 반영 대기 중',

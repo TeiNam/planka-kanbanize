@@ -5,6 +5,8 @@
 
 const HOUR_MS = 60 * 60 * 1000;
 
+const WRITE_METHODS = ['createIssue', 'updateIssue'];
+
 // 이슈 상태를 메모리에 들고 있는 가짜 GitHub. updated_at 은 지금부터 호출마다 1초씩 늘어난다.
 const createFakeGithub = () => {
   const issues = new Map();
@@ -22,11 +24,33 @@ const createFakeGithub = () => {
     error: null,
     // listIssuesSince 를 실패시킨다
     listError: null,
+    // listIssuesSince 가 페이지 상한에 걸린 것처럼 돌려줄 이어 받을 시각
+    resumeSince: null,
+    // getRepository 결과와 실패
+    repository: { id: 1, full_name: 'o/r', private: true, archived: false, has_issues: true },
+    repositoryError: null,
+    async getRepository(repository) {
+      github.calls.push({ method: 'getRepository', repository });
+
+      if (github.repositoryError) {
+        throw github.repositoryError;
+      }
+
+      return github.repository;
+    },
     async createIssue(repository, { title, body }) {
       github.calls.push({ method: 'createIssue', repository, title, body });
       const number = nextNumber;
       nextNumber += 1;
-      issues.set(number, { title, body, state: 'open', state_reason: null, updated_at: tick() });
+      const now = tick();
+      issues.set(number, {
+        title,
+        body,
+        state: 'open',
+        state_reason: null,
+        created_at: now,
+        updated_at: now,
+      });
       return snapshot(number);
     },
     async updateIssue(repository, number, fields) {
@@ -48,11 +72,14 @@ const createFakeGithub = () => {
         throw github.listError;
       }
 
-      return [...issues.keys()].map(snapshot).filter((issue) => issue.updated_at >= since);
+      return {
+        issues: [...issues.keys()].map(snapshot).filter((issue) => issue.updated_at >= since),
+        resumeSince: github.resumeSince,
+      };
     },
-    // GitHub 쪽에서 일어난 변경을 흉내 낸다
-    remoteChange(number, fields) {
-      issues.set(number, { ...issues.get(number), ...fields, updated_at: tick() });
+    // GitHub 쪽에서 일어난 변경을 흉내 낸다(updatedAt 을 주면 그 시각에 바뀐 것으로)
+    remoteChange(number, fields, updatedAt = tick()) {
+      issues.set(number, { ...issues.get(number), ...fields, updated_at: updatedAt });
       return snapshot(number);
     },
     // 저장된 값보다 오래된 조회 결과
@@ -64,6 +91,9 @@ const createFakeGithub = () => {
       };
     },
     methods: () => github.calls.map(({ method }) => method),
+    // 변경 요청(이슈 생성·수정)만
+    writeCalls: () => github.calls.filter(({ method }) => WRITE_METHODS.includes(method)),
+    writes: () => github.writeCalls().map(({ method }) => method),
   };
 
   return github;
@@ -83,6 +113,8 @@ const createFixture = async ({
   withDiscard = true,
   linkedAt = Date.now() - HOUR_MS,
   syncedAt = null,
+  repositoryId = null,
+  syncError = null,
 } = {}) => {
   seq += 1;
   const project = await Project.create({ name: `GitHub Sync ${seq}` }).fetch();
@@ -94,6 +126,8 @@ const createFixture = async ({
     githubLinkedAt: new Date(linkedAt).toISOString(),
     githubSyncedAt: syncedAt && new Date(syncedAt).toISOString(),
     githubLinkedByUserId: user.id,
+    githubRepositoryId: repositoryId,
+    githubSyncError: syncError,
   }).fetch();
 
   const createList = (type, position, name) =>

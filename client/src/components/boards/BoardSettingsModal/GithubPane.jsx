@@ -19,6 +19,7 @@ const ERROR_KEYS_BY_MESSAGE = {
   'GitHub sync not configured': 'common.githubSyncNotConfigured',
   'Invalid repository': 'common.githubInvalidRepository',
   'Repository not accessible': 'common.githubRepositoryNotAccessible',
+  'Repository archived': 'common.githubRepositoryArchived',
   'Issues disabled': 'common.githubIssuesDisabled',
   'Public repository not confirmed': 'common.githubPublicNotConfirmed',
   'Not enough rights': 'common.notEnoughRights',
@@ -26,13 +27,31 @@ const ERROR_KEYS_BY_MESSAGE = {
 
 const getErrorKey = (error) => ERROR_KEYS_BY_MESSAGE[error.message] || 'common.unknownError';
 
+// 주기 작업이 남긴 동기화 문제(board.githubSyncError) → 번역 키
+const SYNC_ERROR_KEYS = {
+  unauthorized: 'common.githubSyncErrorUnauthorized',
+  repositoryNotAccessible: 'common.githubSyncErrorRepositoryNotAccessible',
+  repositoryReplaced: 'common.githubSyncErrorRepositoryReplaced',
+  repositoryArchived: 'common.githubSyncErrorRepositoryArchived',
+  issuesDisabled: 'common.githubSyncErrorIssuesDisabled',
+  publicRepositoryNotConfirmed: 'common.githubSyncErrorPublicRepositoryNotConfirmed',
+  linkedUserUnavailable: 'common.githubSyncErrorLinkedUserUnavailable',
+};
+
+const IDLE_FORM = {
+  isSubmitting: false,
+  error: null,
+};
+
 const GithubPane = React.memo(() => {
   const selectBoardById = useMemo(() => selectors.makeSelectBoardById(), []);
 
   const boardId = useSelector((state) => selectors.selectCurrentModal(state).params.id);
   const board = useSelector((state) => selectBoardById(state, boardId));
   const { isGithubSyncEnabled } = useSelector(selectors.selectBootstrap);
-  const { isSubmitting, error } = useSelector(selectors.selectGithubLinkForm);
+  const githubLinkForm = useSelector(selectors.selectGithubLinkForm);
+  // 다른 보드에서 낸 요청의 상태는 이 보드에 보이지 않게 한다
+  const { isSubmitting, error } = githubLinkForm.boardId === boardId ? githubLinkForm : IDLE_FORM;
 
   const dispatch = useDispatch();
   const [t] = useTranslation();
@@ -103,6 +122,13 @@ const GithubPane = React.memo(() => {
     <Tab.Pane attached={false} className={styles.wrapper}>
       {!isGithubSyncEnabled && (
         <Message info visible content={t('common.githubSyncNotConfigured')} />
+      )}
+      {board.githubSyncError && (
+        <Message
+          warning
+          visible
+          content={t(SYNC_ERROR_KEYS[board.githubSyncError] || 'common.unknownError')}
+        />
       )}
       <div className={styles.text}>{t('common.githubRepository')}</div>
       <a

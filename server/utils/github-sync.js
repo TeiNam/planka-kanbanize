@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 
 const { Types: ListTypes } = require('../api/models/List');
+const { GithubSyncErrors } = require('../api/models/Board');
 const { POSITION_GAP } = require('../constants');
 
 const IssueStates = {
@@ -215,6 +216,84 @@ const isStaleIssue = (remoteIssue, githubIssue) => {
   );
 };
 
+// 연결 이후(같은 시각 포함) 만든 카드만 게시한다. 연결 이전 카드 내용은 공개 동의 대상이 아니다.
+const isCreatedAfterLink = (card, board) =>
+  !!board.githubLinkedAt &&
+  new Date(card.createdAt).getTime() >= new Date(board.githubLinkedAt).getTime();
+
+// 표식은 다른 이슈에 복사될 수 있다. 카드보다 먼저 있던 이슈는 빼고(시계 차이만큼 여유를 둔다),
+// 남은 것 중 가장 먼저 만든(번호가 작은) 이슈가 우리가 만든 원본이다.
+const pickOriginalIssue = (issues, cardCreatedAt) => {
+  const earliestTime = new Date(cardCreatedAt).getTime() - SINCE_OVERLAP_MS;
+
+  return issues.reduce((original, issue) => {
+    if (new Date(issue.created_at).getTime() < earliestTime) {
+      return original;
+    }
+
+    return !original || issue.number < original.number ? issue : original;
+  }, null);
+};
+
+// 주기 작업에서 GitHub 를 부르거나 카드를 바꿀 일이 있는 카드만 고른다(나머지는 읽지도 않는다).
+// 받아온 이슈는 저장된 것보다 새롭고 상태가 다를 때만 의미가 있다(내용은 Planka → GitHub 한 방향).
+const needsSync = ({ card, list, board, remoteIssue }) => {
+  const { githubIssue } = card;
+
+  if (!githubIssue) {
+    return isCreatedAfterLink(card, board);
+  }
+
+  if (githubIssue.repository !== board.githubRepository) {
+    return false;
+  }
+
+  const isRemoteChanged =
+    !!remoteIssue &&
+    !isStaleIssue(remoteIssue, githubIssue) &&
+    normalizeIssueState(remoteIssue) !== githubIssue.state;
+
+  if (
+    isRemoteChanged ||
+    githubIssue.pending ||
+    buildContentHash(card) !== githubIssue.contentHash
+  ) {
+    return true;
+  }
+
+  const desiredState = list ? getDesiredIssueState(list.type) : null;
+  return desiredState !== null && desiredState !== githubIssue.state;
+};
+
+// 연결한 뒤 저장소가 바뀌었는지 본다. 이름은 다시 쓰일 수 있어 id 로 같은 저장소인지 확인한다.
+const getRepositorySyncError = (githubRepository, board) => {
+  if (
+    board.githubRepositoryId &&
+    String(githubRepository.id) !== String(board.githubRepositoryId)
+  ) {
+    return GithubSyncErrors.REPOSITORY_REPLACED;
+  }
+
+  if (githubRepository.archived) {
+    return GithubSyncErrors.REPOSITORY_ARCHIVED;
+  }
+
+  if (!githubRepository.has_issues) {
+    return GithubSyncErrors.ISSUES_DISABLED;
+  }
+
+  // 연결할 때 비공개였다가 공개로 바뀌면 동의 없이 카드 내용이 공개되므로 멈춘다
+  if (!githubRepository.private && !board.githubPublicConfirmed) {
+    return GithubSyncErrors.PUBLIC_REPOSITORY_NOT_CONFIRMED;
+  }
+
+  return null;
+};
+
+// 연결한 사용자 문제는 카드 이동만 못 할 뿐 GitHub 로 보내는 쪽은 막지 않는다
+const isBlockingSyncError = (syncError) =>
+  !!syncError && syncError !== GithubSyncErrors.LINKED_USER_UNAVAILABLE;
+
 module.exports = {
   IssueStates,
   SINCE_OVERLAP_MS,
@@ -232,4 +311,9 @@ module.exports = {
   buildContentHash,
   getTopPosition,
   isStaleIssue,
+  isCreatedAfterLink,
+  pickOriginalIssue,
+  needsSync,
+  getRepositorySyncError,
+  isBlockingSyncError,
 };

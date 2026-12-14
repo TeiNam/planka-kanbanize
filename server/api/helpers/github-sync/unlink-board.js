@@ -19,6 +19,9 @@ module.exports = {
       githubLinkedAt: null,
       githubLinkedByUserId: null,
       githubSyncedAt: null,
+      githubRepositoryId: null,
+      githubPublicConfirmed: false,
+      githubSyncError: null,
     });
 
     if (board) {

@@ -3,17 +3,81 @@
  * 설계: .kiro/specs/github-issue-sync/design.md 5장 "주기 작업"
  */
 
-const { SINCE_OVERLAP_MS, extractCardIdFromBody } = require('../../../utils/github-sync');
+const {
+  SINCE_OVERLAP_MS,
+  extractCardIdFromBody,
+  pickOriginalIssue,
+  needsSync,
+  getRepositorySyncError,
+  isBlockingSyncError,
+} = require('../../../utils/github-sync');
+const { GithubApiError } = require('../../../utils/github-client');
 
 // 받아온 이슈 중 카드에 넘길 것: 연결된 카드는 번호로, 이슈 정보가 없는 카드는 본문 표식으로 찾는다
-const findRemoteIssue = (card, { repository, issueByNumber, issueByCardId }) => {
+const findRemoteIssue = (card, { repository, issueByNumber, issuesByCardId }) => {
   if (!card.githubIssue) {
-    return issueByCardId[card.id];
+    return pickOriginalIssue(issuesByCardId[card.id] || [], card.createdAt) || undefined;
   }
 
   return card.githubIssue.repository === repository
     ? issueByNumber[card.githubIssue.number]
     : undefined;
+};
+
+// 처음 조회(연결·재연결 직후)는 카드가 마지막으로 본 이슈 시각까지 거슬러 본다(끊겨 있던 동안의 변경도 받게)
+const getSinceTime = (board, cards) => {
+  if (board.githubSyncedAt) {
+    return new Date(board.githubSyncedAt).getTime();
+  }
+
+  return cards.reduce((earliest, { githubIssue }) => {
+    if (
+      !githubIssue ||
+      githubIssue.repository !== board.githubRepository ||
+      !githubIssue.updatedAt
+    ) {
+      return earliest;
+    }
+
+    return Math.min(earliest, new Date(githubIssue.updatedAt).getTime());
+  }, new Date(board.githubLinkedAt).getTime());
+};
+
+// 저장소가 그대로인지, 토큰이 아직 통하는지 본다. rate limit·네트워크 오류는 던진다(다음 주기에 다시).
+const checkRepository = async (board, client) => {
+  try {
+    const githubRepository = await client.getRepository(board.githubRepository);
+
+    return { githubRepository, syncError: getRepositorySyncError(githubRepository, board) };
+  } catch (error) {
+    if (!(error instanceof GithubApiError) || error.isRateLimited) {
+      throw error;
+    }
+
+    return {
+      githubRepository: null,
+      syncError:
+        error.status === 401
+          ? Board.GithubSyncErrors.UNAUTHORIZED
+          : Board.GithubSyncErrors.REPOSITORY_NOT_ACCESSIBLE,
+    };
+  }
+};
+
+// 그사이 연결이 바뀌었으면 새 연결의 값을 덮어쓰지 않는다(null)
+const saveBoard = async (board, values) => {
+  const updatedBoard = await Board.qm.updateOne(
+    { id: board.id, githubRepository: board.githubRepository },
+    values,
+  );
+
+  if (updatedBoard) {
+    sails.sockets.broadcast(`board:${board.id}`, 'boardUpdate', {
+      item: updatedBoard,
+    });
+  }
+
+  return updatedBoard;
 };
 
 module.exports = {
@@ -32,34 +96,62 @@ module.exports = {
     const repository = board.githubRepository;
     // 조회 중에 바뀐 것을 놓치지 않도록 시작 시각을 저장한다
     const startedAt = new Date();
-    const since = new Date(
-      new Date(board.githubSyncedAt || board.githubLinkedAt).getTime() - SINCE_OVERLAP_MS,
-    ).toISOString();
 
-    // 목록 조회가 실패하면 그대로 던진다. 조회 시각을 저장하지 않으므로 다음 주기에 같은 구간을 다시 본다.
-    const issues = await client.listIssuesSince(repository, since);
+    const { githubRepository, syncError: repositoryError } = await checkRepository(board, client);
+    const actorUser = board.githubLinkedByUserId
+      ? await User.qm.getOneById(board.githubLinkedByUserId)
+      : null;
+    const isActorUnavailable = !actorUser || actorUser.isDeactivated;
+    const syncError =
+      repositoryError ||
+      (isActorUnavailable ? Board.GithubSyncErrors.LINKED_USER_UNAVAILABLE : null);
+    // 이전 버전에서 연결한 보드는 저장소 id 가 없어 지금 저장소로 채운다
+    const isRepositoryIdMissing =
+      !board.githubRepositoryId && !!githubRepository && Number.isInteger(githubRepository.id);
+
+    if (syncError !== board.githubSyncError || isRepositoryIdMissing) {
+      const updatedBoard = await saveBoard(board, {
+        githubSyncError: syncError,
+        ...(isRepositoryIdMissing && { githubRepositoryId: String(githubRepository.id) }),
+      });
+
+      if (!updatedBoard) {
+        return { isCompleted: false };
+      }
+    }
+
+    if (isBlockingSyncError(syncError)) {
+      sails.log.warn(`[github-sync] ${repository}: 동기화 멈춤 (${syncError})`);
+      return { isCompleted: false };
+    }
 
     const project = await Project.qm.getOneById(board.projectId);
     const lists = await List.qm.getByBoardId(board.id);
     const cards = await Card.qm.getByBoardId(board.id);
-    const actorUser = board.githubLinkedByUserId
-      ? await User.qm.getOneById(board.githubLinkedByUserId)
-      : null;
+    const since = new Date(getSinceTime(board, cards) - SINCE_OVERLAP_MS).toISOString();
+
+    // 목록 조회가 실패하면 그대로 던진다. 조회 시각을 저장하지 않으므로 다음 주기에 같은 구간을 다시 본다.
+    const { issues, resumeSince } = await client.listIssuesSince(repository, since);
 
     const remoteIssues = {
       repository,
       issueByNumber: _.keyBy(issues, 'number'),
-      issueByCardId: issues.reduce((result, issue) => {
-        const cardId = extractCardIdFromBody(issue.body, sails.config.session.secret);
-        return cardId ? { ...result, [cardId]: issue } : result;
-      }, {}),
+      issuesByCardId: _.groupBy(issues, (issue) =>
+        extractCardIdFromBody(issue.body, sails.config.session.secret),
+      ),
     };
+    const listById = _.keyBy(lists, 'id');
+    const jobs = cards
+      .map((card) => ({ card, remoteIssue: findRemoteIssue(card, remoteIssues) }))
+      .filter(({ card, remoteIssue }) =>
+        needsSync({ card, list: listById[card.listId], board, remoteIssue }),
+      );
 
     let isCompleted = true;
 
     // GitHub 2차 한도 권고에 따라 변경 요청을 동시에 보내지 않는다
     // eslint-disable-next-line no-restricted-syntax
-    for (const card of cards) {
+    for (const { card, remoteIssue } of jobs) {
       // 주기 도중 연결을 끊거나 다른 저장소로 바꿨으면 옛 저장소에 쓰지 않도록 멈춘다
       // eslint-disable-next-line no-await-in-loop
       const currentBoard = await Board.qm.getOneById(board.id);
@@ -78,11 +170,12 @@ module.exports = {
           client,
           cardId: card.id,
           actorUser: actorUser || undefined,
-          remoteIssue: findRemoteIssue(card, remoteIssues),
+          remoteIssue,
         });
       } catch (error) {
-        if (error.isRateLimited) {
-          sails.log.warn(`[github-sync] ${repository}: rate limit, 이번 주기를 건너뜀`);
+        // 남은 카드도 같은 이유로 실패할 테니(요청마다 타임아웃이 쌓인다) 이번 주기를 접는다
+        if (error.isRateLimited || error.isNetworkError) {
+          sails.log.warn(`[github-sync] ${repository}: ${error.message}, 이번 주기를 건너뜀`);
           return { isCompleted: false };
         }
 
@@ -96,20 +189,11 @@ module.exports = {
       return { isCompleted };
     }
 
-    // 마지막 카드 뒤에 연결이 바뀌었으면 새 연결의 조회 시각을 덮어쓰지 않는다
-    const updatedBoard = await Board.qm.updateOne(
-      { id: board.id, githubRepository: repository },
-      { githubSyncedAt: startedAt.toISOString() },
-    );
-
-    if (!updatedBoard) {
-      return { isCompleted: false };
-    }
-
-    sails.sockets.broadcast(`board:${board.id}`, 'boardUpdate', {
-      item: updatedBoard,
+    // 목록 상한에 걸려 다 못 받았으면 이어 받을 시각부터 다시 본다
+    const updatedBoard = await saveBoard(board, {
+      githubSyncedAt: resumeSince || startedAt.toISOString(),
     });
 
-    return { isCompleted };
+    return { isCompleted: !!updatedBoard };
   },
 };

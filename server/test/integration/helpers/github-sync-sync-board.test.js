@@ -12,6 +12,7 @@ const {
   buildIssueBody,
 } = require('../../../utils/github-sync');
 const {
+  HOUR_MS,
   createFakeGithub,
   createGithubUser,
   createFixture: createGithubFixture,
@@ -42,6 +43,16 @@ describe('helpers/github-sync/sync-board', () => {
 
   const reloadBoard = (fixture) => Board.qm.getOneById(fixture.board.id);
 
+  const listCall = () => github.calls.find(({ method }) => method === 'listIssuesSince');
+
+  const signedBody = (cardId) =>
+    buildIssueBody({
+      cardId,
+      description: null,
+      cardUrl: 'x',
+      secret: sails.config.session.secret,
+    });
+
   // 이슈가 이미 연결돼 있고 내용도 보낸 상태의 카드(생성·내용 PATCH 가 일어나지 않게)
   const createLinkedCard = async (fixture, list, values = {}) => {
     const issue = await github.createIssue('o/r', { title: '카드', body: '' });
@@ -67,7 +78,7 @@ describe('helpers/github-sync/sync-board', () => {
     const result = await syncBoard(fixture);
 
     expect(result.isCompleted).to.equal(true);
-    expect(github.calls[0]).to.deep.include({
+    expect(listCall()).to.deep.include({
       method: 'listIssuesSince',
       repository: 'o/r',
       since: new Date(syncedAt - SINCE_OVERLAP_MS).toISOString(),
@@ -81,7 +92,7 @@ describe('helpers/github-sync/sync-board', () => {
 
     await syncBoard(fixture);
 
-    expect(github.calls[0].since).to.equal(
+    expect(listCall().since).to.equal(
       new Date(new Date(fixture.board.githubLinkedAt).getTime() - SINCE_OVERLAP_MS).toISOString(),
     );
   });
@@ -112,7 +123,7 @@ describe('helpers/github-sync/sync-board', () => {
     const result = await syncBoard(fixture);
 
     expect(result.isCompleted).to.equal(false);
-    expect(github.methods()).to.deep.equal(['listIssuesSince', 'updateIssue']);
+    expect(github.writes()).to.deep.equal(['updateIssue']);
     expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
   });
 
@@ -131,7 +142,7 @@ describe('helpers/github-sync/sync-board', () => {
     const result = await syncBoard(fixture);
 
     expect(result.isCompleted).to.equal(true);
-    expect(github.methods()).to.deep.equal(['listIssuesSince', 'updateIssue', 'updateIssue']);
+    expect(github.writes()).to.deep.equal(['updateIssue', 'updateIssue']);
     expect((await reloadBoard(fixture)).githubSyncedAt).to.not.equal(null);
   });
 
@@ -145,12 +156,7 @@ describe('helpers/github-sync/sync-board', () => {
     const orphanCard = await createCard(fixture, fixture.task, { name: '고아' });
     const orphanIssue = await github.createIssue('o/r', {
       title: '고아',
-      body: buildIssueBody({
-        cardId: orphanCard.id,
-        description: null,
-        cardUrl: 'x',
-        secret: sails.config.session.secret,
-      }),
+      body: signedBody(orphanCard.id),
     });
     github.calls.length = 0;
 
@@ -187,10 +193,202 @@ describe('helpers/github-sync/sync-board', () => {
 
     await syncBoard(fixture);
 
-    expect(github.calls.filter(({ repository }) => repository === 'o/r')).to.deep.equal(
-      github.calls.filter(({ method }) => method === 'listIssuesSince'),
-    );
+    expect(github.writeCalls().filter(({ repository }) => repository === 'o/r')).to.deep.equal([]);
     expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
+  });
+
+  it('표식이 다른 이슈에 복사돼도 원본(먼저 만든) 이슈에 묶는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const original = await github.createIssue('o/r', { title: '카드', body: signedBody(card.id) });
+    // 누군가 표식을 복사해 새 이슈를 만들고, 오래된 자기 이슈에도 붙였다
+    const copy = await github.createIssue('o/r', { title: '복사', body: signedBody(card.id) });
+    const old = await github.createIssue('o/r', { title: '옛 이슈', body: '' });
+    github.remoteChange(old.number, {
+      body: signedBody(card.id),
+      created_at: new Date(Date.now() - 24 * HOUR_MS).toISOString(),
+    });
+    github.calls.length = 0;
+
+    await syncBoard(fixture);
+
+    expect((await Card.qm.getOneById(card.id)).githubIssue.number).to.equal(original.number);
+    expect(copy.number).to.be.above(original.number);
+    expect(github.writes()).to.not.include('createIssue');
+  });
+
+  it('다시 연결한 뒤 첫 조회는 카드가 마지막으로 본 시각까지 거슬러 본다', async () => {
+    const fixture = await createFixture();
+    const card = await createLinkedCard(fixture, fixture.task);
+    const storedAt = new Date(Date.now() - 3 * HOUR_MS).toISOString();
+    await Card.qm.updateOne(card.id, { githubIssue: { ...card.githubIssue, updatedAt: storedAt } });
+    // 연결이 끊겨 있던 동안(연결 시각보다 앞) GitHub 에서 닫혔다
+    github.remoteChange(
+      card.githubIssue.number,
+      { state: 'closed', state_reason: 'completed' },
+      new Date(Date.now() - 2 * HOUR_MS).toISOString(),
+    );
+
+    await syncBoard(fixture);
+
+    expect(listCall().since).to.equal(
+      new Date(Date.parse(storedAt) - SINCE_OVERLAP_MS).toISOString(),
+    );
+    expect((await Card.qm.getOneById(card.id)).listId).to.equal(fixture.closed.id);
+  });
+
+  it('목록이 페이지 상한에 걸리면 이어 받을 시각을 조회 시각으로 저장한다', async () => {
+    const fixture = await createFixture();
+    github.resumeSince = new Date(Date.now() - 30 * MINUTE_MS).toISOString();
+
+    const result = await syncBoard(fixture);
+
+    expect(result.isCompleted).to.equal(true);
+    expect((await reloadBoard(fixture)).githubSyncedAt.toISOString()).to.equal(github.resumeSince);
+  });
+
+  it('네트워크 장애면 남은 카드를 건너뛰고 githubSyncedAt을 바꾸지 않는다', async () => {
+    const fixture = await createFixture();
+    await createLinkedCard(fixture, fixture.discard);
+    await createLinkedCard(fixture, fixture.discard);
+    github.calls.length = 0;
+    github.error = Object.assign(
+      new Error('GitHub API PATCH /repos/o/r/issues/1 failed: ETIMEDOUT'),
+      {
+        isNetworkError: true,
+      },
+    );
+
+    const result = await syncBoard(fixture);
+
+    expect(result.isCompleted).to.equal(false);
+    expect(github.writes()).to.deep.equal(['updateIssue']);
+    expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
+  });
+
+  it('맞출 일이 없는 카드는 카드 동기화를 부르지 않는다', async () => {
+    const fixture = await createFixture();
+    await createLinkedCard(fixture, fixture.task);
+    const discarded = await createLinkedCard(fixture, fixture.discard);
+    const syncedCardIds = [];
+    const { syncCard } = sails.helpers.githubSync;
+    sails.helpers.githubSync.syncCard = {
+      with: async ({ cardId }) => {
+        syncedCardIds.push(cardId);
+      },
+    };
+
+    try {
+      await syncBoard(fixture);
+    } finally {
+      sails.helpers.githubSync.syncCard = syncCard;
+    }
+
+    expect(syncedCardIds).to.deep.equal([discarded.id]);
+  });
+
+  describe('저장소 상태 확인', () => {
+    it('저장소 id 가 비어 있으면(이전 버전 연결) 채운다', async () => {
+      const fixture = await createFixture();
+
+      await syncBoard(fixture);
+
+      const board = await reloadBoard(fixture);
+      expect(board.githubRepositoryId).to.equal('1');
+      expect(board.githubSyncError).to.equal(null);
+    });
+
+    it('토큰이 거절되면(401) unauthorized 를 남기고 아무것도 받거나 쓰지 않는다', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      await createCard(fixture, fixture.task);
+      github.repositoryError = new GithubApiError({
+        method: 'GET',
+        path: '/repos/o/r',
+        status: 401,
+        isRateLimited: false,
+      });
+
+      const result = await syncBoard(fixture);
+
+      expect(result.isCompleted).to.equal(false);
+      expect(github.methods()).to.deep.equal(['getRepository']);
+      const board = await reloadBoard(fixture);
+      expect(board.githubSyncError).to.equal('unauthorized');
+      expect(board.githubSyncedAt).to.equal(null);
+    });
+
+    it('404 면 repositoryNotAccessible', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      github.repositoryError = new GithubApiError({
+        method: 'GET',
+        path: '/repos/o/r',
+        status: 404,
+        isRateLimited: false,
+      });
+
+      await syncBoard(fixture);
+
+      expect((await reloadBoard(fixture)).githubSyncError).to.equal('repositoryNotAccessible');
+    });
+
+    it('이름은 같지만 다른 저장소면(이름 재사용) repositoryReplaced 로 멈춘다', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      await createLinkedCard(fixture, fixture.discard);
+      github.calls.length = 0;
+      github.repository = { ...github.repository, id: 2 };
+
+      const result = await syncBoard(fixture);
+
+      expect(result.isCompleted).to.equal(false);
+      expect(github.writes()).to.deep.equal([]);
+      expect((await reloadBoard(fixture)).githubSyncError).to.equal('repositoryReplaced');
+    });
+
+    it('연결 뒤 공개로 바뀌었고 공개 동의가 없으면 게시하지 않는다', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      await createCard(fixture, fixture.task, { description: '비공개 내용' });
+      github.repository = { ...github.repository, private: false };
+
+      await syncBoard(fixture);
+
+      expect(github.writes()).to.deep.equal([]);
+      expect((await reloadBoard(fixture)).githubSyncError).to.equal('publicRepositoryNotConfirmed');
+    });
+
+    it('연결한 사용자가 없으면 linkedUserUnavailable 을 남기되 GitHub 로 보내는 건 계속한다', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      await createCard(fixture, fixture.task);
+      const board = await Board.qm.updateOne(fixture.board.id, { githubLinkedByUserId: null });
+
+      const result = await sails.helpers.githubSync.syncBoard.with({ board, client: github });
+
+      expect(result.isCompleted).to.equal(true);
+      expect(github.writes()).to.deep.equal(['createIssue']);
+      expect((await reloadBoard(fixture)).githubSyncError).to.equal('linkedUserUnavailable');
+    });
+
+    it('문제가 풀리면 오류를 지우고 보드에 알린다', async () => {
+      const fixture = await createFixture({ repositoryId: '1', syncError: 'unauthorized' });
+      const broadcasts = [];
+      const { broadcast } = sails.sockets;
+      sails.sockets.broadcast = (room, event, data) => broadcasts.push({ room, event, data });
+
+      try {
+        await syncBoard(fixture);
+      } finally {
+        sails.sockets.broadcast = broadcast;
+      }
+
+      expect((await reloadBoard(fixture)).githubSyncError).to.equal(null);
+      expect(
+        broadcasts.some(
+          ({ room, event, data }) =>
+            room === `board:${fixture.board.id}` &&
+            event === 'boardUpdate' &&
+            data.item.githubSyncError === null,
+        ),
+      ).to.equal(true);
+    });
   });
 
   describe('sync-all', () => {

@@ -33,9 +33,16 @@ describe('GithubIssueLink', () => {
     expect(screen.queryByText('githubSyncPending')).toBeNull();
   });
 
-  it('pending이면 안내 문구를 보여준다', () => {
-    render(<GithubIssueLink githubIssue={{ ...ISSUE, pending: true }} />);
+  it('pending이고 보드가 이 이슈 저장소와 동기화 중이면 안내 문구를 보여준다', () => {
+    render(<GithubIssueLink githubIssue={{ ...ISSUE, pending: true }} isSyncing />);
 
     expect(screen.getByText('githubSyncPending')).toBeTruthy();
+  });
+
+  it('동기화하지 않는 보드(연결 해제·다른 저장소)에서는 pending이어도 안내를 숨긴다', () => {
+    render(<GithubIssueLink githubIssue={{ ...ISSUE, pending: true }} isSyncing={false} />);
+
+    expect(screen.queryByText('githubSyncPending')).toBeNull();
+    expect(screen.getByRole('link').textContent).toContain('GitHub #7');
   });
 });

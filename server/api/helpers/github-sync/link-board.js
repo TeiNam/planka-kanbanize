@@ -36,6 +36,7 @@ module.exports = {
   exits: {
     invalidRepository: {},
     repositoryNotAccessible: {},
+    repositoryArchived: {},
     issuesDisabled: {},
     publicRepositoryNotConfirmed: {},
   },
@@ -60,6 +61,11 @@ module.exports = {
       throw error;
     }
 
+    // archive 된 저장소는 이슈를 만들거나 고칠 수 없다
+    if (githubRepository.archived) {
+      throw 'repositoryArchived';
+    }
+
     if (!githubRepository.has_issues) {
       throw 'issuesDisabled';
     }
@@ -71,9 +77,16 @@ module.exports = {
 
     const board = await Board.qm.updateOne(inputs.board.id, {
       githubRepository: githubRepository.full_name,
+      // 이름은 다른 저장소가 다시 쓸 수 있어 id 로 같은 저장소인지 확인한다(없으면 첫 주기에 채운다)
+      githubRepositoryId: Number.isInteger(githubRepository.id)
+        ? String(githubRepository.id)
+        : null,
+      // 비공개 저장소를 동의 없이 연결하면 나중에 공개로 바뀔 때 동기화를 멈춘다
+      githubPublicConfirmed: inputs.isPublicConfirmed,
       githubLinkedAt: new Date().toISOString(),
       githubLinkedByUserId: inputs.actorUser.id,
       githubSyncedAt: null,
+      githubSyncError: null,
     });
 
     if (board) {

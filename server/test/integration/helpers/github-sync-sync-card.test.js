@@ -69,8 +69,8 @@ describe('helpers/github-sync/sync-card', () => {
 
     const synced = await sync(fixture, card);
 
-    expect(github.methods()).to.deep.equal(['createIssue']);
-    expect(extractCardIdFromBody(github.calls[0].body, secret())).to.equal(card.id);
+    expect(github.writes()).to.deep.equal(['createIssue']);
+    expect(extractCardIdFromBody(github.writeCalls()[0].body, secret())).to.equal(card.id);
     expect(synced.githubIssue).to.include({
       repository: 'o/r',
       number: 1,
@@ -100,7 +100,7 @@ describe('helpers/github-sync/sync-card', () => {
 
     expect(synced.listId).to.equal(fixture.closed.id);
     expect(synced.githubIssue).to.include({ state: 'completed', pending: false });
-    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(github.writes()).to.deep.equal(['createIssue']);
   });
 
   it('다시 열림 → 마지막으로 있던 열린 리스트로 돌아온다', async () => {
@@ -126,14 +126,14 @@ describe('helpers/github-sync/sync-card', () => {
 
     expect(blocked.listId).to.equal(fixture.task.id);
     expect(blocked.githubIssue).to.include({ state: 'completed', pending: true });
-    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(github.writes()).to.deep.equal(['createIssue']);
 
     await Blocker.update({ cardId: card.id }).set({ status: Blocker.Statuses.RESOLVED });
     const retried = await sync(fixture, blocked);
 
     expect(retried.listId).to.equal(fixture.closed.id);
     expect(retried.githubIssue.pending).to.equal(false);
-    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(github.writes()).to.deep.equal(['createIssue']);
   });
 
   it('대상 리스트가 없음(discard 없는 보드에서 not_planned) → pending, PATCH 없음', async () => {
@@ -145,7 +145,7 @@ describe('helpers/github-sync/sync-card', () => {
 
     expect(synced.listId).to.equal(fixture.task.id);
     expect(synced.githubIssue).to.include({ state: 'not_planned', pending: true });
-    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(github.writes()).to.deep.equal(['createIssue']);
   });
 
   it('사람이 discard로 옮김(pending 없음) → 이슈를 not_planned로 닫는다', async () => {
@@ -155,7 +155,7 @@ describe('helpers/github-sync/sync-card', () => {
 
     const synced = await sync(fixture, card, { isListChanged: true });
 
-    expect(github.calls[1]).to.deep.include({
+    expect(github.writeCalls()[1]).to.deep.include({
       method: 'updateIssue',
       number: 1,
       fields: { state: 'closed', state_reason: 'not_planned' },
@@ -173,7 +173,10 @@ describe('helpers/github-sync/sync-card', () => {
 
     const synced = await sync(fixture, pendingCard, { isListChanged: true });
 
-    expect(github.calls[1]).to.deep.include({ method: 'updateIssue', fields: { state: 'open' } });
+    expect(github.writeCalls()[1]).to.deep.include({
+      method: 'updateIssue',
+      fields: { state: 'open' },
+    });
     expect(synced.listId).to.equal(fixture.backlog.id);
     expect(synced.githubIssue).to.include({ state: 'open', pending: false });
   });
@@ -201,10 +204,12 @@ describe('helpers/github-sync/sync-card', () => {
     });
     await Card.qm.updateOne(card.id, { description: '연결 해제 뒤 적은 내용' });
 
+    const callCount = github.calls.length;
+
     // fixture.board 는 작업이 잡힐 때 읽은, 아직 연결돼 있던 보드 값이다
     await sync(fixture, card);
 
-    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(github.calls).to.have.lengthOf(callCount);
   });
 
   it('GitHub 요청 도중 카드가 다른 보드로 가면 카드 변경은 새 보드에만 알린다', async () => {
@@ -242,14 +247,15 @@ describe('helpers/github-sync/sync-card', () => {
     const card = await sync(fixture, await createCard(fixture, fixture.task));
 
     await sync(fixture, card);
-    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(github.writes()).to.deep.equal(['createIssue']);
 
     await Card.qm.updateOne(card.id, { name: '새 이름' });
     const synced = await sync(fixture, card);
+    const patch = github.writeCalls()[1];
 
-    expect(github.calls[1].method).to.equal('updateIssue');
-    expect(github.calls[1].fields.title).to.equal('새 이름');
-    expect(extractCardIdFromBody(github.calls[1].fields.body, secret())).to.equal(card.id);
+    expect(patch.method).to.equal('updateIssue');
+    expect(patch.fields.title).to.equal('새 이름');
+    expect(extractCardIdFromBody(patch.fields.body, secret())).to.equal(card.id);
     expect(synced.githubIssue.contentHash).to.equal(
       buildContentHash({ name: '새 이름', description: null }),
     );
@@ -265,7 +271,7 @@ describe('helpers/github-sync/sync-card', () => {
     const synced = await sync(fixture, card);
 
     expect(synced.githubIssue).to.include({ state: 'completed', pending: true });
-    expect(github.methods()).to.deep.equal(['createIssue', 'updateIssue']);
+    expect(github.writes()).to.deep.equal(['createIssue', 'updateIssue']);
   });
 
   it('githubIssue 없는 카드 + 표식 이슈 → 연결 복구, 새 이슈를 만들지 않음', async () => {
@@ -307,18 +313,81 @@ describe('helpers/github-sync/sync-card', () => {
 
     const synced = await sync(fixture, card, { remoteIssue });
 
-    expect(github.methods()).to.deep.equal(['createIssue']);
+    expect(github.writes()).to.deep.equal(['createIssue']);
     expect(synced.githubIssue.number).to.equal(2);
   });
 
-  it('이슈 생성 응답에 번호가 없으면 githubIssue 를 저장하지 않는다', async () => {
+  it('앞선 생성 요청의 응답을 못 받았어도(표식 이슈가 이미 있음) 이슈를 다시 만들지 않는다', async () => {
     const fixture = await createFixture();
     const card = await createCard(fixture, fixture.task);
-    github.createIssue = async () => ({ message: 'unexpected payload' });
+    // POST 는 GitHub 에 닿았지만 응답 전에 끊겼다
+    const lostIssue = await github.createIssue('o/r', { title: '카드', body: signedBody(card.id) });
+    github.calls.length = 0;
 
     const synced = await sync(fixture, card);
 
-    expect(synced.githubIssue).to.equal(null);
+    expect(github.writes()).to.not.include('createIssue');
+    expect(synced.githubIssue).to.include({ number: lostIssue.number, state: 'open' });
+  });
+
+  it('복구한 이슈가 그사이 GitHub 에서 닫혔으면 다시 열지 않고 카드를 옮긴다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const lostIssue = await github.createIssue('o/r', { title: '카드', body: signedBody(card.id) });
+    const remoteIssue = github.remoteChange(lostIssue.number, {
+      state: 'closed',
+      state_reason: 'completed',
+    });
+    github.calls.length = 0;
+
+    const synced = await sync(fixture, card, { remoteIssue });
+
+    expect(synced.listId).to.equal(fixture.closed.id);
+    expect(synced.githubIssue).to.include({ state: 'completed', pending: false });
+    expect(github.writeCalls().filter(({ fields }) => fields.state)).to.have.lengthOf(0);
+  });
+
+  it('내용 PATCH 가 실패해도(쓰기 권한 없음) 이미 알게 된 GitHub 닫힘은 반영한다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await Card.qm.updateOne(card.id, { name: '보내지 못한 새 이름' });
+    const remoteIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+    github.error = new GithubApiError({
+      method: 'PATCH',
+      path: '/repos/o/r/issues/1',
+      status: 403,
+      isRateLimited: false,
+    });
+
+    const synced = await sync(fixture, card, { remoteIssue });
+
+    expect(synced.listId).to.equal(fixture.closed.id);
+    expect(synced.githubIssue).to.include({ state: 'completed', pending: false });
+  });
+
+  it('여러 카드의 동기화가 겹쳐도 GitHub 요청은 한 번에 하나씩 나간다', async () => {
+    const fixture = await createFixture();
+    const cards = await Promise.all([1, 2, 3].map(() => createCard(fixture, fixture.task)));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const track =
+      (fn) =>
+      async (...args) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => {
+          setTimeout(resolve, 20);
+        });
+        inFlight -= 1;
+        return fn(...args);
+      };
+    github.createIssue = track(github.createIssue);
+    github.listIssuesSince = track(github.listIssuesSince);
+
+    await Promise.all(cards.map((card) => sync(fixture, card)));
+
+    expect(maxInFlight).to.equal(1);
+    expect(github.writes()).to.deep.equal(['createIssue', 'createIssue', 'createIssue']);
   });
 
   it('404는 로그만 남기고 넘어가고, rate limit은 다시 던진다', async () => {

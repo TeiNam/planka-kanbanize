@@ -31,7 +31,13 @@ const createRepositoryClient = (result) => {
   };
 };
 
-const PRIVATE_REPOSITORY = { full_name: 'TeiNam/Sync-Test', private: true, has_issues: true };
+const PRIVATE_REPOSITORY = {
+  id: 99,
+  full_name: 'TeiNam/Sync-Test',
+  private: true,
+  archived: false,
+  has_issues: true,
+};
 
 describe('helpers/github-sync/link-board', () => {
   let user;
@@ -84,6 +90,24 @@ describe('helpers/github-sync/link-board', () => {
     expect(await exitOf(link(client))).to.equal('issuesDisabled');
   });
 
+  it('archive 된 저장소 → repositoryArchived(이슈를 만들 수 없다)', async () => {
+    const client = createRepositoryClient({ ...PRIVATE_REPOSITORY, archived: true });
+
+    expect(await exitOf(link(client))).to.equal('repositoryArchived');
+  });
+
+  it('연결하면 저장소 id·공개 동의 여부를 저장하고 이전 동기화 오류를 지운다', async () => {
+    await Board.qm.updateOne(board.id, { githubSyncError: 'repositoryReplaced' });
+
+    const linked = await link(createRepositoryClient(PRIVATE_REPOSITORY));
+
+    expect(linked).to.include({
+      githubRepositoryId: '99',
+      githubPublicConfirmed: false,
+      githubSyncError: null,
+    });
+  });
+
   it('공개 저장소 + 동의 없음 → publicRepositoryNotConfirmed, 동의하면 연결', async () => {
     const client = createRepositoryClient({ ...PRIVATE_REPOSITORY, private: false });
 
@@ -92,6 +116,7 @@ describe('helpers/github-sync/link-board', () => {
 
     const linked = await link(client, { isPublicConfirmed: true });
     expect(linked.githubRepository).to.equal('TeiNam/Sync-Test');
+    expect(linked.githubPublicConfirmed).to.equal(true);
   });
 
   it('비공개 저장소 → full_name 으로 저장, 연결 사용자·시각 저장, syncedAt null', async () => {
@@ -107,8 +132,8 @@ describe('helpers/github-sync/link-board', () => {
     expect(linked.githubSyncedAt).to.equal(null);
   });
 
-  it('해제 → 네 필드 null, 카드 githubIssue 유지', async () => {
-    const fixture = await createFixture({ user });
+  it('해제 → 연결 필드 초기화, 카드 githubIssue 유지', async () => {
+    const fixture = await createFixture({ user, repositoryId: '7', syncError: 'unauthorized' });
     const githubIssue = {
       repository: 'o/r',
       number: 3,
@@ -126,6 +151,9 @@ describe('helpers/github-sync/link-board', () => {
       githubLinkedAt: null,
       githubLinkedByUserId: null,
       githubSyncedAt: null,
+      githubRepositoryId: null,
+      githubPublicConfirmed: false,
+      githubSyncError: null,
     });
     expect((await Card.qm.getOneById(card.id)).githubIssue).to.deep.equal(githubIssue);
   });

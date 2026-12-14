@@ -232,9 +232,23 @@ export default {
       githubPublicNotConfirmed:
         'This repository is public. Agree to publish card content to link it',
       githubRepository: 'GitHub repository',
+      githubRepositoryArchived: 'Issues cannot be created in an archived repository',
       githubRepositoryNotAccessible: 'Repository not found or not accessible',
       githubSyncDescription:
         'Cards created after linking get a GitHub issue, and their open/closed state syncs every 5 minutes.',
+      githubSyncErrorIssuesDisabled:
+        'Sync is paused because issues are disabled in the repository. It resumes when issues are enabled again.',
+      githubSyncErrorLinkedUserUnavailable:
+        'The user who linked the repository is missing or deactivated, so GitHub changes cannot move cards. Unlink and link again.',
+      githubSyncErrorPublicRepositoryNotConfirmed:
+        'Sync is paused because the repository became public. To agree to publish card content, unlink and link again with consent.',
+      githubSyncErrorRepositoryArchived: 'Sync is paused because the repository was archived.',
+      githubSyncErrorRepositoryNotAccessible:
+        'Sync is paused because the repository was not found or the token cannot access it.',
+      githubSyncErrorRepositoryReplaced:
+        'Sync is paused because a different repository now uses the linked name. Check the repository and link again.',
+      githubSyncErrorUnauthorized:
+        'Sync is paused because GitHub rejected the token. Check GITHUB_SYNC_TOKEN on the server.',
       githubSyncNotConfigured:
         'GitHub sync is not configured on the server (GITHUB_SYNC_TOKEN). Contact your administrator.',
       githubSyncPending: 'Waiting to apply GitHub state',
