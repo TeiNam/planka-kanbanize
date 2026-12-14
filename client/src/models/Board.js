@@ -80,6 +80,9 @@ export default class extends BaseModel {
     githubSyncedAt: attr({
       getDefault: () => null,
     }),
+    githubSyncError: attr({
+      getDefault: () => null,
+    }),
     projectId: fk({
       to: 'Project',
       as: 'project',

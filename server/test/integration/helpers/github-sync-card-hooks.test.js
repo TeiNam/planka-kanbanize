@@ -12,6 +12,15 @@ const {
   skipUnlessPostgres,
 } = require('../../fixtures/github-sync');
 
+const PENDING_ISSUE = {
+  repository: 'o/r',
+  number: 1,
+  state: 'completed',
+  pending: true,
+  contentHash: null,
+  updatedAt: '2026-12-15T00:00:00Z',
+};
+
 describe('helpers/cards → github-sync 훅 연결', () => {
   let user;
   let calls;
@@ -84,5 +93,82 @@ describe('helpers/cards → github-sync 훅 연결', () => {
     await updateCard(fixture, card, fixture.task, { name: '새 이름' });
 
     expect(calls).to.deep.equal([{ cardId: card.id, isListChanged: false }]);
+  });
+
+  it('반영 대기 중 사람이 옮기면 이동과 함께 반영 대기를 끈다(동기화가 돌기 전에 서버가 멈춰도 사람이 이긴다)', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.backlog, { githubIssue: PENDING_ISSUE });
+
+    await updateCard(fixture, card, fixture.backlog, { list: fixture.task, position: 65536 });
+
+    expect((await Card.qm.getOneById(card.id)).githubIssue).to.deep.equal({
+      ...PENDING_ISSUE,
+      pending: false,
+    });
+  });
+
+  it('동기화가 직접 옮길 때 넘긴 githubIssue 는 그대로 쓴다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task, { githubIssue: PENDING_ISSUE });
+    const githubIssue = { ...PENDING_ISSUE, state: 'open', pending: false, number: 2 };
+
+    await updateCard(fixture, card, fixture.task, {
+      list: fixture.backlog,
+      position: 65536,
+      githubIssue,
+    });
+
+    expect((await Card.qm.getOneById(card.id)).githubIssue).to.deep.equal(githubIssue);
+  });
+});
+
+describe('helpers/github-sync/schedule-card-sync', () => {
+  let user;
+  let savedToken;
+  let savedSyncCard;
+  let syncedCardIds;
+  let onSync;
+
+  before(skipUnlessPostgres);
+
+  before(async () => {
+    user = await createGithubUser();
+  });
+
+  beforeEach(() => {
+    syncedCardIds = [];
+    onSync = () => {};
+    savedToken = sails.config.custom.githubSyncToken;
+    savedSyncCard = sails.helpers.githubSync.syncCard;
+    sails.config.custom.githubSyncToken = 'test-token';
+    // GitHub 대신 어떤 카드가 동기화되는지만 기록한다
+    sails.helpers.githubSync.syncCard = {
+      with: async ({ cardId }) => {
+        syncedCardIds.push(cardId);
+        onSync(cardId);
+      },
+    };
+  });
+
+  afterEach(() => {
+    sails.config.custom.githubSyncToken = savedToken;
+    sails.helpers.githubSync.syncCard = savedSyncCard;
+  });
+
+  it('동기화를 멈춘 문제(저장소 바뀜 등)가 있는 보드의 카드는 즉시 동기화하지 않는다', async () => {
+    const blocked = await createGithubFixture({ user, syncError: 'repositoryReplaced' });
+    const active = await createGithubFixture({ user, syncError: 'linkedUserUnavailable' });
+    const blockedCard = await createCard(blocked, blocked.task);
+    const activeCard = await createCard(active, active.task);
+    const activeSynced = new Promise((resolve) => {
+      onSync = (cardId) => cardId === activeCard.id && resolve();
+    });
+
+    // 막힌 카드를 먼저 예약하고, 뒤에 예약한 카드가 동기화될 때까지 기다린다
+    sails.helpers.githubSync.scheduleCardSync.with({ cardId: blockedCard.id });
+    sails.helpers.githubSync.scheduleCardSync.with({ cardId: activeCard.id });
+    await activeSynced;
+
+    expect(syncedCardIds).to.deep.equal([activeCard.id]);
   });
 });

@@ -5,6 +5,7 @@
 
 const {
   IssueStates,
+  SINCE_OVERLAP_MS,
   getDesiredIssueState,
   normalizeIssueState,
   toIssueStatePatch,
@@ -16,12 +17,16 @@ const {
   buildContentHash,
   getTopPosition,
   isStaleIssue,
+  isCreatedAfterLink,
+  pickOriginalIssue,
 } = require('../../../utils/github-sync');
 const { GithubApiError } = require('../../../utils/github-client');
 const { createExclusiveRunner } = require('../../../utils/run-exclusive');
 
-// 훅과 주기 작업이 같은 카드를 동시에 다루면 이슈가 두 번 만들어지거나 서로 덮어쓴다
+// 카드 동기화는 프로세스 안에서 한 번에 하나만 돈다. 훅과 주기 작업이 같은 카드를 동시에 다루면
+// 이슈가 두 번 만들어지거나 서로 덮어쓰고, 여러 카드의 변경 요청이 겹치면 GitHub 2차 한도에 걸린다.
 const runExclusive = createExclusiveRunner();
+const EXCLUSIVE_KEY = 'github-sync';
 
 const buildCardUrl = (card) => `${sails.config.custom.baseUrl}/cards/${card.id}`;
 
@@ -35,14 +40,13 @@ const buildIssueContent = (card) => ({
   }),
 });
 
-const isCreatedAfterLink = (card, board) =>
-  !!board.githubLinkedAt &&
-  new Date(card.createdAt).getTime() >= new Date(board.githubLinkedAt).getTime();
-
 // 연결 이전 카드는 게시 대상이 아니고, 서명이 맞는 표식만 우리가 이 카드로 만든 이슈다
 const isRecoverableIssue = (card, board, remoteIssue) =>
   isCreatedAfterLink(card, board) &&
   extractCardIdFromBody(remoteIssue.body, sails.config.session.secret) === card.id;
+
+// 저장소 쪽 오류(404·권한 등)는 기록만 하고 넘어간다. rate limit·네트워크 오류는 주기를 멈추도록 던진다.
+const isSkippableError = (error) => error instanceof GithubApiError && !error.isRateLimited;
 
 // GitHub 응답(조회·수정)으로 알게 된 이슈 상태를 반영한다. GitHub 쪽이 바뀌었고 리스트와 다르면 반영 대기.
 const absorbIssue = (githubIssue, issue, desiredState) => {
@@ -83,15 +87,16 @@ const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desired
     }
 
     // 이슈를 만든 직후 번호를 저장하지 못한 경우: 본문 표식으로 연결을 복구한다.
-    // 막 만든 이슈이므로 카드 리스트를 따른다(반영 대기 없음).
-    return saveGithubIssue(card, {
+    // 우리가 만든 이슈는 열린 채로 시작하므로, 그 뒤 GitHub 에서 바뀐 상태는 다른 변경처럼 반영 대기로 받는다.
+    const createdIssue = {
       repository,
       number: remoteIssue.number,
-      state: normalizeIssueState(remoteIssue),
+      state: IssueStates.OPEN,
       pending: false,
       contentHash: null,
-      updatedAt: remoteIssue.updated_at,
-    });
+    };
+
+    return saveGithubIssue(card, absorbIssue(createdIssue, remoteIssue, desiredState));
   }
 
   if (
@@ -104,21 +109,34 @@ const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desired
   return saveGithubIssue(card, absorbIssue(card.githubIssue, remoteIssue, desiredState));
 };
 
-const createIssueIfMissing = async (card, { board, repository, client }) => {
+// 앞선 생성 요청이 GitHub 에는 닿았는데 응답을 못 받았을 수 있다(타임아웃 등). 만들기 전에 표식으로 찾는다.
+// shortcut: 카드를 만든 뒤 바뀐 이슈가 목록 상한(1000개)을 넘으면 못 찾고 새로 만든다. 그만큼 바쁜 저장소면 검색 API 로.
+const findCreatedIssue = async (card, { repository, client }) => {
+  const { issues } = await client.listIssuesSince(
+    repository,
+    new Date(new Date(card.createdAt).getTime() - SINCE_OVERLAP_MS).toISOString(),
+  );
+  const markedIssues = issues.filter(
+    (issue) => extractCardIdFromBody(issue.body, sails.config.session.secret) === card.id,
+  );
+
+  return pickOriginalIssue(markedIssues, card.createdAt);
+};
+
+const createIssueIfMissing = async (card, context) => {
+  const { board, repository, client } = context;
+
   if (card.githubIssue || !isCreatedAfterLink(card, board)) {
     return card;
   }
 
-  const issue = await client.createIssue(repository, buildIssueContent(card));
+  const createdIssue = await findCreatedIssue(card, context);
 
-  // 응답은 외부 데이터다. 번호 없이 저장하면 링크가 영영 깨지므로 기록만 하고 넘긴다(표식으로 나중에 복구).
-  if (!Number.isInteger(issue && issue.number)) {
-    throw new GithubApiError({
-      method: 'POST',
-      path: `/repos/${repository}/issues`,
-      status: 'invalid-response',
-    });
+  if (createdIssue) {
+    return ingestRemoteIssue(card, { ...context, remoteIssue: createdIssue });
   }
+
+  const issue = await client.createIssue(repository, buildIssueContent(card));
 
   return saveGithubIssue(card, {
     repository,
@@ -137,11 +155,19 @@ const pushContentIfChanged = async (card, { repository, client, desiredState }) 
     return card;
   }
 
-  const issue = await client.updateIssue(
-    repository,
-    card.githubIssue.number,
-    buildIssueContent(card),
-  );
+  let issue;
+
+  try {
+    issue = await client.updateIssue(repository, card.githubIssue.number, buildIssueContent(card));
+  } catch (error) {
+    if (!isSkippableError(error)) {
+      throw error;
+    }
+
+    // 내용을 못 보내도(쓰기 권한이 빠진 토큰 등) 이미 알게 된 GitHub 상태는 이어서 반영한다
+    sails.log.error(`[github-sync] 카드 ${card.id} 내용 반영 실패: ${error.message}`);
+    return card;
+  }
 
   return saveGithubIssue(card, {
     ...absorbIssue(card.githubIssue, issue, desiredState),
@@ -299,7 +325,7 @@ const syncCard = async ({
     card = await pushContentIfChanged(card, context);
     card = await applyStateAction(card, context);
   } catch (error) {
-    if (error instanceof GithubApiError && !error.isRateLimited) {
+    if (isSkippableError(error)) {
       sails.log.error(`[github-sync] 카드 ${card.id}: ${error.message}`);
       return card;
     }
@@ -345,6 +371,6 @@ module.exports = {
   },
 
   async fn(inputs) {
-    return runExclusive(inputs.cardId, () => syncCard(inputs));
+    return runExclusive(EXCLUSIVE_KEY, () => syncCard(inputs));
   },
 };

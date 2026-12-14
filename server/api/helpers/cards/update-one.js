@@ -368,6 +368,15 @@ module.exports = {
 
         values.listChangedAt = new Date().toISOString();
 
+        // 반영 대기 중에 사람이 옮기면 그 뒤로는 Planka 를 따른다. 이동과 한 번에 저장해야
+        // 동기화 작업이 돌기 전에 서버가 멈춰도 다음 주기가 카드를 GitHub 상태로 되돌리지 않는다.
+        // 동기화가 직접 옮길 때는 githubIssue 를 함께 넘기므로 건드리지 않는다.
+        const { githubIssue } = inputs.record;
+
+        if (githubIssue && githubIssue.pending && _.isUndefined(values.githubIssue)) {
+          values.githubIssue = { ...githubIssue, pending: false };
+        }
+
         // completedAt / startDate 자동 계산을 메인 update에 합쳐 한 번에 반영.
         // (분리해서 후속 update를 하면 클라이언트의 updateCard.success가 stale한
         // 응답으로 카드를 덮어써 보드 즉시 반영이 깨진다.)

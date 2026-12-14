@@ -81,6 +81,9 @@ const Errors = {
   REPOSITORY_NOT_ACCESSIBLE: {
     repositoryNotAccessible: 'Repository not accessible',
   },
+  REPOSITORY_ARCHIVED: {
+    repositoryArchived: 'Repository archived',
+  },
   ISSUES_DISABLED: {
     issuesDisabled: 'Issues disabled',
   },
@@ -119,6 +122,9 @@ module.exports = {
       responseType: 'unprocessableEntity',
     },
     repositoryNotAccessible: {
+      responseType: 'unprocessableEntity',
+    },
+    repositoryArchived: {
       responseType: 'unprocessableEntity',
     },
     issuesDisabled: {
@@ -164,6 +170,7 @@ module.exports = {
       })
       .intercept('invalidRepository', () => Errors.INVALID_REPOSITORY)
       .intercept('repositoryNotAccessible', () => Errors.REPOSITORY_NOT_ACCESSIBLE)
+      .intercept('repositoryArchived', () => Errors.REPOSITORY_ARCHIVED)
       .intercept('issuesDisabled', () => Errors.ISSUES_DISABLED)
       .intercept('publicRepositoryNotConfirmed', () => Errors.PUBLIC_REPOSITORY_NOT_CONFIRMED);
 

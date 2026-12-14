@@ -22,9 +22,46 @@ const setup = (responses) => {
   return { calls, client: createGithubClient({ token: 'tok', fetchImpl }) };
 };
 
+const SECOND_MS = 1000;
+const BASE_TIME = Date.parse('2026-12-15T00:00:00Z');
+const at = (seconds) => new Date(BASE_TIME + seconds * SECOND_MS).toISOString().replace('.000', '');
+
+// updated_at 오름차순·offset 페이지(Link)를 흉내 내는 가짜 이슈 목록 API. 응답 뒤 onResponse 로 그사이 변경을 넣는다.
+const createIssueListServer = (issues, onResponse = () => {}) => {
+  const server = { issues, urls: [] };
+
+  const fetchImpl = async (url) => {
+    server.urls.push(url);
+    const query = new URL(url).searchParams;
+    const perPage = Number(query.get('per_page'));
+    const page = Number(query.get('page') || '1');
+    const matching = server.issues
+      .filter((issue) => Date.parse(issue.updated_at) >= Date.parse(query.get('since')))
+      .sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at) || a.number - b.number);
+    const body = matching.slice((page - 1) * perPage, page * perPage);
+    const nextUrl = new URL(url);
+    nextUrl.searchParams.set('page', String(page + 1));
+    const headers = matching.length > page * perPage ? { link: `<${nextUrl}>; rel="next"` } : {};
+
+    onResponse(server);
+
+    return { status: 200, ok: true, headers: new Headers(headers), json: async () => body };
+  };
+
+  return { server, client: createGithubClient({ token: 'tok', fetchImpl }) };
+};
+
+const makeIssues = (count, updatedAt = (index) => at(index)) =>
+  Array.from({ length: count }, (_, index) => ({
+    number: index + 1,
+    state: 'open',
+    body: '',
+    updated_at: updatedAt(index),
+  }));
+
 describe('github-client', () => {
   it('createIssue: POST 경로·헤더·본문', async () => {
-    const { client, calls } = setup([{ status: 201, body: { number: 7 } }]);
+    const { client, calls } = setup([{ status: 201, body: { number: 7, state: 'open' } }]);
 
     const issue = await client.createIssue('o/r', { title: 't', body: 'b' });
 
@@ -37,7 +74,7 @@ describe('github-client', () => {
   });
 
   it('updateIssue: PATCH 경로와 본문', async () => {
-    const { client, calls } = setup([{ status: 200, body: { number: 3 } }]);
+    const { client, calls } = setup([{ status: 200, body: { number: 3, state: 'closed' } }]);
 
     await client.updateIssue('o/r', 3, { state: 'closed', state_reason: 'completed' });
 
@@ -61,21 +98,99 @@ describe('github-client', () => {
     expect(calls[0].url).to.equal('https://api.github.com/repos/o/r');
   });
 
-  it('listIssuesSince: 페이지를 끝까지 따라가고 PR을 뺀다', async () => {
+  it('listIssuesSince: PR·번호나 상태가 없는 항목을 빼고, 끝까지 받으면 resumeSince null', async () => {
     const { client, calls } = setup([
       {
         status: 200,
-        body: [{ number: 1 }, { number: 2, pull_request: {} }],
-        headers: { link: '<https://api.github.com/repositories/9/issues?page=2>; rel="next"' },
+        body: [
+          { number: 1, state: 'open', updated_at: at(1) },
+          { number: 2, state: 'open', updated_at: at(2), pull_request: {} },
+          { number: 3, updated_at: at(3) },
+          { state: 'closed', updated_at: at(4) },
+        ],
       },
-      { status: 200, body: [{ number: 3 }] },
     ]);
 
-    const issues = await client.listIssuesSince('o/r', '2026-12-15T00:00:00.000Z');
+    const result = await client.listIssuesSince('o/r', '2026-12-15T00:00:00.000Z');
 
-    expect(issues.map((issue) => issue.number)).to.deep.equal([1, 3]);
+    expect(result.issues.map((issue) => issue.number)).to.deep.equal([1]);
+    expect(result.resumeSince).to.equal(null);
     expect(calls[0].url).to.include('state=all').and.include('since=2026-12-15T00%3A00%3A00.000Z');
-    expect(calls[1].url).to.equal('https://api.github.com/repositories/9/issues?page=2');
+  });
+
+  it('listIssuesSince: 페이지 사이에 앞 페이지 이슈가 바뀌어도 뒤 이슈를 빠뜨리지 않는다', async () => {
+    const { client } = createIssueListServer(makeIssues(150), (server) => {
+      // 첫 페이지를 받은 직후 5번 이슈가 닫힌다(갱신 시각이 맨 뒤로 간다)
+      if (server.urls.length === 1) {
+        // eslint-disable-next-line no-param-reassign
+        server.issues = server.issues.map((issue) =>
+          issue.number === 5 ? { ...issue, state: 'closed', updated_at: at(1000) } : issue,
+        );
+      }
+    });
+
+    const { issues, resumeSince } = await client.listIssuesSince('o/r', at(0));
+    const numbers = issues.map((issue) => issue.number);
+
+    expect(numbers).to.have.lengthOf(150);
+    expect(new Set(numbers).size).to.equal(150);
+    expect(issues.find((issue) => issue.number === 5).state).to.equal('closed');
+    expect(resumeSince).to.equal(null);
+  });
+
+  it('listIssuesSince: 한 초에 한 페이지보다 많이 바뀌어도 Link 로 이어 받는다', async () => {
+    const { client, server } = createIssueListServer(makeIssues(150, () => at(10)));
+
+    const { issues } = await client.listIssuesSince('o/r', at(0));
+
+    expect(issues).to.have.lengthOf(150);
+    expect(server.urls.every((url) => url.startsWith('https://api.github.com/'))).to.equal(true);
+  });
+
+  it('listIssuesSince: 페이지 수 상한에서 멈추고 이어 받을 시각을 돌려준다', async () => {
+    const { client, server } = createIssueListServer(makeIssues(250));
+
+    const { issues, resumeSince } = await client.listIssuesSince('o/r', at(0), { maxPages: 2 });
+
+    expect(server.urls).to.have.lengthOf(2);
+    expect(new Set(issues.map((issue) => issue.number)).size).to.equal(issues.length);
+    expect(resumeSince).to.be.a('string');
+    // 이어 받는 쪽이 빠뜨리지 않도록 받은 마지막 이슈의 시각보다 늦지 않다
+    const lastUpdated = Math.max(...issues.map((issue) => Date.parse(issue.updated_at)));
+    expect(Date.parse(resumeSince)).to.be.at.most(lastUpdated);
+  });
+
+  it('createIssue·updateIssue: 번호·상태가 없는 응답은 invalid-response 오류', async () => {
+    const { client } = setup([
+      { status: 201, body: { message: 'unexpected payload' } },
+      { status: 200, body: { number: 3 } },
+    ]);
+
+    const created = await client.createIssue('o/r', { title: 't', body: 'b' }).catch((e) => e);
+    const updated = await client.updateIssue('o/r', 3, { title: 't' }).catch((e) => e);
+
+    expect(created).to.be.instanceOf(GithubApiError);
+    expect(created.status).to.equal('invalid-response');
+    expect(created.isRateLimited).to.equal(false);
+    expect(updated).to.be.instanceOf(GithubApiError);
+    expect(updated.status).to.equal('invalid-response');
+  });
+
+  it('403 + 본문 secondary rate limit 메시지 → isRateLimited (남은 횟수·Retry-After 없음)', async () => {
+    const { client } = setup([
+      {
+        status: 403,
+        body: { message: 'You have exceeded a secondary rate limit. Please wait a few minutes.' },
+        headers: { 'x-ratelimit-remaining': '4999' },
+      },
+      { status: 403, body: { message: 'Resource not accessible by personal access token' } },
+    ]);
+
+    const limited = await client.updateIssue('o/r', 1, { state: 'open' }).catch((e) => e);
+    const forbidden = await client.updateIssue('o/r', 1, { state: 'open' }).catch((e) => e);
+
+    expect(limited.isRateLimited).to.equal(true);
+    expect(forbidden.isRateLimited).to.equal(false);
   });
 
   it('다음 페이지 주소가 api.github.com이 아니면 따라가지 않는다', async () => {
@@ -137,5 +252,7 @@ describe('github-client', () => {
     const error = await client.getRepository('o/r').catch((e) => e);
 
     expect(error.message).to.equal('GitHub API GET /repos/o/r failed: ECONNREFUSED');
+    // 네트워크 장애는 이번 주기를 멈추는 신호다(카드마다 타임아웃이 쌓이지 않게)
+    expect(error.isNetworkError).to.equal(true);
   });
 });

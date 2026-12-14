@@ -4,6 +4,7 @@
  */
 
 const { createGithubClient } = require('../../../utils/github-client');
+const { isBlockingSyncError } = require('../../../utils/github-sync');
 
 const syncLater = async ({ cardId, isListChanged }) => {
   const card = await Card.qm.getOneById(cardId);
@@ -14,7 +15,8 @@ const syncLater = async ({ cardId, isListChanged }) => {
 
   const board = await Board.qm.getOneById(card.boardId);
 
-  if (!board || !board.githubRepository) {
+  // 주기 작업이 저장소 문제(이름 재사용·공개 전환 등)를 찾아 멈춘 보드는 풀릴 때까지 보내지 않는다
+  if (!board || !board.githubRepository || isBlockingSyncError(board.githubSyncError)) {
     return;
   }
 

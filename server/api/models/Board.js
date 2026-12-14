@@ -112,6 +112,19 @@
  *           type: string
  *           nullable: true
  *           description: ID of the user who linked the repository (acts on synced card moves)
+ *         githubRepositoryId:
+ *           type: string
+ *           nullable: true
+ *           description: GitHub ID of the linked repository (detects a different repository reusing the name)
+ *         githubPublicConfirmed:
+ *           type: boolean
+ *           default: false
+ *           description: Whether publishing card content publicly was agreed to when linking
+ *         githubSyncError:
+ *           type: string
+ *           enum: [unauthorized, repositoryNotAccessible, repositoryReplaced, repositoryArchived, issuesDisabled, publicRepositoryNotConfirmed, linkedUserUnavailable]
+ *           nullable: true
+ *           description: Problem found by the last GitHub sync. All but linkedUserUnavailable pause the sync
  *         createdAt:
  *           type: string
  *           format: date-time
@@ -143,10 +156,22 @@ const WipLimitModes = {
   BLOCK: 'block',
 };
 
+// 주기 작업이 저장소·연결 상태를 확인하다 만난 문제(github_sync_error)
+const GithubSyncErrors = {
+  UNAUTHORIZED: 'unauthorized',
+  REPOSITORY_NOT_ACCESSIBLE: 'repositoryNotAccessible',
+  REPOSITORY_REPLACED: 'repositoryReplaced',
+  REPOSITORY_ARCHIVED: 'repositoryArchived',
+  ISSUES_DISABLED: 'issuesDisabled',
+  PUBLIC_REPOSITORY_NOT_CONFIRMED: 'publicRepositoryNotConfirmed',
+  LINKED_USER_UNAVAILABLE: 'linkedUserUnavailable',
+};
+
 module.exports = {
   Views,
   ImportTypes,
   WipLimitModes,
+  GithubSyncErrors,
 
   attributes: {
     //  ╔═╗╦═╗╦╔╦╗╦╔╦╗╦╦  ╦╔═╗╔═╗
@@ -246,6 +271,22 @@ module.exports = {
     githubSyncedAt: {
       type: 'ref',
       columnName: 'github_synced_at',
+    },
+    githubRepositoryId: {
+      type: 'string',
+      allowNull: true,
+      columnName: 'github_repository_id',
+    },
+    githubPublicConfirmed: {
+      type: 'boolean',
+      defaultsTo: false,
+      columnName: 'github_public_confirmed',
+    },
+    githubSyncError: {
+      type: 'string',
+      isIn: Object.values(GithubSyncErrors),
+      allowNull: true,
+      columnName: 'github_sync_error',
     },
 
     //  ╔═╗╔╦╗╔╗ ╔═╗╔╦╗╔═╗

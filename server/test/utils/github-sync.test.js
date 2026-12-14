@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const { expect } = require('chai');
 
 const { Types: ListTypes } = require('../../api/models/List');
+const { GithubSyncErrors } = require('../../api/models/Board');
 const {
+  SINCE_OVERLAP_MS,
   MAX_ISSUE_BODY_LENGTH,
   isValidRepository,
   getDesiredIssueState,
@@ -16,6 +18,11 @@ const {
   buildContentHash,
   getTopPosition,
   isStaleIssue,
+  isCreatedAfterLink,
+  pickOriginalIssue,
+  needsSync,
+  getRepositorySyncError,
+  isBlockingSyncError,
 } = require('../../utils/github-sync');
 
 // 보드 공통(레인 null): BL(backlog) · A(task, 서브컬럼 A1 active / A2 done) · B(task) · C(closed) · D(discard)
@@ -222,5 +229,203 @@ describe('github-sync', () => {
         { updatedAt: '2026-12-15T10:00:00Z', state: 'open' },
       ),
     ).to.equal(false);
+  });
+
+  describe('pickOriginalIssue', () => {
+    const CARD_CREATED_AT = '2026-12-15T10:00:00.000Z';
+    const issue = (number, createdAt) => ({ number, created_at: createdAt });
+
+    it('표식이 복사돼도 가장 먼저 만든(번호가 작은) 이슈를 고른다', () => {
+      const original = issue(5, '2026-12-15T10:00:01Z');
+      const copy = issue(9, '2026-12-15T10:30:00Z');
+
+      expect(pickOriginalIssue([copy, original], CARD_CREATED_AT)).to.equal(original);
+    });
+
+    it('카드보다 먼저 있던 이슈는 표식을 붙여도 고르지 않는다(시계 차이 여유는 둔다)', () => {
+      const beforeCard = issue(2, '2026-12-14T00:00:00Z');
+      const withinSkew = issue(3, new Date(Date.parse(CARD_CREATED_AT) - 1000).toISOString());
+
+      expect(pickOriginalIssue([beforeCard], CARD_CREATED_AT)).to.equal(null);
+      expect(pickOriginalIssue([beforeCard, withinSkew], CARD_CREATED_AT)).to.equal(withinSkew);
+      expect(
+        pickOriginalIssue(
+          [issue(4, new Date(Date.parse(CARD_CREATED_AT) - SINCE_OVERLAP_MS - 1000).toISOString())],
+          CARD_CREATED_AT,
+        ),
+      ).to.equal(null);
+    });
+
+    it('후보가 없으면 null', () => {
+      expect(pickOriginalIssue([], CARD_CREATED_AT)).to.equal(null);
+    });
+  });
+
+  it('isCreatedAfterLink: 연결 시각 이후(같은 시각 포함) 만든 카드만', () => {
+    const board = { githubLinkedAt: '2026-12-15T10:00:00.000Z' };
+
+    expect(isCreatedAfterLink({ createdAt: '2026-12-15T10:00:00.000Z' }, board)).to.equal(true);
+    expect(isCreatedAfterLink({ createdAt: '2026-12-15T09:59:59.999Z' }, board)).to.equal(false);
+    expect(
+      isCreatedAfterLink({ createdAt: '2026-12-15T10:00:00.000Z' }, { githubLinkedAt: null }),
+    ).to.equal(false);
+  });
+
+  describe('needsSync', () => {
+    const board = { githubRepository: 'o/r', githubLinkedAt: '2026-12-15T10:00:00.000Z' };
+    const taskList = { id: 'l1', type: ListTypes.TASK };
+    const closedList = { id: 'l2', type: ListTypes.CLOSED };
+    const archiveList = { id: 'l3', type: ListTypes.ARCHIVE };
+    const card = (githubIssue, values = {}) => ({
+      name: '카드',
+      description: null,
+      createdAt: '2026-12-15T11:00:00.000Z',
+      githubIssue,
+      ...values,
+    });
+    const syncedIssue = (values = {}) => ({
+      repository: 'o/r',
+      number: 1,
+      state: 'open',
+      pending: false,
+      contentHash: buildContentHash({ name: '카드', description: null }),
+      ...values,
+    });
+
+    it('이슈와 리스트·내용이 맞는 카드는 건너뛴다', () => {
+      expect(needsSync({ card: card(syncedIssue()), list: taskList, board })).to.equal(false);
+    });
+
+    it('받아온 이슈가 저장된 것보다 새롭고 상태가 다르면 맞춘다', () => {
+      const githubIssue = syncedIssue({ updatedAt: '2026-12-15T11:00:00Z' });
+      const closed = { state: 'closed', state_reason: 'completed' };
+
+      expect(
+        needsSync({
+          card: card(githubIssue),
+          list: taskList,
+          board,
+          remoteIssue: { ...closed, updated_at: '2026-12-15T11:05:00Z' },
+        }),
+      ).to.equal(true);
+      // 상태가 같으면(우리 변경이 되돌아온 것) 할 일이 없다
+      expect(
+        needsSync({
+          card: card(githubIssue),
+          list: taskList,
+          board,
+          remoteIssue: { state: 'open', updated_at: '2026-12-15T11:05:00Z' },
+        }),
+      ).to.equal(false);
+      // 저장된 것보다 오래된 조회 결과는 무시한다
+      expect(
+        needsSync({
+          card: card(githubIssue),
+          list: taskList,
+          board,
+          remoteIssue: { ...closed, updated_at: '2026-12-15T10:55:00Z' },
+        }),
+      ).to.equal(false);
+    });
+
+    it('이슈 없는 카드는 표식 이슈가 와도 연결 이후 카드만 맞춘다', () => {
+      expect(
+        needsSync({
+          card: card(null, { createdAt: '2026-12-15T09:00:00.000Z' }),
+          list: taskList,
+          board,
+          remoteIssue: { state: 'open' },
+        }),
+      ).to.equal(false);
+    });
+
+    it('이슈 없는 카드는 연결 이후에 만든 것만 맞춘다', () => {
+      expect(needsSync({ card: card(null), list: taskList, board })).to.equal(true);
+      expect(
+        needsSync({
+          card: card(null, { createdAt: '2026-12-15T09:00:00.000Z' }),
+          list: taskList,
+          board,
+        }),
+      ).to.equal(false);
+    });
+
+    it('다른 저장소 이슈는 건너뛴다', () => {
+      expect(
+        needsSync({
+          card: card(syncedIssue({ repository: 'o/other', pending: true })),
+          list: taskList,
+          board,
+        }),
+      ).to.equal(false);
+    });
+
+    it('반영 대기·내용 변경·리스트와 다른 상태면 맞춘다', () => {
+      expect(
+        needsSync({ card: card(syncedIssue({ pending: true })), list: taskList, board }),
+      ).to.equal(true);
+      expect(
+        needsSync({ card: card(syncedIssue(), { name: '새 이름' }), list: taskList, board }),
+      ).to.equal(true);
+      expect(needsSync({ card: card(syncedIssue()), list: closedList, board })).to.equal(true);
+    });
+
+    it('archive 는 상태를 맞추지 않는다', () => {
+      expect(
+        needsSync({ card: card(syncedIssue({ state: 'completed' })), list: archiveList, board }),
+      ).to.equal(false);
+    });
+  });
+
+  describe('getRepositorySyncError', () => {
+    const board = { githubRepositoryId: '42', githubPublicConfirmed: false };
+    const repository = (values = {}) => ({
+      id: 42,
+      private: true,
+      archived: false,
+      has_issues: true,
+      ...values,
+    });
+
+    it('그대로면 null, 저장된 id 가 없으면 비교하지 않는다', () => {
+      expect(getRepositorySyncError(repository(), board)).to.equal(null);
+      expect(
+        getRepositorySyncError(repository({ id: 7 }), { ...board, githubRepositoryId: null }),
+      ).to.equal(null);
+    });
+
+    it('이름이 같아도 다른 저장소면 repositoryReplaced', () => {
+      expect(getRepositorySyncError(repository({ id: 7 }), board)).to.equal(
+        GithubSyncErrors.REPOSITORY_REPLACED,
+      );
+    });
+
+    it('archive·이슈 꺼짐', () => {
+      expect(getRepositorySyncError(repository({ archived: true }), board)).to.equal(
+        GithubSyncErrors.REPOSITORY_ARCHIVED,
+      );
+      expect(getRepositorySyncError(repository({ has_issues: false }), board)).to.equal(
+        GithubSyncErrors.ISSUES_DISABLED,
+      );
+    });
+
+    it('연결 뒤 공개로 바뀌었고 공개 동의가 없으면 멈춘다', () => {
+      expect(getRepositorySyncError(repository({ private: false }), board)).to.equal(
+        GithubSyncErrors.PUBLIC_REPOSITORY_NOT_CONFIRMED,
+      );
+      expect(
+        getRepositorySyncError(repository({ private: false }), {
+          ...board,
+          githubPublicConfirmed: true,
+        }),
+      ).to.equal(null);
+    });
+  });
+
+  it('isBlockingSyncError: 연결한 사용자 문제만 막지 않는다', () => {
+    expect(isBlockingSyncError(null)).to.equal(false);
+    expect(isBlockingSyncError(GithubSyncErrors.LINKED_USER_UNAVAILABLE)).to.equal(false);
+    expect(isBlockingSyncError(GithubSyncErrors.UNAUTHORIZED)).to.equal(true);
+    expect(isBlockingSyncError(GithubSyncErrors.REPOSITORY_REPLACED)).to.equal(true);
   });
 });

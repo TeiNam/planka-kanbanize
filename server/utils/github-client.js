@@ -9,7 +9,13 @@ const GITHUB_API_BASE_URL = 'https://api.github.com';
 const GITHUB_API_VERSION = '2026-03-10';
 const REQUEST_TIMEOUT_MS = 15000;
 const PER_PAGE = 100;
+// 한 번에 받는 이슈 목록 페이지 수 상한(오래 끊겼다가 붙어도 주기 하나가 끝없이 길어지지 않게)
+const MAX_PAGES = 10;
+const SECOND_MS = 1000;
 const NEXT_LINK_REGEX = /<([^>]+)>;\s*rel="next"/;
+// 2차 한도는 남은 횟수가 있어도 403·429 와 본문 메시지로만 알려 줄 때가 있다
+const SECONDARY_RATE_LIMIT_REGEX = /secondary rate limit/i;
+const ISSUE_STATES = ['open', 'closed'];
 
 class GithubApiError extends Error {
   constructor({ method, path, status, isRateLimited }) {
@@ -23,10 +29,25 @@ class GithubApiError extends Error {
   }
 }
 
-const isRateLimitResponse = (response) =>
+const isRateLimitResponse = (response, message) =>
   response.status === 429 ||
   (response.status === 403 &&
-    (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')));
+    (response.headers.get('x-ratelimit-remaining') === '0' ||
+      response.headers.has('retry-after') ||
+      SECONDARY_RATE_LIMIT_REGEX.test(message)));
+
+const readErrorMessage = async (response) => {
+  try {
+    const body = await response.json();
+    return body && typeof body.message === 'string' ? body.message : '';
+  } catch (error) {
+    return '';
+  }
+};
+
+// 응답은 외부 데이터다. 번호·상태가 없는 이슈를 쓰면 링크가 깨지거나 카드가 엉뚱하게 옮겨진다
+const isValidIssue = (issue) =>
+  !!issue && Number.isInteger(issue.number) && ISSUE_STATES.includes(issue.state);
 
 const toRepositoryPath = (fullName) => fullName.split('/').map(encodeURIComponent).join('/');
 
@@ -59,8 +80,11 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
       });
     } catch (error) {
       // fetch 오류 메시지·cause 에는 헤더 값(토큰)이 담길 수 있어 원인 코드만 남긴다
-      throw new Error(
-        `GitHub API ${method} ${pathname} failed: ${(error.cause && error.cause.code) || error.name}`,
+      throw Object.assign(
+        new Error(
+          `GitHub API ${method} ${pathname} failed: ${(error.cause && error.cause.code) || error.name}`,
+        ),
+        { isNetworkError: true },
       );
     }
 
@@ -69,7 +93,7 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
         method,
         path: pathname,
         status: response.status,
-        isRateLimited: isRateLimitResponse(response),
+        isRateLimited: isRateLimitResponse(response, await readErrorMessage(response)),
       });
     }
 
@@ -81,39 +105,85 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
     return response.json();
   };
 
-  const listIssuesSince = async (fullName, sinceIso) => {
-    const query = new URLSearchParams({
-      state: 'all',
-      since: sinceIso,
-      per_page: String(PER_PAGE),
-      sort: 'updated',
-      direction: 'asc',
-    });
+  const requestIssue = async (method, path, body) => {
+    const issue = await request(method, path, body);
 
-    let url = `${GITHUB_API_BASE_URL}/repos/${toRepositoryPath(fullName)}/issues?${query}`;
-    let issues = [];
+    if (!isValidIssue(issue)) {
+      throw new GithubApiError({ method, path, status: 'invalid-response', isRateLimited: false });
+    }
 
-    while (url) {
-      // 페이지는 앞 응답의 Link 헤더로만 알 수 있어 차례로 받는다
+    return issue;
+  };
+
+  // 갱신 시각 순으로 받는다. offset 으로 넘기면 그사이 바뀐 이슈가 뒤로 가면서 남은 이슈가 앞 페이지로
+  // 밀려 빠지므로, 받은 마지막 시각부터 다시 묻는다(같은 초가 겹치게 1초 앞에서, 중복은 번호로 지운다).
+  // 상한까지 받고도 남았으면 resumeSince(다음에 이어 받을 시각)를 돌려준다.
+  const listIssuesSince = async (fullName, sinceIso, { maxPages = MAX_PAGES } = {}) => {
+    const buildUrl = (since) => {
+      const query = new URLSearchParams({
+        state: 'all',
+        since,
+        per_page: String(PER_PAGE),
+        sort: 'updated',
+        direction: 'asc',
+      });
+
+      return `${GITHUB_API_BASE_URL}/repos/${toRepositoryPath(fullName)}/issues?${query}`;
+    };
+
+    let since = sinceIso;
+    let url = buildUrl(since);
+    let issueByNumber = {};
+
+    for (let pageCount = 0; pageCount < maxPages; pageCount += 1) {
+      // 다음 요청은 앞 응답을 봐야 정할 수 있어 차례로 받는다
       // eslint-disable-next-line no-await-in-loop
       const response = await send('GET', url);
       // eslint-disable-next-line no-await-in-loop
       const page = await response.json();
 
-      // 이슈 목록 API 는 PR 도 섞어 돌려준다
-      issues = [...issues, ...page.filter((issue) => !issue.pull_request)];
-      url = getNextUrl(response);
+      // 이슈 목록 API 는 PR 도 섞어 돌려준다. 같은 이슈는 뒤에 받은(더 새) 것을 쓴다.
+      issueByNumber = {
+        ...issueByNumber,
+        ...Object.fromEntries(
+          page
+            .filter((issue) => !issue.pull_request && isValidIssue(issue))
+            .map((issue) => [issue.number, issue]),
+        ),
+      };
+
+      if (page.length < PER_PAGE) {
+        return { issues: Object.values(issueByNumber), resumeSince: null };
+      }
+
+      const nextSince = Date.parse(page[page.length - 1].updated_at) - SECOND_MS;
+
+      if (nextSince > Date.parse(since)) {
+        since = new Date(nextSince).toISOString();
+        url = buildUrl(since);
+      } else {
+        // 한 초 안에 한 페이지보다 많이 바뀌었으면 시각으로는 넘어갈 수 없어 Link 로 잇는다
+        url = getNextUrl(response);
+
+        if (!url) {
+          break;
+        }
+      }
     }
 
-    return issues;
+    return { issues: Object.values(issueByNumber), resumeSince: since };
   };
 
   return {
     getRepository: (fullName) => request('GET', `/repos/${toRepositoryPath(fullName)}`),
     createIssue: (fullName, { title, body }) =>
-      request('POST', `/repos/${toRepositoryPath(fullName)}/issues`, { title, body }),
+      requestIssue('POST', `/repos/${toRepositoryPath(fullName)}/issues`, { title, body }),
     updateIssue: (fullName, number, fields) =>
-      request('PATCH', `/repos/${toRepositoryPath(fullName)}/issues/${Number(number)}`, fields),
+      requestIssue(
+        'PATCH',
+        `/repos/${toRepositoryPath(fullName)}/issues/${Number(number)}`,
+        fields,
+      ),
     listIssuesSince,
   };
 };
