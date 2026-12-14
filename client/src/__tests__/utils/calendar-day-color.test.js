@@ -1,13 +1,19 @@
 /*!
- * 날짜 숫자 적색 판정 헬퍼 단위 테스트
+ * 날짜 숫자 색 판정 헬퍼 단위 테스트
  *
- * 검증 범위 (CalendarDayCell 의 빨강 판정 로직):
+ * 검증 범위 (CalendarDayCell 의 빨강/파랑 판정 로직):
  * - isSundayColumn: 일요일(weekdayIndex===0)이면 항상 true (R2.3 / Correctness Property 5)
  * - isHolidayDate: 공휴일이 1개 이상이면 true (R10.3)
  * - isRedDayNumber: 일요일이거나 공휴일이면 적색. 일요일은 공휴일 여부와 무관하게 항상 적색.
+ * - isBlueDayNumber: 공휴일이 아닌 토요일이면 청색 (토요일 공휴일은 적색 우선).
  */
 
-import { isSundayColumn, isHolidayDate, isRedDayNumber } from '../../utils/calendar';
+import {
+  isSundayColumn,
+  isHolidayDate,
+  isRedDayNumber,
+  isBlueDayNumber,
+} from '../../utils/calendar';
 
 describe('isSundayColumn (R2.3 / Property 5)', () => {
   it('weekdayIndex 0(일요일)이면 true 를 반환해야 함', () => {
@@ -55,5 +61,22 @@ describe('isRedDayNumber (일요일 또는 공휴일 → 적색)', () => {
 
   it('토요일은 공휴일이 없으면 적색이 아니어야 함', () => {
     expect(isRedDayNumber(6, [])).toBe(false);
+  });
+});
+
+describe('isBlueDayNumber (공휴일이 아닌 토요일 → 청색)', () => {
+  it('토요일은 공휴일이 없으면 청색이어야 함', () => {
+    expect(isBlueDayNumber(6, [])).toBe(true);
+  });
+
+  it('토요일이 공휴일이면 청색이 아니어야 함 (적색 우선)', () => {
+    expect(isBlueDayNumber(6, [{ date: '2026-06-06', name: '현충일' }])).toBe(false);
+    expect(isRedDayNumber(6, [{ date: '2026-06-06', name: '현충일' }])).toBe(true);
+  });
+
+  it('일~금(0..5)은 청색이 아니어야 함', () => {
+    [0, 1, 2, 3, 4, 5].forEach((index) => {
+      expect(isBlueDayNumber(index, [])).toBe(false);
+    });
   });
 });

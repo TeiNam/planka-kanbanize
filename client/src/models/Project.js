@@ -22,8 +22,6 @@ export default class extends BaseModel {
     isFavorite: attr({
       getDefault: () => false,
     }),
-    holidayApiEndpoint: attr(),
-    isHolidayApiKeySet: attr(),
     ownerProjectManagerId: oneToOne({
       to: 'ProjectManager',
       as: 'ownerProjectManager',

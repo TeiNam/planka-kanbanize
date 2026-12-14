@@ -68,17 +68,6 @@
  *                 type: boolean
  *                 description: Whether the project is marked as favorite by the current user
  *                 example: true
- *               holidayApiEndpoint:
- *                 type: string
- *                 maxLength: 2048
- *                 description: Holiday API base URL (http/https only, empty string clears it)
- *                 example: https://holidays.example.com/api
- *               holidayApiKey:
- *                 type: string
- *                 maxLength: 2048
- *                 nullable: true
- *                 description: Holiday API key sent as the X-API-Key header (write-only, empty string clears it, never returned)
- *                 example: my-secret-api-key
  *     responses:
  *       200:
  *         description: Project updated successfully
@@ -106,10 +95,6 @@
  */
 
 const { idInput } = require('../../../utils/inputs');
-const { isUrl } = require('../../../utils/validators');
-
-// 공휴일 API endpoint 검증: 빈 문자열(설정 해제) 또는 http/https URL 만 허용
-const isHolidayApiEndpoint = (value) => value === '' || isUrl(value);
 
 const Errors = {
   NOT_ENOUGH_RIGHTS: {
@@ -179,17 +164,6 @@ module.exports = {
     isFavorite: {
       type: 'boolean',
     },
-    holidayApiEndpoint: {
-      type: 'string',
-      maxLength: 2048,
-      custom: isHolidayApiEndpoint,
-    },
-    // 공휴일 API 인증 키(write-only). 빈 문자열이면 저장된 키를 지운다.
-    holidayApiKey: {
-      type: 'string',
-      maxLength: 2048,
-      allowNull: true,
-    },
   },
 
   exits: {
@@ -255,8 +229,6 @@ module.exports = {
         'description',
         'backgroundType',
         'backgroundGradient',
-        'holidayApiEndpoint',
-        'holidayApiKey',
       );
     }
 
@@ -315,8 +287,6 @@ module.exports = {
       'backgroundGradient',
       'isHidden',
       'isFavorite',
-      'holidayApiEndpoint',
-      'holidayApiKey',
     ]);
 
     project = await sails.helpers.projects.updateOne

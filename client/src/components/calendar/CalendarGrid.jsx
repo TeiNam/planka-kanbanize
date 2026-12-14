@@ -41,7 +41,11 @@ const CalendarGrid = React.memo(
             <div
               // eslint-disable-next-line react/no-array-index-key
               key={index}
-              className={classNames(styles.weekdayCell, index === 0 && styles.weekdayCellSunday)}
+              className={classNames(
+                styles.weekdayCell,
+                index === 0 && styles.weekdayCellSunday,
+                index === 6 && styles.weekdayCellSaturday,
+              )}
             >
               {label}
             </div>

@@ -13,7 +13,6 @@ import api from '../../api';
 import selectors from '../../selectors';
 import Paths from '../../constants/Paths';
 import { push } from '../../lib/redux-router';
-import { usePopup } from '../../lib/popup';
 import { CalendarEventKinds } from '../../constants/Enums';
 import {
   generateMonthGrid,
@@ -24,7 +23,6 @@ import {
 } from '../../utils/calendar';
 import CalendarToolbar from './CalendarToolbar';
 import CalendarGrid from './CalendarGrid';
-import CalendarSettingsPopup from './CalendarSettingsPopup';
 
 import styles from './CalendarContent.module.scss';
 
@@ -45,18 +43,15 @@ const CalendarContent = React.memo(({ projectId }) => {
   const { year, month } = selectedMonth;
 
   // 공휴일은 redux-orm 등 영속 저장소에 두지 않고 컴포넌트 로컬 휘발성 상태로만 보관한다 (R10.4/R11.2).
-  // ymKey(연-월) → holidays[] 형태이며, 미설정/실패 시 즉시 비운다.
+  // ymKey(연-월) → holidays[] 형태이며, 실패 시 즉시 비운다.
   const [holidaysByYearMonth, setHolidaysByYearMonth] = useState({});
   const [holidayError, setHolidayError] = useState(false);
 
-  const project = useSelector(selectors.selectCurrentProject);
   const calendarEvents = useSelector(selectors.selectCalendarEventsForCurrentProject);
   const dueDateCards = useSelector(selectors.selectDueDateCardsForCurrentProject);
   const accessToken = useSelector(selectors.selectAccessToken);
 
-  const holidayApiEndpoint = project ? project.holidayApiEndpoint : null;
-
-  // 비동기 응답이 월/엔드포인트 변경 이후 늦게 도착했을 때 stale 결과 반영을 막기 위한 요청 토큰.
+  // 비동기 응답이 월 변경 이후 늦게 도착했을 때 stale 결과 반영을 막기 위한 요청 토큰.
   const requestTokenRef = useRef(0);
 
   // 월 그리드(일요일 시작, 월 경계 채움) — year/month 변경 시에만 재계산 (R2.1, R2.2)
@@ -65,16 +60,6 @@ const CalendarContent = React.memo(({ projectId }) => {
   // ── 공휴일 조회 (R10.1/R10.5) + 캐시 금지 정책 (R10.4/R11.2) ──────────────
   useEffect(() => {
     const yearMonthKey = getYearMonthKey(year, month);
-
-    // 엔드포인트 미설정/빈 문자열 → 공휴일을 표시하지 않고 항상 비운다 (R10.4).
-    if (!holidayApiEndpoint) {
-      requestTokenRef.current += 1;
-      setHolidayError(false);
-      setHolidaysByYearMonth((prev) =>
-        prev[yearMonthKey] ? { ...prev, [yearMonthKey]: [] } : prev,
-      );
-      return undefined;
-    }
 
     requestTokenRef.current += 1;
     const requestToken = requestTokenRef.current;
@@ -86,7 +71,7 @@ const CalendarContent = React.memo(({ projectId }) => {
     api
       .fetchHolidays(projectId, { year, month: month + 1 }, headers)
       .then((response) => {
-        // 늦게 도착한 stale 응답은 무시한다 (월/엔드포인트가 이미 바뀐 경우).
+        // 늦게 도착한 stale 응답은 무시한다 (월이 이미 바뀐 경우).
         if (isCancelled || requestToken !== requestTokenRef.current) {
           return;
         }
@@ -108,7 +93,7 @@ const CalendarContent = React.memo(({ projectId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [projectId, year, month, holidayApiEndpoint, accessToken]);
+  }, [projectId, year, month, accessToken]);
 
   // 네비게이션 핸들러 (R2.4): 이전/다음/오늘
   const handlePrevMonth = useCallback(() => {
@@ -165,14 +150,11 @@ const CalendarContent = React.memo(({ projectId }) => {
     return groupByDateKey(dueDateCards, (card) => getAllDayDateKey(card.dueDate));
   }, [dueDateCards]);
 
-  // 현재 월의 공휴일만 날짜키별로 그룹핑한다 (R10.2). 휘발성 상태 + 미설정/실패 시 빈 집합 (R10.4/R11.2).
+  // 현재 월의 공휴일만 날짜키별로 그룹핑한다 (R10.2). 휘발성 상태 + 실패 시 빈 집합 (R11.2).
   const holidaysByDateKey = useMemo(() => {
     const currentHolidays = holidaysByYearMonth[getYearMonthKey(year, month)] || [];
     return groupByDateKey(currentHolidays, (holiday) => holiday.date);
   }, [holidaysByYearMonth, year, month]);
-
-  // 캘린더 설정(공휴일 API 주소) 팝업. usePopup 으로 래핑해 툴바의 설정 버튼에 앵커링한다 (R9.1).
-  const SettingsPopup = usePopup(CalendarSettingsPopup);
 
   return (
     <div className={styles.wrapper}>
@@ -182,7 +164,6 @@ const CalendarContent = React.memo(({ projectId }) => {
         onPrevMonth={handlePrevMonth}
         onNextMonth={handleNextMonth}
         onToday={handleToday}
-        SettingsPopup={SettingsPopup}
       />
 
       {holidayError && (
