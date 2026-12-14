@@ -52,6 +52,14 @@ describe('isGithubIssueSyncing', () => {
     );
   });
 
+  it('보드가 저장소 id 를 알면 id 없는 옛 링크는 서버가 표식을 확인해 id 를 채우기 전까지 동기화 중이 아니다', () => {
+    const board = { githubRepository: 'o/r', githubRepositoryId: '1' };
+
+    expect(isGithubIssueSyncing({ board, githubIssue: ISSUE, isGithubSyncEnabled: true })).toBe(
+      false,
+    );
+  });
+
   it('저장소 문제로 동기화가 멈춘 보드는 동기화 중이 아니다(연결한 사용자 문제는 GitHub 로 보내는 건 계속한다)', () => {
     const paused = { ...BOARD, githubSyncError: 'publicRepositoryNotConfirmed' };
     const userUnavailable = { ...BOARD, githubSyncError: 'linkedUserUnavailable' };

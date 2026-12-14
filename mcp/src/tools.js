@@ -46,19 +46,28 @@ const truncateResult = (text) =>
       `the output above is cut off at ${kept} of ${total} characters and is not valid JSON. The request itself succeeded; read less with a narrower endpoint or query.`,
   );
 
+// 들여쓰기 직렬화는 아주 깊게 중첩된 값에서 스택을 넘긴다(V8). 그때는 들여쓰기 없이 직렬화한다.
+const toJson = (value) => {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return JSON.stringify(value);
+    }
+
+    throw error;
+  }
+};
+
 const toErrorResult = (error) => {
   const text =
     error instanceof PlankaApiError
-      ? JSON.stringify(
-          {
-            error: error.message,
-            status: error.status,
-            code: error.code,
-            problems: error.problems,
-          },
-          null,
-          2,
-        )
+      ? toJson({
+          error: error.message,
+          status: error.status,
+          code: error.code,
+          problems: error.problems,
+        })
       : error.message;
   // 잘못된 입력(긴 경로 등)을 되돌려주는 오류도 결과 상한을 넘지 않게 한다
   const cut = truncate(
@@ -75,7 +84,7 @@ const handle = (fn) => async (args, extra) => {
   try {
     const result = await fn(args, extra && extra.signal);
     return toTextResult(
-      truncateResult(typeof result === 'string' ? result : JSON.stringify(result, null, 2)),
+      truncateResult(typeof result === 'string' ? result : toJson(result)),
     );
   } catch (error) {
     return toErrorResult(error);
@@ -171,20 +180,24 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     return board.githubRepository ? board : null;
   };
 
-  // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다
+  // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다.
+  // 앞선 보드 확인이 늦었으면 이미 만들어졌을 수 있어 기다리기 전에 먼저 읽는다.
   const waitForGithubIssue = async (cardId, { deadline, signal }) => {
-    while (now() < deadline) {
-      // eslint-disable-next-line no-await-in-loop
-      await sleep(Math.min(GITHUB_POLL_INTERVAL_MS, deadline - now()));
+    for (;;) {
       // eslint-disable-next-line no-await-in-loop
       const { item } = await client.request('GET', `/api/cards/${cardId}`, { signal });
 
       if (item.githubIssue && Number.isInteger(item.githubIssue.number)) {
         return item.githubIssue;
       }
-    }
 
-    return null;
+      if (now() >= deadline) {
+        return null;
+      }
+
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(Math.min(GITHUB_POLL_INTERVAL_MS, deadline - now()));
+    }
   };
 
   server.registerTool(

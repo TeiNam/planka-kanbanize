@@ -117,7 +117,8 @@ const createFixture = async ({
   withDiscard = true,
   linkedAt = Date.now() - HOUR_MS,
   syncedAt = null,
-  repositoryId = null,
+  // 지금 버전이 연결한 보드는 저장소 id 를 갖는다(가짜 GitHub 저장소 id 1). 이전 버전 연결은 null 로.
+  repositoryId = '1',
   syncError = null,
   publicConfirmed = false,
 } = {}) => {

@@ -255,6 +255,11 @@ const needsSync = ({ card, list, board, remoteIssue }) => {
     return false;
   }
 
+  // id 로 같은 저장소인데 이름이 다르면 저장소 이름이 바뀐 것이라 링크에 저장한 이름을 고친다
+  if (githubIssue.repository !== board.githubRepository) {
+    return true;
+  }
+
   const isRemoteChanged =
     !!remoteIssue &&
     !isStaleIssue(remoteIssue, githubIssue) &&

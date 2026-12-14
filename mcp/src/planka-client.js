@@ -11,6 +11,14 @@ const ALLOWED_METHODS = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN_PATH_CHARS = /[\u0000-\u0020\u007f\\?#]|%2f|%5c/i;
 
+// 게이트웨이 시간 초과(504)나 쓴 뒤의 서버 오류(5xx), 본문만 못 받은 2xx 는 쓰기가 이미 반영됐을 수 있다
+const isMaybeApplied = (method, response) =>
+  method !== 'GET' && (response.ok || response.status >= 500);
+
+// 서버 메시지가 길어 결과가 잘려도 남도록 안내를 앞에 둔다
+const withMaybeAppliedHint = (message, isApplied) =>
+  isApplied ? `${MAYBE_APPLIED_HINT} ${message}` : message;
+
 export class PlankaApiError extends Error {
   constructor({ status, code, message, problems }) {
     super(message);
@@ -145,13 +153,14 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
     try {
       text = await response.text();
     } catch (error) {
-      // 상태는 이미 받았다. 2xx 면 서버에서는 처리됐을 수 있어 다시 보내기 전에 확인하라고 알린다.
-      const hint = response.ok ? ` ${MAYBE_APPLIED_HINT}` : '';
-
+      // 상태는 이미 받았다. 쓰기 요청의 2xx·5xx 면 서버에서는 처리됐을 수 있어 다시 보내기 전에 확인하라고 알린다.
       throw new PlankaApiError({
         status: response.status,
         code: null,
-        message: `${normalizedMethod} ${path} failed: ${response.status} (reading the response failed: ${describeNetworkError(error)}).${hint}`,
+        message: withMaybeAppliedHint(
+          `${normalizedMethod} ${path} failed: ${response.status} (reading the response failed: ${describeNetworkError(error)}).`,
+          isMaybeApplied(normalizedMethod, response),
+        ),
         problems: null,
       });
     }
@@ -160,8 +169,6 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
 
     if (!response.ok) {
       const isRedirect = response.status >= 300 && response.status < 400;
-      // 게이트웨이 시간 초과(504)나 쓴 뒤의 서버 오류처럼 5xx 는 쓰기가 이미 반영됐을 수 있다
-      const hint = normalizedMethod !== 'GET' && response.status >= 500 ? `. ${MAYBE_APPLIED_HINT}` : '';
       const message =
         data && typeof data.message === 'string'
           ? data.message
@@ -170,7 +177,7 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
       throw new PlankaApiError({
         status: response.status,
         code: (data && data.code) || null,
-        message: `${message}${hint}`,
+        message: withMaybeAppliedHint(message, isMaybeApplied(normalizedMethod, response)),
         problems: (data && data.problems) || null,
       });
     }

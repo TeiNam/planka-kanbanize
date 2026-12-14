@@ -6,9 +6,10 @@
 // 서버와 같은 기준(server/utils/github-sync.js): 연결한 사용자 문제는 카드 이동만 못 할 뿐 동기화를 멈추지 않는다
 const NON_BLOCKING_SYNC_ERROR = 'linkedUserUnavailable';
 
-// 카드와 보드가 모두 저장소 id 를 알면 id 로 본다(이름은 바뀌거나 다른 저장소가 다시 쓴다)
+// 보드가 저장소 id 를 알면 id 로 본다(이름은 바뀌거나 다른 저장소가 다시 쓴다). id 없는 옛 링크는 서버가 이슈
+// 표식을 확인해 id 를 채우기 전까지(표식이 다르면 영영) 반영되지 않는다. 보드가 id 를 모르면 이름으로 본다.
 const isSameRepository = (githubIssue, board) =>
-  githubIssue.repositoryId && board.githubRepositoryId
+  board.githubRepositoryId
     ? String(githubIssue.repositoryId) === String(board.githubRepositoryId)
     : githubIssue.repository === board.githubRepository;
 

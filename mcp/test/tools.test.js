@@ -286,8 +286,8 @@ describe('registerTools', () => {
     const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: '할 일' });
 
     assert.equal(data.githubIssue, null);
-    // 1초 쉬고 2초 걸린 읽기 한 번으로 3초 마감
-    assert.equal(client.calls.filter(({ path }) => path === '/api/cards/100').length, 1);
+    // 바로 읽고(2초) 남은 1초를 쉰 뒤 마감에 한 번 더 읽는다. 읽은 시간을 안 세면 더 많이 읽는다.
+    assert.equal(client.calls.filter(({ path }) => path === '/api/cards/100').length, 2);
   });
 
   it('planka_create_card 는 보드 동기화가 멈춰 있으면(githubSyncError) 기다리지 않고 이유를 알린다', async () => {
@@ -390,7 +390,8 @@ describe('registerTools', () => {
 
     assert.equal(data.githubIssue, null);
     assert.match(data.note, /GitHub issue/);
-    assert.equal(client.calls.filter(({ path }) => path === '/api/cards/100').length, 3);
+    // 바로 한 번, 그 뒤 1초마다(0·1·2·3초)
+    assert.equal(client.calls.filter(({ path }) => path === '/api/cards/100').length, 4);
   });
 
   it('planka_create_card 는 카드를 만든 뒤 이슈 확인이 실패해도 오류 대신 카드 id 를 돌려준다', async () => {
@@ -509,6 +510,32 @@ describe('registerTools', () => {
     assert.match(data.note, /not created yet/);
     assert.match(data.note, /GET \/api\/cards\/100/);
     assert.ok(elapsed < 2500, `${elapsed}ms`);
+  });
+
+  it('planka_create_card 는 보드 확인이 늦어도 마감 전에 카드를 한 번은 읽는다', async () => {
+    // 실제 시간: bootstrap 조회가 1.3초 걸리고 대기 상한은 1.5초다. 이슈는 그사이 이미 만들어졌다.
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/bootstrap': () =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve({ item: { isGithubSyncEnabled: true } }), 1300);
+        }),
+      'GET /api/cards/100': {
+        item: { id: '100', githubIssue: { repository: 'o/r', number: 7, state: 'open' } },
+      },
+    });
+    const realClock = {
+      now: Date.now,
+      sleep: (ms) =>
+        new Promise((resolve) => {
+          setTimeout(resolve, ms);
+        }),
+    };
+    const mcpClient = await connect(client, { githubWaitMs: 1500, clock: realClock });
+
+    const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: 'A' });
+
+    assert.equal(data.githubIssue && data.githubIssue.number, 7);
   });
 
   it('planka_update_card 는 위치 없이 옮기면 옮길 리스트 맨 위(자기 자신 제외)로 보낸다', async () => {
@@ -738,6 +765,42 @@ describe('planka_request (실제 REST 클라이언트 + 가짜 fetch)', () => {
     assert.match(down.text, /ECONNREFUSED/);
     assert.ok(!down.text.includes(API_KEY));
     assert.deepEqual(up.data, { items: [] });
+  });
+
+  it('깊게 중첩된 응답도 오류로 바꾸지 않고 돌려준다', async () => {
+    const depth = 10000;
+    const deep = `${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`;
+    const mcpClient = await connectWithFetch(
+      async () =>
+        new Response(deep, { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+
+    const result = await mcpClient.callTool({
+      name: 'planka_request',
+      arguments: { method: 'GET', path: '/api/x' },
+    });
+
+    assert.ok(!result.isError, result.content[0].text.slice(0, 200));
+  });
+
+  it('쓰기 요청의 5xx 오류 결과가 길어 잘려도 반영됐을 수 있다는 안내는 남긴다', async () => {
+    const mcpClient = await connectWithFetch(
+      async () =>
+        new Response(JSON.stringify({ message: 'x'.repeat(150000) }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+
+    const result = await call(mcpClient, 'planka_request', {
+      method: 'POST',
+      path: '/api/lists/1/cards',
+      body: { name: 'A' },
+    });
+
+    assert.equal(result.isError, true);
+    assert.match(result.text, /truncated|cut off/);
+    assert.match(result.text, /may have been applied/);
   });
 
   it('쿼리와 본문을 그대로 넘긴다', async () => {
