@@ -331,6 +331,44 @@ describe('helpers/github-sync/sync-board', () => {
       expect((await reloadBoard(fixture)).githubSyncError).to.equal('repositoryNotAccessible');
     });
 
+    it('일시적인 5xx 는 오류로 남기지 않고 이번 주기만 접는다(다음 주기에 다시 본다)', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      github.repositoryError = new GithubApiError({
+        method: 'GET',
+        path: '/repos/o/r',
+        status: 502,
+        isRateLimited: false,
+      });
+
+      const error = await syncBoard(fixture).catch((e) => e);
+
+      expect(String(error && error.message)).to.include('502');
+      const board = await reloadBoard(fixture);
+      expect(board.githubSyncError).to.equal(null);
+      expect(board.githubSyncedAt).to.equal(null);
+    });
+
+    it('저장소를 확인하는 사이 같은 이름으로 다시 연결되면(공개 동의) 옛 판정을 새 연결에 남기지 않는다', async () => {
+      const fixture = await createFixture({ repositoryId: '1' });
+      github.repository = { ...github.repository, private: false };
+      const { getRepository } = github;
+      github.getRepository = async (...args) => {
+        // 관리자가 공개 게시에 동의하고 같은 저장소로 다시 연결했다
+        await Board.qm.updateOne(fixture.board.id, {
+          githubPublicConfirmed: true,
+          githubLinkedAt: new Date(Date.now() + 1000).toISOString(),
+          githubSyncedAt: null,
+          githubSyncError: null,
+        });
+        return getRepository(...args);
+      };
+
+      const result = await syncBoard(fixture);
+
+      expect(result.isCompleted).to.equal(false);
+      expect((await reloadBoard(fixture)).githubSyncError).to.equal(null);
+    });
+
     it('이름은 같지만 다른 저장소면(이름 재사용) repositoryReplaced 로 멈춘다', async () => {
       const fixture = await createFixture({ repositoryId: '1' });
       await createLinkedCard(fixture, fixture.discard);

@@ -43,14 +43,14 @@ const getSinceTime = (board, cards) => {
   }, new Date(board.githubLinkedAt).getTime());
 };
 
-// 저장소가 그대로인지, 토큰이 아직 통하는지 본다. rate limit·네트워크 오류는 던진다(다음 주기에 다시).
+// 저장소가 그대로인지, 토큰이 아직 통하는지 본다. rate limit·네트워크·GitHub 장애(5xx)는 던진다(다음 주기에 다시).
 const checkRepository = async (board, client) => {
   try {
     const githubRepository = await client.getRepository(board.githubRepository);
 
     return { githubRepository, syncError: getRepositorySyncError(githubRepository, board) };
   } catch (error) {
-    if (!(error instanceof GithubApiError) || error.isRateLimited) {
+    if (!(error instanceof GithubApiError) || error.isRateLimited || error.status >= 500) {
       throw error;
     }
 
@@ -64,10 +64,21 @@ const checkRepository = async (board, client) => {
   }
 };
 
+// 연결마다 연결 시각이 새로 찍히므로, 저장소 이름과 연결 시각이 같아야 같은 연결이다
+// (같은 저장소로 다시 연결하며 공개에 동의했을 수 있다)
+const isSameLink = (a, b) =>
+  a.githubRepository === b.githubRepository &&
+  new Date(a.githubLinkedAt).getTime() === new Date(b.githubLinkedAt).getTime();
+
 // 그사이 연결이 바뀌었으면 새 연결의 값을 덮어쓰지 않는다(null)
 const saveBoard = async (board, values) => {
   const updatedBoard = await Board.qm.updateOne(
-    { id: board.id, githubRepository: board.githubRepository },
+    {
+      id: board.id,
+      githubRepository: board.githubRepository,
+      // Waterline 은 조건의 Date 객체를 빈 조건으로 읽는다
+      githubLinkedAt: board.githubLinkedAt && new Date(board.githubLinkedAt).toISOString(),
+    },
     values,
   );
 
@@ -156,7 +167,7 @@ module.exports = {
       // eslint-disable-next-line no-await-in-loop
       const currentBoard = await Board.qm.getOneById(board.id);
 
-      if (!currentBoard || currentBoard.githubRepository !== repository) {
+      if (!currentBoard || !isSameLink(currentBoard, board)) {
         sails.log.info(`[github-sync] ${repository}: 주기 도중 연결이 바뀌어 멈춤`);
         return { isCompleted: false };
       }

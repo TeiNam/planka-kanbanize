@@ -98,15 +98,13 @@ describe('github-client', () => {
     expect(calls[0].url).to.equal('https://api.github.com/repos/o/r');
   });
 
-  it('listIssuesSince: PR·번호나 상태가 없는 항목을 빼고, 끝까지 받으면 resumeSince null', async () => {
+  it('listIssuesSince: PR 은 빼고, 끝까지 받으면 resumeSince null', async () => {
     const { client, calls } = setup([
       {
         status: 200,
         body: [
           { number: 1, state: 'open', updated_at: at(1) },
           { number: 2, state: 'open', updated_at: at(2), pull_request: {} },
-          { number: 3, updated_at: at(3) },
-          { state: 'closed', updated_at: at(4) },
         ],
       },
     ]);
@@ -116,6 +114,52 @@ describe('github-client', () => {
     expect(result.issues.map((issue) => issue.number)).to.deep.equal([1]);
     expect(result.resumeSince).to.equal(null);
     expect(calls[0].url).to.include('state=all').and.include('since=2026-12-15T00%3A00%3A00.000Z');
+  });
+
+  it('listIssuesSince: 번호나 상태가 없는 이슈가 섞이면 버리지 않고 invalid-response 로 멈춘다', async () => {
+    const invalidPages = [
+      [{ number: 3, updated_at: at(3) }],
+      [{ state: 'closed', updated_at: at(4) }],
+    ];
+
+    const errors = await Promise.all(
+      invalidPages.map((body) =>
+        setup([{ status: 200, body }])
+          .client.listIssuesSince('o/r', '2026-12-15T00:00:00.000Z')
+          .catch((e) => e),
+      ),
+    );
+
+    errors.forEach((error) => {
+      expect(error).to.be.instanceOf(GithubApiError);
+      expect(error.status).to.equal('invalid-response');
+      expect(error.isRateLimited).to.equal(false);
+    });
+  });
+
+  it('응답 본문을 받다 멈추면(타임아웃 등) 네트워크 오류로 알린다', async () => {
+    const fetchImpl = async () => ({
+      status: 200,
+      ok: true,
+      headers: new Headers(),
+      json: async () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      },
+    });
+    const client = createGithubClient({ token: 'tok', fetchImpl });
+
+    const [repositoryError, listError] = await Promise.all([
+      client.getRepository('o/r').catch((e) => e),
+      client.listIssuesSince('o/r', '2026-12-15T00:00:00.000Z').catch((e) => e),
+    ]);
+
+    expect(repositoryError.message).to.equal(
+      'GitHub API GET /repos/o/r failed: TimeoutError while reading the response',
+    );
+    // 주기 작업이 남은 카드마다 타임아웃을 쌓지 않고 이번 주기를 접는 신호
+    expect(repositoryError.isNetworkError).to.equal(true);
+    expect(listError.isNetworkError).to.equal(true);
+    expect(listError.message).to.not.include('tok');
   });
 
   it('listIssuesSince: 페이지 사이에 앞 페이지 이슈가 바뀌어도 뒤 이슈를 빠뜨리지 않는다', async () => {
@@ -197,7 +241,7 @@ describe('github-client', () => {
     const { client, calls } = setup([
       {
         status: 200,
-        body: [{ number: 1 }],
+        body: [{ number: 1, state: 'open', updated_at: at(1) }],
         headers: { link: '<https://evil.example/x>; rel="next"' },
       },
     ]);
