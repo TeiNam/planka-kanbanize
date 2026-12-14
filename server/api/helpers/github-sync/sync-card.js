@@ -56,6 +56,12 @@ const isRecoverableIssue = (card, board, remoteIssue) =>
 // 실패는 일반 Error 로 던진다(getIssueOrThrow·saveGithubIssue).
 const isSkippableError = (error) => error instanceof GithubApiError && !error.isRateLimited;
 
+// 지금 보드가 이 작업을 잡은 연결 그대로이고 동기화가 멈추지 않았는지
+const isLinkActive = (currentBoard, board) =>
+  !!currentBoard &&
+  isSameLink(currentBoard, board) &&
+  !isBlockingSyncError(currentBoard.githubSyncError);
+
 // GitHub 에 쓰기 직전마다 본다. 응답을 기다리는 사이 연결이 끊기거나 바뀌었거나, 주기 작업이 동기화를 멈췄거나,
 // 카드가 다른 보드로 갔을 수 있다. 저장소(공개 전환·이름 재사용·보관 등)는 한 번 실행에 한 번 묻는다
 // (주기를 시작할 때 본 결과나 공개 동의만 믿으면 그 뒤 바뀐 저장소에 카드 내용을 쓴다).
@@ -82,13 +88,7 @@ const createWriteCheck = ({ board, cardId, client }) => {
       Card.qm.getOneById(cardId),
     ]);
 
-    return (
-      !!currentBoard &&
-      isSameLink(currentBoard, board) &&
-      !isBlockingSyncError(currentBoard.githubSyncError) &&
-      !!currentCard &&
-      currentCard.boardId === board.id
-    );
+    return isLinkActive(currentBoard, board) && !!currentCard && currentCard.boardId === board.id;
   };
 };
 
@@ -520,9 +520,13 @@ const syncCard = async ({
       return current;
     }
 
-    const currentListContext = await readListContext(board, current);
+    const [currentBoard, currentListContext] = await Promise.all([
+      Board.qm.getOneById(board.id),
+      readListContext(board, current),
+    ]);
 
-    if (!currentListContext) {
+    // 그사이 연결이 끊기거나 바뀌었거나 동기화가 멈췄으면 옛 연결의 이슈 상태로 카드를 옮기지 않는다(새 연결이 맞춘다)
+    if (!isLinkActive(currentBoard, board) || !currentListContext) {
       return current;
     }
 

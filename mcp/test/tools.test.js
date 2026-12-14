@@ -36,6 +36,16 @@ const createFakeClient = (routes) => {
   };
 };
 
+// Node 24 이하(V8 13.8 이전)의 JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘긴다
+const canStringify = (text) => {
+  try {
+    JSON.stringify(JSON.parse(text));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // 실제로 기다리지 않는 가짜 시계: sleep 과 advance(요청에 걸린 시간 흉내)만 시간을 옮긴다
 const createClock = () => {
   let time = 0;
@@ -767,7 +777,7 @@ describe('planka_request (실제 REST 클라이언트 + 가짜 fetch)', () => {
     assert.deepEqual(up.data, { items: [] });
   });
 
-  it('깊게 중첩된 응답도 오류로 바꾸지 않고 돌려준다', async () => {
+  it('깊게 중첩된 응답도 오류로 바꾸지 않고 돌려준다(이 Node 가 직렬화하지 못하면 이유를 알린다)', async () => {
     const depth = 10000;
     const deep = `${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`;
     const mcpClient = await connectWithFetch(
@@ -780,7 +790,13 @@ describe('planka_request (실제 REST 클라이언트 + 가짜 fetch)', () => {
       arguments: { method: 'GET', path: '/api/x' },
     });
 
-    assert.ok(!result.isError, result.content[0].text.slice(0, 200));
+    if (canStringify(deep)) {
+      assert.ok(!result.isError, result.content[0].text.slice(0, 200));
+      return;
+    }
+
+    assert.ok(result.isError);
+    assert.match(result.content[0].text, /nested too deeply/);
   });
 
   it('쓰기 요청의 5xx 오류 결과가 길어 잘려도 반영됐을 수 있다는 안내는 남긴다', async () => {
