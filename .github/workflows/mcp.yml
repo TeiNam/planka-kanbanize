@@ -24,6 +24,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    # engines 의 가장 낮은 버전과 최신 LTS. 깊게 중첩된 JSON 직렬화처럼 Node 버전마다 다른 동작을 둘 다 본다.
+    strategy:
+      matrix:
+        node-version: ['20.x', 'lts/*']
+
     defaults:
       run:
         working-directory: mcp
@@ -35,7 +40,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: ${{ matrix.node-version }}
           cache: npm
           cache-dependency-path: mcp/package-lock.json
 

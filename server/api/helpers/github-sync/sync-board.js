@@ -106,15 +106,17 @@ module.exports = {
     const isRepositoryIdMissing =
       !board.githubRepositoryId && !!githubRepository && Number.isInteger(githubRepository.id);
 
-    if (syncError !== board.githubSyncError || isRepositoryIdMissing) {
-      const updatedBoard = await saveBoard(board, {
-        githubSyncError: syncError,
-        ...(isRepositoryIdMissing && { githubRepositoryId: String(githubRepository.id) }),
-      });
+    // 카드는 저장한 보드로 고른다(이번에 채운 저장소 id 로 봐야 이름이 다른 같은 저장소 카드도 받는다)
+    const linkedBoard =
+      syncError !== board.githubSyncError || isRepositoryIdMissing
+        ? await saveBoard(board, {
+            githubSyncError: syncError,
+            ...(isRepositoryIdMissing && { githubRepositoryId: String(githubRepository.id) }),
+          })
+        : board;
 
-      if (!updatedBoard) {
-        return { isCompleted: false };
-      }
+    if (!linkedBoard) {
+      return { isCompleted: false };
     }
 
     if (isBlockingSyncError(syncError)) {
@@ -122,20 +124,26 @@ module.exports = {
       return { isCompleted: false };
     }
 
+    // 저장소 id 를 아직 모르면(GitHub 응답에 정수 id 가 없음) 카드 동기화가 모두 기다리므로 조회 시각을 넘기지 않는다
+    if (!linkedBoard.githubRepositoryId) {
+      sails.log.warn(`[github-sync] ${repository}: 저장소 id 를 알 수 없어 이번 주기를 건너뜀`);
+      return { isCompleted: false };
+    }
+
     const project = await Project.qm.getOneById(board.projectId);
     const lists = await List.qm.getByBoardId(board.id);
     const cards = await Card.qm.getByBoardId(board.id);
-    const since = new Date(getSinceTime(board, cards) - SINCE_OVERLAP_MS).toISOString();
+    const since = new Date(getSinceTime(linkedBoard, cards) - SINCE_OVERLAP_MS).toISOString();
 
     // 목록 조회가 실패하면 그대로 던진다. 조회 시각을 저장하지 않으므로 다음 주기에 같은 구간을 다시 본다.
     const { issues, resumeSince } = await client.listIssuesSince(repository, since);
 
-    const remoteIssues = { board, issueByNumber: _.keyBy(issues, 'number') };
+    const remoteIssues = { board: linkedBoard, issueByNumber: _.keyBy(issues, 'number') };
     const listById = _.keyBy(lists, 'id');
     const jobs = cards
       .map((card) => ({ card, remoteIssue: findRemoteIssue(card, remoteIssues) }))
       .filter(({ card, remoteIssue }) =>
-        needsSync({ card, list: listById[card.listId], board, remoteIssue }),
+        needsSync({ card, list: listById[card.listId], board: linkedBoard, remoteIssue }),
       );
 
     let isCompleted = true;

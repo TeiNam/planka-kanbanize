@@ -414,6 +414,34 @@ describe('helpers/github-sync/sync-board', () => {
       expect(github.writes()).to.deep.equal(['createIssue']);
     });
 
+    it('저장소 id 를 채운 그 주기에는 채운 id 로 카드를 고른다(이름이 다른 같은 저장소 카드의 GitHub 변경도 받는다)', async () => {
+      const fixture = await createFixture({ repositoryId: null });
+      // 같은 저장소(id 1)를 새 이름으로 연결한 다른 보드에서 옮겨 온 카드
+      const card = await createLinkedCard(fixture, fixture.task);
+      await Card.qm.updateOne(card.id, {
+        githubIssue: { ...card.githubIssue, repository: 'o/renamed' },
+      });
+      github.remoteChange(card.githubIssue.number, { state: 'closed', state_reason: 'completed' });
+
+      await syncBoard(fixture);
+
+      const synced = await Card.qm.getOneById(card.id);
+      expect(synced.listId).to.equal(fixture.closed.id);
+      expect(synced.githubIssue.repository).to.equal('o/r');
+    });
+
+    it('저장소 id 를 채우지 못하면(GitHub 응답에 정수 id 가 없음) 조회 시각을 넘기지 않는다(받은 변경을 버리지 않게)', async () => {
+      const fixture = await createFixture({ repositoryId: null });
+      github.repository = { ...github.repository, id: '1' };
+      const card = await createLinkedCard(fixture, fixture.task);
+      github.remoteChange(card.githubIssue.number, { state: 'closed', state_reason: 'completed' });
+
+      const result = await syncBoard(fixture);
+
+      expect(result.isCompleted).to.equal(false);
+      expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
+    });
+
     it('토큰이 거절되면(401) unauthorized 를 남기고 아무것도 받거나 쓰지 않는다', async () => {
       const fixture = await createFixture({ repositoryId: '1' });
       await createCard(fixture, fixture.task);

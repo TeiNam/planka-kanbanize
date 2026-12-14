@@ -86,7 +86,8 @@ const parseBody = (text) => {
 
 // 요청 헤더를 되돌려주는 프록시·게이트웨이가 있어도 키가 도구 결과로 새지 않게 한다.
 // 원문의 JSON 이스케이프(\u005f 등)는 키를 숨기므로, 파싱한 값을 다시 직렬화한 글(문자열 값·객체 키가 도구 결과와
-// 같은 꼴로 적힌다)에서 가린다. 직렬화·파싱은 깊이 제한이 없어 깊게 중첩된 응답에서도 스택을 넘기지 않는다.
+// 같은 꼴로 적힌다)에서 가린다. 파싱은 깊이 제한이 없지만 Node 24 이하의 직렬화는 아주 깊게 중첩된 값에서
+// 스택을 넘긴다(RangeError, 요청 쪽에서 알린다).
 const redact = (value, secret) => {
   if (!secret || value === undefined || value === null) {
     return value;
@@ -138,13 +139,13 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
       });
     } catch (error) {
       // 쓰기 요청이 응답 전에 끊겼으면(타임아웃·취소 등) 서버에서는 처리됐을 수 있다
-      const isMaybeApplied =
+      const isWriteMaybeApplied =
         normalizedMethod !== 'GET' && !NOT_SENT_ERROR_CODES.has(error && error.cause && error.cause.code);
       const reason = signal && signal.aborted ? 'cancelled' : describeNetworkError(error);
 
       // eslint-disable-next-line preserve-caught-error -- 원인 오류에 요청 정보(API 키 헤더)가 담길 수 있다
       throw new Error(
-        `${normalizedMethod} ${path} failed: ${reason}${isMaybeApplied ? `. ${MAYBE_APPLIED_HINT}` : ''}`,
+        `${normalizedMethod} ${path} failed: ${reason}${isWriteMaybeApplied ? `. ${MAYBE_APPLIED_HINT}` : ''}`,
       );
     }
 
@@ -165,7 +166,25 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
       });
     }
 
-    const data = redact(parseBody(text), apiKey);
+    let data;
+
+    try {
+      data = redact(parseBody(text), apiKey);
+    } catch (error) {
+      if (!(error instanceof RangeError)) {
+        throw error;
+      }
+
+      throw new PlankaApiError({
+        status: response.status,
+        code: null,
+        message: withMaybeAppliedHint(
+          `${normalizedMethod} ${path}: the ${response.status} response is nested too deeply to read.`,
+          isMaybeApplied(normalizedMethod, response),
+        ),
+        problems: null,
+      });
+    }
 
     if (!response.ok) {
       const isRedirect = response.status >= 300 && response.status < 400;
@@ -185,7 +204,10 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
     // /api/ 아래 엔드포인트는 모두 JSON 을 준다. 웹 페이지 등이 오면 다른 서버를 부른 것이다.
     if (data === undefined) {
       throw new Error(
-        `${normalizedMethod} ${path}: not a Planka API response (expected JSON; check PLANKA_URL)`,
+        withMaybeAppliedHint(
+          `${normalizedMethod} ${path}: not a Planka API response (expected JSON; check PLANKA_URL)`,
+          isMaybeApplied(normalizedMethod, response),
+        ),
       );
     }
 

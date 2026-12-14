@@ -722,6 +722,24 @@ describe('helpers/github-sync/sync-card', () => {
     expect(synced.listId).to.equal(fixture.task.id);
   });
 
+  it('내용 PATCH 를 기다리는 사이 연결이 끊기면 옛 연결의 이슈 상태로 카드를 옮기지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await Card.qm.updateOne(card.id, { name: '새 이름' });
+    // 제목 PATCH 가 나가 있는 사이 GitHub 에서 닫히고 보드 연결이 끊겼다
+    const { updateIssue } = github;
+    github.updateIssue = async (...args) => {
+      github.updateIssue = updateIssue;
+      github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+      await unlink(fixture);
+      return updateIssue(...args);
+    };
+
+    const synced = await sync(fixture, card);
+
+    expect(synced.listId).to.equal(fixture.task.id);
+  });
+
   it('내용 PATCH 를 기다리는 사이 리스트가 닫힘 리스트로 바뀌고 GitHub 에서도 닫혔으면 이슈를 다시 열지 않는다', async () => {
     const fixture = await createFixture();
     const card = await sync(fixture, await createCard(fixture, fixture.task));

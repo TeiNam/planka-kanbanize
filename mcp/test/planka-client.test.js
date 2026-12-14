@@ -32,6 +32,16 @@ const createRecorder = (response) => {
   return { calls, fetchImpl };
 };
 
+// Node 24 이하(V8 13.8 이전)의 JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘긴다
+const canStringify = (text) => {
+  try {
+    JSON.stringify(JSON.parse(text));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 describe('createPlankaClient', () => {
   it('API 키·Accept 헤더와 JSON 본문을 보내고 응답 JSON 을 돌려준다', async () => {
     const { calls, fetchImpl } = createRecorder(jsonResponse(200, { item: { id: '1' } }));
@@ -122,6 +132,29 @@ describe('createPlankaClient', () => {
     await assert.rejects(client.request('GET', '/api/projects'), (error) => {
       assert.match(error.message, /not a Planka API response/);
       assert.match(error.message, /PLANKA_URL/);
+      return true;
+    });
+  });
+
+  it('쓰기 요청이 성공 상태를 받았는데 본문이 JSON 이 아니면(잘린 응답 등) 반영됐을 수 있다고 알린다', async () => {
+    const respondWith = (text) =>
+      createPlankaClient({
+        baseUrl: 'http://planka:1337',
+        apiKey: API_KEY,
+        fetchImpl: async () =>
+          new Response(text, { status: 201, headers: { 'Content-Type': 'application/json' } }),
+      });
+
+    await assert.rejects(
+      respondWith('{"item":').request('POST', '/api/lists/1/cards', { body: { name: 'A' } }),
+      (error) => {
+        assert.match(error.message, /not a Planka API response/);
+        assert.match(error.message, /may have been applied/);
+        return true;
+      },
+    );
+    await assert.rejects(respondWith('<html>').request('GET', '/api/projects'), (error) => {
+      assert.doesNotMatch(error.message, /may have been applied/);
       return true;
     });
   });
@@ -338,7 +371,7 @@ describe('createPlankaClient', () => {
     });
   });
 
-  it('아주 깊이 중첩된 응답도 키를 가리며 돌려준다(스택을 넘기지 않는다)', async () => {
+  it('아주 깊이 중첩된 응답도 키를 드러내지 않는다(이 Node 가 직렬화하지 못하면 쓰기는 반영됐을 수 있다고 알린다)', async () => {
     const depth = 20000;
     const text = `{"echo":"${API_KEY}","deep":${'['.repeat(depth)}${']'.repeat(depth)}}`;
     const client = createPlankaClient({
@@ -348,10 +381,21 @@ describe('createPlankaClient', () => {
         new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } }),
     });
 
-    const result = await client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } });
+    const request = client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } });
 
-    assert.equal(result.echo, '[REDACTED]');
-    assert.ok(Array.isArray(result.deep));
+    if (canStringify(text)) {
+      const result = await request;
+      assert.equal(result.echo, '[REDACTED]');
+      assert.ok(Array.isArray(result.deep));
+      return;
+    }
+
+    await assert.rejects(request, (error) => {
+      assert.match(error.message, /nested too deeply/);
+      assert.match(error.message, /may have been applied/);
+      assert.ok(!error.message.includes(API_KEY));
+      return true;
+    });
   });
 
   it('호출한 쪽 신호로 진행 중인 요청을 끊을 수 있다(제한 시간과 함께 건다)', async () => {
