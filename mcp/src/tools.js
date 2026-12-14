@@ -15,7 +15,10 @@ const id = (description) =>
   z.string().regex(/^\d+$/, 'must be a numeric Planka id').describe(description);
 
 const READ_ONLY = { readOnlyHint: true };
+// 새로 만들기만 하는 도구
 const WRITE = { readOnlyHint: false, destructiveHint: false };
+// 있는 값을 덮어쓰거나 지울 수 있는 도구
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true };
 
 const toTextResult = (text) => ({ content: [{ type: 'text', text }] });
 
@@ -185,19 +188,28 @@ export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) 
         body: omitUndefined({ type, name, description, position: DEFAULT_POSITION }),
       });
 
-      if (!shouldWait || !(await isGithubSyncedBoard(card.boardId))) {
-        return { card: presentCard(card), githubIssue: presentGithubIssue(card.githubIssue) };
+      // 카드는 이미 만들어졌다. 여기서 오류를 내면 에이전트가 다시 만들어 카드·이슈가 겹친다.
+      try {
+        if (!shouldWait || !(await isGithubSyncedBoard(card.boardId))) {
+          return { card: presentCard(card), githubIssue: presentGithubIssue(card.githubIssue) };
+        }
+
+        const githubIssue = await waitForGithubIssue(card.id);
+
+        return {
+          card: presentCard({ ...card, githubIssue }),
+          githubIssue: presentGithubIssue(githubIssue),
+          ...(!githubIssue && {
+            note: 'GitHub issue not created yet; read the card later with planka_request GET /api/cards/<id>.',
+          }),
+        };
+      } catch (error) {
+        return {
+          card: presentCard(card),
+          githubIssue: null,
+          note: `Card created, but checking its GitHub issue failed (${error.message}). Do not create it again; read it later with planka_request GET /api/cards/${card.id}.`,
+        };
       }
-
-      const githubIssue = await waitForGithubIssue(card.id);
-
-      return {
-        card: presentCard({ ...card, githubIssue }),
-        githubIssue: presentGithubIssue(githubIssue),
-        ...(!githubIssue && {
-          note: 'GitHub issue not created yet; read the card later with planka_request GET /api/cards/<id>.',
-        }),
-      };
     }),
   );
 
@@ -215,7 +227,7 @@ export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) 
         position: z.number().min(0).optional(),
         dueDate: z.string().nullable().optional().describe('ISO 8601 date-time, null to clear'),
       },
-      annotations: WRITE,
+      annotations: DESTRUCTIVE,
     },
     handle(async ({ cardId, listId, position, ...rest }) => {
       const body = omitUndefined({
@@ -299,7 +311,7 @@ export const registerTools = (server, { client, catalog, sleep, githubWaitMs }) 
           .optional(),
         body: z.record(z.string(), z.unknown()).optional().describe('JSON body'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: DESTRUCTIVE,
     },
     handle(async ({ method, path, query, body }) => client.request(method, path, { query, body })),
   );

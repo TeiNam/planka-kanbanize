@@ -80,6 +80,11 @@ describe('registerTools', () => {
       tools.find(({ name }) => name === 'planka_get_board').annotations.readOnlyHint,
       true,
     );
+    // 이름·설명을 덮어쓰거나 지울 수 있으므로 추가만 하는 도구가 아니다
+    assert.equal(
+      tools.find(({ name }) => name === 'planka_update_card').annotations.destructiveHint,
+      true,
+    );
   });
 
   it('planka_list_projects 는 프로젝트마다 보드를 묶어 돌려준다', async () => {
@@ -239,6 +244,28 @@ describe('registerTools', () => {
     assert.equal(data.githubIssue, null);
     assert.match(data.note, /GitHub issue/);
     assert.equal(client.calls.filter(({ path }) => path === '/api/cards/100').length, 3);
+  });
+
+  it('planka_create_card 는 카드를 만든 뒤 이슈 확인이 실패해도 오류 대신 카드 id 를 돌려준다', async () => {
+    // 오류로 돌려주면 에이전트가 다시 만들어 카드·이슈가 겹친다
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/cards/100': () => {
+        throw new PlankaApiError({ status: 502, code: null, message: 'Bad gateway' });
+      },
+    });
+    const mcpClient = await connect(client);
+
+    const { isError, data } = await call(mcpClient, 'planka_create_card', {
+      listId: '10',
+      name: '할 일',
+    });
+
+    assert.equal(isError, false);
+    assert.equal(data.card.id, '100');
+    assert.equal(data.githubIssue, null);
+    assert.match(data.note, /Do not create it again/);
+    assert.equal(client.calls.filter(({ method }) => method === 'POST').length, 1);
   });
 
   it('planka_update_card 는 listId 만 오면 위치를 65536 으로 채운다', async () => {

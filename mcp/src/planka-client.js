@@ -3,9 +3,10 @@
 
 const REQUEST_TIMEOUT_MS = 15000;
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
-// 제어문자·백슬래시·쿼리·조각은 경로에 둘 수 없다(쿼리는 별도 객체로 받는다)
+// 제어문자·공백·백슬래시·쿼리·조각은 경로에 둘 수 없다(쿼리는 별도 객체로 받는다).
+// URL 파서는 끝 공백을 지운 뒤 '..' 를 풀고, 인코딩된 구분자(%2F, %5C)는 경로를 푸는 프록시에서 상위 경로가 된다.
 // eslint-disable-next-line no-control-regex
-const FORBIDDEN_PATH_CHARS = /[\u0000-\u001f\u007f\\?#]/;
+const FORBIDDEN_PATH_CHARS = /[\u0000-\u0020\u007f\\?#]|%2f|%5c/i;
 
 export class PlankaApiError extends Error {
   constructor({ status, code, message, problems }) {
@@ -37,7 +38,7 @@ export const assertSafePath = (path) => {
 
   if (!isSafe) {
     throw new Error(
-      `Invalid path: ${JSON.stringify(path)} (must start with /api/ and contain no "..", "//", "\\", "?", "#" or control characters; pass query parameters separately)`,
+      `Invalid path: ${JSON.stringify(path)} (must start with /api/ and contain no "..", "//", "\\", "?", "#", spaces, control characters or encoded slashes; pass query parameters separately)`,
     );
   }
 };
@@ -96,6 +97,8 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
         },
         body: hasBody ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        // fetch 는 출처가 바뀌는 리다이렉트에도 X-Api-Key 를 그대로 보낸다. 따라가지 않고 3xx 로 돌려준다.
+        redirect: 'manual',
       });
     } catch (error) {
       throw new Error(`${normalizedMethod} ${path} failed: ${describeNetworkError(error)}`);
@@ -104,13 +107,15 @@ export const createPlankaClient = ({ baseUrl, apiKey, fetchImpl = fetch }) => {
     const data = parseBody(await response.text());
 
     if (!response.ok) {
+      const isRedirect = response.status >= 300 && response.status < 400;
+
       throw new PlankaApiError({
         status: response.status,
         code: (data && data.code) || null,
         message:
           data && typeof data.message === 'string'
             ? data.message
-            : `${normalizedMethod} ${path} failed: ${response.status}`,
+            : `${normalizedMethod} ${path} failed: ${response.status}${isRedirect ? ' (redirects are not followed; check PLANKA_URL)' : ''}`,
         problems: (data && data.problems) || null,
       });
     }

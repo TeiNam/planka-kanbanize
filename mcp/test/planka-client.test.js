@@ -1,6 +1,7 @@
 // Planka REST 클라이언트 테스트 — 가짜 fetch 로 요청 모양과 오류 처리를 확인한다
 
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { describe, it } from 'node:test';
 
 import { PlankaApiError, assertSafePath, createPlankaClient } from '../src/planka-client.js';
@@ -12,6 +13,14 @@ const jsonResponse = (status, data) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+
+const listen = (handler) =>
+  new Promise((resolve) => {
+    const server = http.createServer(handler);
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
+
+const urlOf = (server) => `http://127.0.0.1:${server.address().port}`;
 
 const createRecorder = (response) => {
   const calls = [];
@@ -190,6 +199,30 @@ describe('createPlankaClient', () => {
     await assert.rejects(client.request('GET', '//evil.com/api/x'), /Invalid path/);
     assert.equal(calls.length, 0);
   });
+
+  it('리다이렉트를 따라가지 않아 다른 출처로 API 키가 가지 않는다', async () => {
+    // 실제 fetch: 다른 포트 = 다른 출처. fetch 는 출처가 바뀌어도 X-Api-Key 를 그대로 보낸다
+    const seenKeys = [];
+    const other = await listen((req, res) => {
+      seenKeys.push(req.headers['x-api-key']);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    });
+    const planka = await listen((req, res) => {
+      res.writeHead(302, { Location: `${urlOf(other)}${req.url}` }).end();
+    });
+
+    try {
+      const client = createPlankaClient({ baseUrl: urlOf(planka), apiKey: API_KEY });
+
+      await assert.rejects(client.request('GET', '/api/projects'), { status: 302 });
+      assert.deepEqual(seenKeys, []);
+    } finally {
+      [planka, other].forEach((server) => {
+        server.closeAllConnections();
+        server.close();
+      });
+    }
+  });
 });
 
 describe('assertSafePath', () => {
@@ -214,6 +247,11 @@ describe('assertSafePath', () => {
     '/api/%2E%2E/x',
     '/api/./x',
     '/api/x%',
+    // URL 파서가 끝 공백을 지운 뒤 '..' 를 풀어 /api/ 밖(배포 루트)으로 나간다
+    '/api/.. ',
+    // 인코딩된 구분자는 경로를 푸는 프록시에서 상위 경로가 된다
+    '/api/cards/%2F..',
+    '/api/cards/%5c..',
     '',
     undefined,
   ]) {
