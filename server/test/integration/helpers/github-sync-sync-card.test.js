@@ -81,6 +81,37 @@ describe('helpers/github-sync/sync-card', () => {
     expect(synced.githubIssue.updatedAt).to.be.a('string');
   });
 
+  it('만들거나 복구한 이슈에 보드의 저장소 id 를 함께 저장한다', async () => {
+    const fixture = await createFixture({ repositoryId: '7' });
+    github.repository = { ...github.repository, id: 7 };
+    const created = await sync(fixture, await createCard(fixture, fixture.task));
+    const orphan = await createCard(fixture, fixture.task);
+    const remoteIssue = await github.createIssue('o/r', {
+      title: '카드',
+      body: signedBody(orphan.id),
+    });
+
+    const recovered = await sync(fixture, orphan, { remoteIssue });
+
+    expect(created.githubIssue.repositoryId).to.equal('7');
+    expect(recovered.githubIssue.repositoryId).to.equal('7');
+  });
+
+  it('이름 재사용 뒤 같은 이름으로 다시 연결해도 옛 저장소 카드는 새 저장소 이슈를 건드리지 않는다', async () => {
+    const fixture = await createFixture({ repositoryId: '1' });
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    // 옛 저장소가 사라지고 같은 이름의 다른 저장소(id 2)로 다시 연결했다
+    github.repository = { ...github.repository, id: 2 };
+    const relinked = await Board.qm.updateOne(fixture.board.id, { githubRepositoryId: '2' });
+    await Card.qm.updateOne(card.id, { name: '옛 저장소 카드의 새 이름' });
+    const remoteIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+
+    const synced = await sync({ ...fixture, board: relinked }, card, { remoteIssue });
+
+    expect(github.writes()).to.deep.equal(['createIssue']);
+    expect(synced.listId).to.equal(fixture.task.id);
+  });
+
   it('연결 이전 카드 → 이슈를 만들지 않음', async () => {
     const fixture = await createFixture({ linkedAt: Date.now() + HOUR_MS });
     const card = await createCard(fixture, fixture.task);

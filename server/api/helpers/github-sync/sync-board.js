@@ -7,6 +7,7 @@ const {
   SINCE_OVERLAP_MS,
   extractCardIdFromBody,
   pickOriginalIssue,
+  isSameRepository,
   needsSync,
   getRepositorySyncError,
   isBlockingSyncError,
@@ -15,12 +16,12 @@ const {
 const { GithubApiError } = require('../../../utils/github-client');
 
 // 받아온 이슈 중 카드에 넘길 것: 연결된 카드는 번호로, 이슈 정보가 없는 카드는 본문 표식으로 찾는다
-const findRemoteIssue = (card, { repository, issueByNumber, issuesByCardId }) => {
+const findRemoteIssue = (card, { board, issueByNumber, issuesByCardId }) => {
   if (!card.githubIssue) {
     return pickOriginalIssue(issuesByCardId[card.id] || [], card.createdAt) || undefined;
   }
 
-  return card.githubIssue.repository === repository
+  return isSameRepository(card.githubIssue, board)
     ? issueByNumber[card.githubIssue.number]
     : undefined;
 };
@@ -32,11 +33,7 @@ const getSinceTime = (board, cards) => {
   }
 
   return cards.reduce((earliest, { githubIssue }) => {
-    if (
-      !githubIssue ||
-      githubIssue.repository !== board.githubRepository ||
-      !githubIssue.updatedAt
-    ) {
+    if (!githubIssue || !isSameRepository(githubIssue, board) || !githubIssue.updatedAt) {
       return earliest;
     }
 
@@ -140,7 +137,7 @@ module.exports = {
     const { issues, resumeSince } = await client.listIssuesSince(repository, since);
 
     const remoteIssues = {
-      repository,
+      board,
       issueByNumber: _.keyBy(issues, 'number'),
       issuesByCardId: _.groupBy(issues, (issue) =>
         extractCardIdFromBody(issue.body, sails.config.session.secret),

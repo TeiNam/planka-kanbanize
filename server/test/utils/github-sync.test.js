@@ -360,6 +360,22 @@ describe('github-sync', () => {
       ).to.equal(false);
     });
 
+    it('이름이 같아도 저장소 id 가 다르면(이름 재사용 뒤 다시 연결) 다른 저장소다', () => {
+      const relinked = { ...board, githubRepositoryId: '2' };
+
+      expect(
+        needsSync({
+          card: card(syncedIssue({ repositoryId: '1', pending: true })),
+          list: taskList,
+          board: relinked,
+        }),
+      ).to.equal(false);
+      // id 를 모르는 쪽이 있으면(이전 버전 카드·보드) 이름으로만 본다
+      expect(
+        needsSync({ card: card(syncedIssue({ pending: true })), list: taskList, board: relinked }),
+      ).to.equal(true);
+    });
+
     it('반영 대기·내용 변경·리스트와 다른 상태면 맞춘다', () => {
       expect(
         needsSync({ card: card(syncedIssue({ pending: true })), list: taskList, board }),

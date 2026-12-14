@@ -119,6 +119,11 @@
  *               type: string
  *               description: Repository of the issue (owner/repo)
  *               example: octocat/hello-world
+ *             repositoryId:
+ *               type: string
+ *               nullable: true
+ *               description: GitHub id of the repository (a name can be reused by another repository)
+ *               example: "1296269"
  *             number:
  *               type: number
  *               description: Issue number

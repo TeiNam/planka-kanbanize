@@ -235,6 +235,14 @@ const pickOriginalIssue = (issues, cardCreatedAt) => {
   }, null);
 };
 
+// 저장소 이름은 다른 저장소가 다시 쓸 수 있어(지우거나 옮긴 뒤 같은 이름으로 새로 만듦), 카드와 보드가 모두
+// 저장소 id 를 알면 id 도 같아야 같은 저장소다. 한쪽이라도 모르면(이전 버전에서 저장) 이름으로만 본다.
+const isSameRepository = (githubIssue, board) =>
+  githubIssue.repository === board.githubRepository &&
+  (!githubIssue.repositoryId ||
+    !board.githubRepositoryId ||
+    String(githubIssue.repositoryId) === String(board.githubRepositoryId));
+
 // 주기 작업에서 GitHub 를 부르거나 카드를 바꿀 일이 있는 카드만 고른다(나머지는 읽지도 않는다).
 // 받아온 이슈는 저장된 것보다 새롭고 상태가 다를 때만 의미가 있다(내용은 Planka → GitHub 한 방향).
 const needsSync = ({ card, list, board, remoteIssue }) => {
@@ -244,7 +252,7 @@ const needsSync = ({ card, list, board, remoteIssue }) => {
     return isCreatedAfterLink(card, board);
   }
 
-  if (githubIssue.repository !== board.githubRepository) {
+  if (!isSameRepository(githubIssue, board)) {
     return false;
   }
 
@@ -319,6 +327,7 @@ module.exports = {
   isStaleIssue,
   isCreatedAfterLink,
   pickOriginalIssue,
+  isSameRepository,
   needsSync,
   getRepositorySyncError,
   isBlockingSyncError,

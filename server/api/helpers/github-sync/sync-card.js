@@ -19,6 +19,7 @@ const {
   isStaleIssue,
   isCreatedAfterLink,
   pickOriginalIssue,
+  isSameRepository,
   getRepositorySyncError,
   isBlockingSyncError,
   isSameLink,
@@ -123,6 +124,7 @@ const ingestRemoteIssue = async (card, { board, repository, remoteIssue, desired
     // 우리가 만든 이슈는 열린 채로 시작하므로, 그 뒤 GitHub 에서 바뀐 상태는 다른 변경처럼 반영 대기로 받는다.
     const createdIssue = {
       repository,
+      repositoryId: board.githubRepositoryId || null,
       number: remoteIssue.number,
       state: IssueStates.OPEN,
       pending: false,
@@ -177,6 +179,7 @@ const createIssueIfMissing = async (card, context) => {
 
   return saveGithubIssue(card, {
     repository,
+    repositoryId: board.githubRepositoryId || null,
     number: issue.number,
     state: IssueStates.OPEN,
     pending: false,
@@ -328,8 +331,9 @@ const syncCard = async ({
 
   const repository = board.githubRepository;
 
-  // 다른 저장소의 이슈(보드를 옮겼거나 연결을 바꾼 경우)는 링크만 남기고 건드리지 않는다
-  if (card.githubIssue && card.githubIssue.repository !== repository) {
+  // 다른 저장소의 이슈(보드를 옮겼거나, 연결을 바꿨거나, 같은 이름의 다른 저장소로 다시 연결한 경우)는
+  // 링크만 남기고 건드리지 않는다
+  if (card.githubIssue && !isSameRepository(card.githubIssue, board)) {
     return card;
   }
 
