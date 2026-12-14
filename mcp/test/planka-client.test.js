@@ -284,6 +284,48 @@ describe('createPlankaClient', () => {
     });
   });
 
+  it('쓰기 요청이 5xx 를 받으면(게이트웨이 시간 초과 등) 처리됐을 수 있다고 알리고, 읽기·4xx 는 알리지 않는다', async () => {
+    const respondWith = (status) =>
+      createPlankaClient({
+        baseUrl: 'http://planka:1337',
+        apiKey: API_KEY,
+        fetchImpl: async () => jsonResponse(status, { code: 'E', message: 'Upstream failed' }),
+      });
+    const createCard = (client) =>
+      client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } });
+
+    await assert.rejects(createCard(respondWith(504)), (error) => {
+      assert.equal(error.status, 504);
+      assert.match(error.message, /Upstream failed\. The request may have been applied/);
+      return true;
+    });
+    await assert.rejects(createCard(respondWith(500)), /may have been applied/);
+    await assert.rejects(respondWith(504).request('GET', '/api/projects'), (error) => {
+      assert.doesNotMatch(error.message, /may have been applied/);
+      return true;
+    });
+    await assert.rejects(createCard(respondWith(422)), (error) => {
+      assert.doesNotMatch(error.message, /may have been applied/);
+      return true;
+    });
+  });
+
+  it('아주 깊이 중첩된 응답도 키를 가리며 돌려준다(스택을 넘기지 않는다)', async () => {
+    const depth = 20000;
+    const text = `{"echo":"${API_KEY}","deep":${'['.repeat(depth)}${']'.repeat(depth)}}`;
+    const client = createPlankaClient({
+      baseUrl: 'http://planka:1337',
+      apiKey: API_KEY,
+      fetchImpl: async () =>
+        new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    });
+
+    const result = await client.request('POST', '/api/lists/1/cards', { body: { name: 'A' } });
+
+    assert.equal(result.echo, '[REDACTED]');
+    assert.ok(Array.isArray(result.deep));
+  });
+
   it('호출한 쪽 신호로 진행 중인 요청을 끊을 수 있다(제한 시간과 함께 건다)', async () => {
     const controller = new AbortController();
     let sentSignal;

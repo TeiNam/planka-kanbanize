@@ -478,6 +478,39 @@ describe('registerTools', () => {
     assert.ok(elapsed < 2500, `${elapsed}ms`);
   });
 
+  it('planka_create_card 의 이슈 대기 마감은 보드 확인 조회부터 센다', async () => {
+    // 실제 시간으로 잰다: bootstrap 조회가 3초 걸리고, 대기 상한은 1.5초다
+    const client = createFakeClient({
+      ...LINKED_CARD_ROUTES,
+      'GET /api/bootstrap': ({ signal }) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve({ item: { isGithubSyncEnabled: true } }), 3000);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          });
+        }),
+    });
+    const realClock = {
+      now: Date.now,
+      sleep: (ms) =>
+        new Promise((resolve) => {
+          setTimeout(resolve, ms);
+        }),
+    };
+    const mcpClient = await connect(client, { githubWaitMs: 1500, clock: realClock });
+    const startedAt = Date.now();
+
+    const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: 'A' });
+    const elapsed = Date.now() - startedAt;
+
+    assert.equal(data.card.id, '100');
+    assert.equal(data.githubIssue, null);
+    assert.match(data.note, /not created yet/);
+    assert.match(data.note, /GET \/api\/cards\/100/);
+    assert.ok(elapsed < 2500, `${elapsed}ms`);
+  });
+
   it('planka_update_card 는 위치 없이 옮기면 옮길 리스트 맨 위(자기 자신 제외)로 보낸다', async () => {
     const client = createFakeClient({
       'GET /api/lists/20': {
