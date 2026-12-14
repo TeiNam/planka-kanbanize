@@ -146,7 +146,7 @@ describe('helpers/github-sync/sync-board', () => {
     expect((await reloadBoard(fixture)).githubSyncedAt).to.not.equal(null);
   });
 
-  it('번호가 같은 이슈를 해당 카드에, 표식 이슈를 이슈 없는 카드에 넘긴다', async () => {
+  it('번호가 같은 이슈는 해당 카드에 넘기고, 이슈 없는 카드는 표식으로 찾아 묶는다', async () => {
     const fixture = await createFixture();
     const linkedCard = await createLinkedCard(fixture, fixture.task);
     github.remoteChange(linkedCard.githubIssue.number, {
@@ -215,6 +215,54 @@ describe('helpers/github-sync/sync-board', () => {
     expect((await Card.qm.getOneById(card.id)).githubIssue.number).to.equal(original.number);
     expect(copy.number).to.be.above(original.number);
     expect(github.writes()).to.not.include('createIssue');
+  });
+
+  it('이슈 없는 카드는 이번 조회 구간 밖의 원본 이슈도 찾아 묶는다(구간 안의 복사본에 묶지 않음)', async () => {
+    const now = Date.now();
+    const fixture = await createFixture({ linkedAt: now - 3 * HOUR_MS, syncedAt: now });
+    // 모델의 beforeCreate 가 createdAt 을 지금으로 덮어써서, 만든 뒤 두 시간 전으로 바꾼다
+    const { card } = await Card.qm.updateOne((await createCard(fixture, fixture.task)).id, {
+      createdAt: new Date(now - 2 * HOUR_MS).toISOString(),
+    });
+    // 만들기 응답을 못 받은 원본은 한 시간 전에 마지막으로 바뀌어 이번 조회 구간(마지막 조회 − 5분) 밖이다
+    const original = await github.createIssue('o/r', { title: '카드', body: signedBody(card.id) });
+    github.remoteChange(
+      original.number,
+      { created_at: new Date(now - 2 * HOUR_MS + 1000).toISOString() },
+      new Date(now - HOUR_MS).toISOString(),
+    );
+    // 누군가 표식을 복사해 방금 새 이슈를 만들었다
+    const copy = await github.createIssue('o/r', { title: '복사', body: signedBody(card.id) });
+    github.calls.length = 0;
+
+    await syncBoard(fixture);
+
+    expect((await Card.qm.getOneById(card.id)).githubIssue.number).to.equal(original.number);
+    expect(copy.number).to.be.above(original.number);
+    expect(github.writes()).to.not.include('createIssue');
+  });
+
+  it('이슈를 만들 권한이 없으면(403) 이번 주기 남은 카드는 만들려 하지 않는다(카드마다 표식 검색·생성을 되풀이하지 않게)', async () => {
+    const fixture = await createFixture();
+    await createCard(fixture, fixture.task);
+    await createCard(fixture, fixture.task);
+    github.createIssue = async (repository, { title, body }) => {
+      github.calls.push({ method: 'createIssue', repository, title, body });
+      throw new GithubApiError({
+        method: 'POST',
+        path: '/repos/o/r/issues',
+        status: 403,
+        isRateLimited: false,
+      });
+    };
+
+    const result = await syncBoard(fixture);
+    const count = (name) => github.methods().filter((method) => method === name).length;
+
+    expect(count('createIssue')).to.equal(1);
+    // 주기 목록 1번 + 첫 카드의 표식 검색 1번
+    expect(count('listIssuesSince')).to.equal(2);
+    expect(result.isCompleted).to.equal(true);
   });
 
   it('다시 연결한 뒤 첫 조회는 카드가 마지막으로 본 시각까지 거슬러 본다', async () => {

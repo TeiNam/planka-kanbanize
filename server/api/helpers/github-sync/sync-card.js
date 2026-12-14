@@ -188,9 +188,9 @@ const findCreatedIssue = async (card, { repository, client }) => {
 };
 
 const createIssueIfMissing = async (card, context) => {
-  const { board, repository, client } = context;
+  const { board, repository, client, canCreateIssue } = context;
 
-  if (card.githubIssue || !isCreatedAfterLink(card, board)) {
+  if (card.githubIssue || !isCreatedAfterLink(card, board) || !canCreateIssue) {
     return card;
   }
 
@@ -204,7 +204,21 @@ const createIssueIfMissing = async (card, context) => {
     return card;
   }
 
-  const issue = await client.createIssue(repository, buildIssueContent(card));
+  let issue;
+
+  try {
+    issue = await client.createIssue(repository, buildIssueContent(card));
+  } catch (error) {
+    // 쓰기 권한이 없는 토큰이면 카드마다 같은 실패가 되풀이되므로, 건너뛰지 않고 주기 작업에 알린다
+    if (error instanceof GithubApiError && error.status === 403 && !error.isRateLimited) {
+      throw Object.assign(new Error(`이슈를 만들 권한이 없음: ${error.message}`), {
+        cause: error,
+        isIssueCreationForbidden: true,
+      });
+    }
+
+    throw error;
+  }
 
   return saveGithubIssue(card, {
     repository,
@@ -344,6 +358,7 @@ const syncCard = async ({
   remoteIssue,
   isRepositoryChecked,
   isIssueStateKnown,
+  canCreateIssue,
 }) => {
   let card = await Card.qm.getOneById(cardId);
 
@@ -385,6 +400,7 @@ const syncCard = async ({
     desiredState: getDesiredIssueState(list.type),
     canWrite: createWriteCheck({ board, client, isRepositoryChecked }),
     isIssueStateKnown,
+    canCreateIssue,
   };
 
   try {
@@ -451,6 +467,10 @@ module.exports = {
       defaultsTo: false,
     },
     isIssueStateKnown: {
+      type: 'boolean',
+      defaultsTo: true,
+    },
+    canCreateIssue: {
       type: 'boolean',
       defaultsTo: true,
     },
