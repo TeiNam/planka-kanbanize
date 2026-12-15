@@ -173,7 +173,7 @@ const CalendarWeekGrid = React.memo(
           ))}
         </div>
 
-        <div className={styles.timeScroll}>
+        <div className={styles.timeScroll} data-time-scroll>
           <div ref={bodyRef} className={styles.timeBody}>
             <div className={styles.hourLabels} aria-hidden="true">
               {hours.map((hour) => (
@@ -193,7 +193,7 @@ const CalendarWeekGrid = React.memo(
                 timedItems={timedItemsByDateKey[cell.date] || []}
                 timeRange={timeRange}
                 nowTop={cell.date === todayKey ? nowTop : null}
-                activeHourIndex={activeHourIndex}
+                activeHourIndex={Math.min(activeHourIndex, hours.length - 1)}
                 language={language}
                 canCreateEvent={canCreateEvent}
                 onNavigate={handleNavigate}

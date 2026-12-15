@@ -227,10 +227,16 @@ export const moveTimedEvent = ({ startAt, endAt }, { dayDelta, minuteDelta }, ra
   }
 
   const startMinute = start.getHours() * MINUTES_PER_HOUR + start.getMinutes();
+  // 시작은 범위 끝보다 앞이어야 보인다 — 길이 0·짧은 일정도 범위 끝에서 한 칸(15분) 앞까지만.
+  // 이미 그보다 늦게 있는 일정은 아래로 밀지 않을 뿐 제자리에 둔다
+  const latestStartMinute = Math.max(
+    rangeEndMinute - Math.max(durationMinutes, SNAP_MINUTES),
+    startMinute,
+  );
   const nextStartMinute = clampNumber(
     startMinute + snapMinutes(minuteDelta),
     rangeStartMinute,
-    rangeEndMinute - durationMinutes,
+    latestStartMinute,
   );
 
   // 현지 날짜로 하루씩 옮긴다(서머타임에도 날짜가 밀리지 않게). 분이 60을 넘으면 Date 가 시로 올린다
@@ -266,11 +272,19 @@ export const resizeTimedEvent = ({ startAt, endAt }, minuteDelta, range) => {
     range.endHour,
   ).getTime();
 
+  const unchanged = { startAt: start.toISOString(), endAt: new Date(endAt).toISOString() };
+  const snappedDelta = snapMinutes(minuteDelta);
+
+  // 맞춤 결과가 0 이거나, 최소 길이를 채우면 범위를 넘는 경우(범위 끝에 붙은 짧은 일정)는 그대로 둔다
+  if (snappedDelta === 0 || minEnd > rangeEnd) {
+    return unchanged;
+  }
+
   const nextEnd = clampNumber(
-    new Date(endAt).getTime() + snapMinutes(minuteDelta) * MS_PER_MINUTE,
+    new Date(endAt).getTime() + snappedDelta * MS_PER_MINUTE,
     minEnd,
-    Math.max(rangeEnd, minEnd),
+    rangeEnd,
   );
 
-  return { startAt: start.toISOString(), endAt: new Date(nextEnd).toISOString() };
+  return { ...unchanged, endAt: new Date(nextEnd).toISOString() };
 };

@@ -230,6 +230,30 @@ describe('끌어 옮기기·늘이기', () => {
     });
   });
 
+  it('맞춤 결과 이동량이 0 이면 늘이기는 그대로다', () => {
+    const zero = { startAt: at(16, 10), endAt: at(16, 10) };
+
+    expect(week.resizeTimedEvent(zero, 5, range)).toEqual(zero);
+  });
+
+  it('범위 끝에 붙은 짧은 일정은 최소 길이 때문에 범위를 넘지 않는다', () => {
+    const short = { startAt: at(16, 22, 50), endAt: at(16, 23) };
+
+    expect(week.resizeTimedEvent(short, 30, range)).toEqual(short);
+  });
+
+  it('범위 끝이 24시여도 옮긴 일정은 그날 안에서 시작한다', () => {
+    const lateZero = { startAt: at(19, 23, 45), endAt: at(19, 23, 45) };
+
+    expect(
+      week.moveTimedEvent(
+        lateZero,
+        { dayDelta: 0, minuteDelta: 15 },
+        { startHour: 0, endHour: 24 },
+      ),
+    ).toEqual(lateZero);
+  });
+
   it('늘이면 범위 끝에서 멈춘다', () => {
     expect(week.resizeTimedEvent({ startAt: at(16, 10), endAt: at(16, 11) }, 1000, range)).toEqual({
       startAt: at(16, 10),

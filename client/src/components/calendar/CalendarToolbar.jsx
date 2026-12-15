@@ -34,10 +34,13 @@ const CalendarToolbar = React.memo(
             month: 'long',
             day: 'numeric',
           }).formatRange(first, last),
-          yearTitle: new Intl.DateTimeFormat(language, {
-            ...UTC_DATE_FORMAT,
-            year: 'numeric',
-          }).format(first),
+          // 해를 넘는 주는 Intl 이 범위 안에 두 해를 모두 쓰므로 따로 쓰지 않는다
+          yearTitle:
+            first.getUTCFullYear() === last.getUTCFullYear()
+              ? new Intl.DateTimeFormat(language, { ...UTC_DATE_FORMAT, year: 'numeric' }).format(
+                  first,
+                )
+              : null,
         };
       }
 
@@ -53,7 +56,7 @@ const CalendarToolbar = React.memo(
       <div className={styles.toolbar}>
         <h2 className={styles.title} aria-live="polite">
           <span className={styles.month}>{mainTitle}</span>
-          <span className={styles.year}>{yearTitle}</span>
+          {yearTitle && <span className={styles.year}>{yearTitle}</span>}
         </h2>
 
         <div className={styles.controls}>

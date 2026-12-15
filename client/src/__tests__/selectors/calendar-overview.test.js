@@ -51,6 +51,19 @@ const addEvent = (session, id, projectId, startAt) =>
   });
 
 describe('selectCalendarProjectsForCurrentUser', () => {
+  it('프로젝트의 표시 시간 범위를 함께 준다(전체 캘린더 범위 합치기)', () => {
+    const session = orm.session(orm.getEmptyState());
+    session.User.create({ id: 'u1', name: 'Member', role: 'boardUser' });
+    session.User.create({ id: 'owner', name: 'Owner', role: 'projectOwner' });
+    addOwnedProject(session, 'p1', 'Night', 'owner');
+    session.Project.withId('p1').update({ calendarStartHour: 0, calendarEndHour: 24 });
+    addMembership(session, 'b-p1', 'p1', 'u1');
+
+    const [project] = selectCalendarProjectsForCurrentUser(toState(session, 'u1', Paths.CALENDAR));
+
+    expect(project).toMatchObject({ calendarStartHour: 0, calendarEndHour: 24 });
+  });
+
   it('볼 수 있는 프로젝트를 이름→id 순으로 늘어놓고 그 순서로 색을 매긴다', () => {
     const session = orm.session(orm.getEmptyState());
     session.User.create({ id: 'u1', name: 'Member', role: 'boardUser' });

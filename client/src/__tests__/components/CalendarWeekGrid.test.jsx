@@ -235,6 +235,33 @@ describe('CalendarWeekGrid', () => {
     expect(JSON.parse(getByTestId('event-popup').textContent).defaultStartTime).toBe('10:00');
   });
 
+  it('표시 범위가 줄어도 날짜 열마다 키보드 진입점이 남는다', () => {
+    const props = {
+      days: DAYS,
+      calendarEvents: [],
+      dueDatesByDateKey: {},
+      holidaysByDateKey: {},
+      language: 'en',
+      canCreateEvent: true,
+    };
+    const { getByRole, container, rerender } = render(
+      // eslint-disable-next-line react/jsx-props-no-spreading
+      <CalendarWeekGrid {...props} timeRange={{ startHour: 6, endHour: 23 }} />,
+    );
+
+    const start = getByRole('button', { name: /December 16.*06:00/ });
+    for (let i = 0; i < 16; i += 1) {
+      fireEvent.keyDown(document.activeElement === document.body ? start : document.activeElement, {
+        key: 'ArrowDown',
+      });
+    }
+
+    // eslint-disable-next-line react/jsx-props-no-spreading
+    rerender(<CalendarWeekGrid {...props} timeRange={{ startHour: 9, endHour: 19 }} />);
+
+    expect(container.querySelectorAll('[data-slot][tabindex="0"]')).toHaveLength(7);
+  });
+
   it('만들기 권한이 없으면 칸을 눌러도 아무것도 열리지 않는다', () => {
     const { queryByRole, queryByTestId } = renderGrid({ canCreateEvent: false });
 
@@ -378,6 +405,75 @@ describe('CalendarWeekGrid', () => {
       drag(blockOf(getByText, '읽기 전용'), { dy: 48 });
       drag(blockOf(getByText, '이른 시작'), { dy: 48 });
 
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it('포인터는 끌기가 시작될 때만 잡는다(클릭이 안쪽 수정 버튼에 닿게)', () => {
+      const capture = jest.fn();
+      HTMLElement.prototype.setPointerCapture = capture;
+
+      try {
+        const { getByText } = renderGrid({
+          calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+        });
+        const block = blockOf(getByText, '디자인 리뷰');
+
+        drag(block, { dy: 1 });
+        expect(capture).not.toHaveBeenCalled();
+
+        drag(block, { dy: 48 });
+        expect(capture).toHaveBeenCalledTimes(1);
+      } finally {
+        delete HTMLElement.prototype.setPointerCapture;
+      }
+    });
+
+    it('끄는 동안 시간 칸을 스크롤하면 그만큼 더해 저장한다', () => {
+      const { getByText, container } = renderGrid({
+        calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+      });
+      const block = blockOf(getByText, '디자인 리뷰');
+      const scroller = container.querySelector('[data-time-scroll]');
+      let scrollTop = 0;
+      Object.defineProperty(scroller, 'scrollTop', { get: () => scrollTop, configurable: true });
+
+      fireEvent.pointerDown(block, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+      scrollTop = 96;
+      fireEvent.pointerMove(block, { pointerId: 1, clientX: 10, clientY: 22 });
+      fireEvent.pointerUp(block, { pointerId: 1, clientX: 10, clientY: 22 });
+
+      expect(mockDispatch.mock.calls[0][0].payload.data).toEqual({
+        startAt: localIso(16, 12, 15),
+        endAt: localIso(16, 13, 15),
+      });
+    });
+
+    it('끄는 도중 일정을 더는 끌 수 없게 되어도 놓으면 미리보기가 사라진다', () => {
+      const event = timedEvent('e1', '디자인 리뷰', 16, 10, 11);
+      const { getByText, queryByTestId, rerender } = renderGrid({ calendarEvents: [event] });
+      const block = blockOf(getByText, '디자인 리뷰');
+
+      fireEvent.pointerDown(block, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(block, { pointerId: 1, clientX: 10, clientY: 58 });
+
+      rerender(
+        <CalendarWeekGrid
+          days={DAYS}
+          calendarEvents={[{ ...event, isEditable: false }]}
+          dueDatesByDateKey={{}}
+          holidaysByDateKey={{}}
+          timeRange={{ startHour: 9, endHour: 19 }}
+          language="en"
+          canCreateEvent
+        />,
+      );
+      fireEvent.pointerUp(blockOf(getByText, '디자인 리뷰'), {
+        pointerId: 1,
+        clientX: 10,
+        clientY: 58,
+      });
+
+      expect(queryByTestId('drag-preview-time')).toBeNull();
       expect(mockDispatch).not.toHaveBeenCalled();
     });
 

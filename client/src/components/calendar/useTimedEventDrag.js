@@ -38,6 +38,13 @@ const useTimedEventDrag = ({ event, isDraggable, dayIndex, timeRange, onDrop }) 
 
   const isPreviewing = !!preview;
 
+  // 끄는 도중 원격 변경으로 끌 수 없게 되면 끌기를 버린다(저장하지 않고 미리보기도 지운다)
+  useEffect(() => {
+    if (!isDraggable) {
+      reset();
+    }
+  }, [isDraggable, reset]);
+
   useEffect(() => {
     if (!isPreviewing) {
       return undefined;
@@ -65,21 +72,20 @@ const useTimedEventDrag = ({ event, isDraggable, dayIndex, timeRange, onDrop }) 
 
       const { currentTarget } = pointerEvent;
       const column = currentTarget.parentElement;
+      const scroller = currentTarget.closest('[data-time-scroll]');
 
       dragRef.current = {
         pointerId: pointerEvent.pointerId,
         mode: pointerEvent.target.closest('[data-resize-handle]') ? 'resize' : 'move',
         originX: pointerEvent.clientX,
         originY: pointerEvent.clientY,
+        scroller,
+        originScrollTop: scroller ? scroller.scrollTop : 0,
         columnWidth: column ? column.getBoundingClientRect().width : 0,
         isDragging: false,
         isCancelled: false,
         preview: null,
       };
-
-      if (currentTarget.setPointerCapture) {
-        currentTarget.setPointerCapture(pointerEvent.pointerId);
-      }
     },
     [isDraggable],
   );
@@ -93,10 +99,18 @@ const useTimedEventDrag = ({ event, isDraggable, dayIndex, timeRange, onDrop }) 
       }
 
       const dx = pointerEvent.clientX - drag.originX;
-      const dy = pointerEvent.clientY - drag.originY;
+      // 끄는 동안 시간 칸을 스크롤한 만큼도 세로 이동으로 친다
+      const scrolled = drag.scroller ? drag.scroller.scrollTop - drag.originScrollTop : 0;
+      const dy = pointerEvent.clientY - drag.originY + scrolled;
 
       if (!drag.isDragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) {
         return;
+      }
+
+      // 포인터는 끌기가 시작될 때 잡는다. 누르자마자 잡으면 클릭이 이 블록으로 가서
+      // 안쪽 수정 팝업 트리거에 닿지 않는다
+      if (!drag.isDragging && pointerEvent.currentTarget.setPointerCapture) {
+        pointerEvent.currentTarget.setPointerCapture(drag.pointerId);
       }
 
       const minuteDelta = (dy / HOUR_HEIGHT_PX) * MINUTES_PER_HOUR;
