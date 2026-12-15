@@ -163,6 +163,19 @@ const getByListIds = async (listIds, { sort = ['position', 'id'] } = {}) =>
     { sort },
   );
 
+// startAt ≤ dueDate < endAt (ISO 문자열). 캘린더가 기간 안 마감일 카드를 DB 에서 거를 때 쓴다.
+const getByListIdsAndDueDateRange = (listIds, { startAt, endAt }) =>
+  defaultFind(
+    {
+      listId: listIds,
+      dueDate: {
+        '>=': startAt,
+        '<': endAt,
+      },
+    },
+    { sort: ['dueDate', 'id'] },
+  );
+
 const getOneById = (id, { listId } = {}) => {
   const criteria = {
     id,
@@ -239,6 +252,7 @@ module.exports = {
   getByListId,
   getByEndlessListId,
   getByListIds,
+  getByListIdsAndDueDateRange,
   getOneById,
   update,
   updateOne,
