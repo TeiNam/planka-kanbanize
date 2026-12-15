@@ -10,6 +10,7 @@ const {
   createFixture,
   skipUnlessPostgres,
 } = require('../../fixtures/github-sync');
+const { getAccessibleAttachment } = require('../../../utils/wiki-access');
 
 const MAX_HTML_BYTES = 5242880;
 
@@ -126,6 +127,29 @@ describe('controllers/wiki-page-html-attachments', () => {
 
     expect(response.status).to.equal(422);
     expect(response.body.message).to.equal('Body too large');
+  });
+
+  it('html with a NUL character is rejected with 422 Invalid HTML file', async () => {
+    const response = await uploadHtml(author, '<p>a\u0000b</p>');
+
+    expect(response.status).to.equal(422);
+    expect(response.body.message).to.equal('Invalid HTML file');
+
+    const page = await createHtmlPage(author);
+    const replaced = await replaceHtml(author, page.id, '<p>\u0000</p>', 1);
+
+    expect(replaced.status).to.equal(422);
+    expect(replaced.body.message).to.equal('Invalid HTML file');
+  });
+
+  it('attachment access lookup does not load the page body', async () => {
+    const page = await createHtmlPage(author);
+    const attachment = await createAttachment(author, page.id);
+    const access = await getAccessibleAttachment(attachment.id, other.user);
+
+    expect(access.attachment.id).to.equal(attachment.id);
+    expect(access.page.id).to.equal(page.id);
+    expect(access.page).to.not.have.property('body');
   });
 
   it('non member cannot upload html page (404)', async () => {

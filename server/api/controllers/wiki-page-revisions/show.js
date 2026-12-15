@@ -71,18 +71,22 @@ module.exports = {
       throw Errors.REVISION_NOT_FOUND;
     }
 
-    await getAccessiblePage(revision.wikiPageId, this.req.currentUser);
+    const { page } = await getAccessiblePage(revision.wikiPageId, this.req.currentUser);
 
+    // 판에는 종류가 없다(문서 종류는 바뀌지 않음) -> 문서의 종류를 싣는다
     return {
-      item: _.pick(revision, [
-        'id',
-        'version',
-        'title',
-        'body',
-        'userId',
-        'createdAt',
-        'wikiPageId',
-      ]),
+      item: {
+        ..._.pick(revision, [
+          'id',
+          'version',
+          'title',
+          'body',
+          'userId',
+          'createdAt',
+          'wikiPageId',
+        ]),
+        type: page.type,
+      },
     };
   },
 };

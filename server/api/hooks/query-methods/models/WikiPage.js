@@ -11,12 +11,16 @@ const getByProjectId = (projectId) =>
 
 const getOneById = async (id) => (await WikiPage.findOne({ id })) || null;
 
-const getByIds = (ids) => WikiPage.find({ id: ids }).sort('id');
+// 권한 확인처럼 본문이 필요 없는 곳용
+const getOneSummaryById = async (id) =>
+  (await WikiPage.findOne({ where: { id }, omit: ['body'] })) || null;
 
-const getChildrenCount = (id) => WikiPage.count({ parentId: id });
+const getByIds = (ids) => WikiPage.find({ where: { id: ids }, omit: ['body'] }).sort('id');
 
 // db: 트랜잭션 연결(선택)
 const withDb = (query, db) => (db ? query.usingConnection(db) : query);
+
+const getChildrenCount = (id, db) => withDb(WikiPage.count({ parentId: id }), db);
 
 const createOne = (values, db) => withDb(WikiPage.create({ ...values }).fetch(), db);
 
@@ -24,14 +28,22 @@ const createOne = (values, db) => withDb(WikiPage.create({ ...values }).fetch(),
 const updateOne = async (criteria, values, db) =>
   (await withDb(WikiPage.updateOne(criteria).set({ ...values }), db)) || null;
 
-const deleteOne = async (id) => (await WikiPage.destroyOne({ id })) || null;
+const deleteOne = async (id, db) => (await withDb(WikiPage.destroyOne({ id }), db)) || null;
+
+// 하위 만들기·옮기기와 삭제를 직렬화하려고 문서 행을 잠근다(트랜잭션 안에서만)
+const lockOneById = (id, db) =>
+  sails
+    .sendNativeQuery('SELECT NULL FROM wiki_page WHERE id = $1 FOR UPDATE', [id])
+    .usingConnection(db);
 
 module.exports = {
   getByProjectId,
   getOneById,
+  getOneSummaryById,
   getByIds,
   getChildrenCount,
   createOne,
   updateOne,
   deleteOne,
+  lockOneById,
 };

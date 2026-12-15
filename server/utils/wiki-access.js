@@ -3,8 +3,9 @@
  * 멤버가 아니면 문서가 있다는 사실도 숨기려고 같은 not found 로 던진다.
  */
 
-const getAccessiblePage = async (id, user) => {
-  const page = await WikiPage.qm.getOneById(id);
+// getPage: 문서를 읽는 함수(본문이 필요 없으면 getOneSummaryById)
+const getAccessiblePage = async (id, user, getPage = WikiPage.qm.getOneById) => {
+  const page = await getPage(id);
 
   if (!page) {
     throw { wikiPageNotFound: 'Wiki page not found' };
@@ -22,7 +23,7 @@ const getAccessiblePage = async (id, user) => {
   return { page, project, isManager };
 };
 
-// 첨부와 그 문서·접근 정보. 없거나 멤버가 아니면 attachmentNotFound
+// 첨부와 그 문서(본문 없이)·접근 정보. 없거나 멤버가 아니면 attachmentNotFound
 const getAccessibleAttachment = async (id, user) => {
   const attachment = await WikiPageAttachment.qm.getOneById(id);
 
@@ -31,7 +32,11 @@ const getAccessibleAttachment = async (id, user) => {
   }
 
   try {
-    const access = await getAccessiblePage(attachment.wikiPageId, user);
+    const access = await getAccessiblePage(
+      attachment.wikiPageId,
+      user,
+      WikiPage.qm.getOneSummaryById,
+    );
     return { attachment, ...access };
   } catch (error) {
     throw error.wikiPageNotFound ? { attachmentNotFound: 'Attachment not found' } : error;

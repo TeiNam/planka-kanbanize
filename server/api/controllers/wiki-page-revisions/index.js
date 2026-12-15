@@ -75,9 +75,10 @@ module.exports = {
     );
 
     return {
-      items: revisions.map((revision) =>
-        _.pick(revision, ['id', 'version', 'title', 'userId', 'createdAt']),
-      ),
+      items: revisions.map((revision) => ({
+        ..._.pick(revision, ['id', 'version', 'title', 'userId', 'createdAt']),
+        type: page.type,
+      })),
       included: {
         users: sails.helpers.users.presentMany(users, currentUser),
       },

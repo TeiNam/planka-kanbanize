@@ -431,6 +431,82 @@ describe('controllers/wiki-pages', () => {
     expect(page).to.include({ body: 'A', version: 2, isArchived: false });
   });
 
+  it('revision list and detail carry the page type', async () => {
+    const id = await createdBy(author, { body: 'md' });
+    const list = await api('get', other, `/api/wiki-pages/${id}/revisions`);
+
+    expect(list.body.items[0]).to.include({ version: 1, type: 'markdown' });
+
+    const shown = await api('get', other, `/api/wiki-page-revisions/${list.body.items[0].id}`);
+
+    expect(shown.body.item).to.include({ type: 'markdown', body: 'md' });
+  });
+
+  it('getByIds and getOneSummaryById return no body', async () => {
+    const id = await createdBy(author, { body: '큰 본문' });
+
+    const [page] = await WikiPage.qm.getByIds([id]);
+    const summary = await WikiPage.qm.getOneSummaryById(id);
+
+    expect(page.id).to.equal(id);
+    expect(page).to.not.have.property('body');
+    expect(summary).to.include({ id, version: 1 });
+    expect(summary).to.not.have.property('body');
+  });
+
+  it('child created between the children check and the delete survives', async () => {
+    const parentId = await createdBy(author, { title: '부모' });
+    const savedGetAttachments = WikiPageAttachment.qm.getByWikiPageId;
+    let childId;
+
+    // 하위 검사와 실제 삭제 사이에 다른 요청이 하위 문서를 만든 상황을 흉내 낸다
+    WikiPageAttachment.qm.getByWikiPageId = async (wikiPageId) => {
+      if (!childId) {
+        const child = await WikiPage.qm.createOne({
+          projectId: fixture.project.id,
+          parentId,
+          type: 'markdown',
+          title: '경쟁 하위',
+          body: '',
+          version: 1,
+          position: 65536,
+          creatorUserId: other.user.id,
+        });
+        childId = child.id;
+      }
+      return savedGetAttachments(wikiPageId);
+    };
+
+    let response;
+    try {
+      response = await api('delete', author, `/api/wiki-pages/${parentId}`);
+    } finally {
+      WikiPageAttachment.qm.getByWikiPageId = savedGetAttachments;
+    }
+
+    expect(response.status).to.equal(409);
+    expect(response.body.message).to.equal('Wiki page has children');
+    expect(await WikiPage.qm.getOneById(childId)).to.not.equal(null);
+    expect(await WikiPage.qm.getOneById(parentId)).to.not.equal(null);
+  });
+
+  it('concurrent delete of a parent and create of its child never loses the child', async () => {
+    const parentId = await createdBy(author, { title: '부모' });
+    const [deleted, created] = await Promise.all([
+      api('delete', author, `/api/wiki-pages/${parentId}`),
+      create(other, { title: '동시 하위', parentId }),
+    ]);
+
+    if (created.status === 200) {
+      expect(deleted.status).to.equal(409);
+      expect(await WikiPage.qm.getOneById(created.body.item.id)).to.not.equal(null);
+    } else {
+      expect(deleted.status).to.equal(200);
+      expect(created.status).to.equal(422);
+      expect(created.body.message).to.equal('Invalid parent');
+    }
+  });
+
   it('non member admin on an owned project gets 404', async () => {
     const ownerManager = await ProjectManager.create({
       projectId: otherFixture.project.id,

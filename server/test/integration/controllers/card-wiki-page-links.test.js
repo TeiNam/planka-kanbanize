@@ -125,6 +125,34 @@ describe('controllers/card-wiki-page-links', () => {
     expect(response.body.message).to.equal('Card and wiki page are in different projects');
   });
 
+  it('page from a project the requester is not in is hidden (404)', async () => {
+    const page = await createPage(manager, otherFixture.project);
+    const foreign = await createApiKeyUser('cwl-foreign');
+    await addMember(fixture.board, fixture.project, foreign, BoardMembership.Roles.EDITOR);
+
+    const response = await link(foreign, card.id, page.id);
+
+    expect(response.status).to.equal(404);
+    expect(response.body.message).to.equal('Wiki page not found');
+  });
+
+  it('page show leaves out cards that now live in another project', async () => {
+    const page = await createPage(editor);
+    await link(editor, card.id, page.id);
+    // 카드가 다른 프로젝트로 옮겨진 뒤 남은 연결(이동과 연결 생성이 겹친 경우)
+    const foreignCard = await createCard(otherFixture, otherFixture.backlog);
+    await CardWikiPageLink.qm.createOne({ cardId: foreignCard.id, wikiPageId: page.id });
+
+    await Promise.all(
+      [manager, editor].map(async (who) => {
+        const shown = await api('get', who, `/api/wiki-pages/${page.id}`);
+
+        expect(shown.body.included.cards.map(({ id }) => id)).to.deep.equal([card.id]);
+        expect(shown.body.included.cardLinks.map(({ cardId }) => cardId)).to.deep.equal([card.id]);
+      }),
+    );
+  });
+
   it('missing page returns 404 Wiki page not found', async () => {
     const response = await link(editor, card.id, '1');
 

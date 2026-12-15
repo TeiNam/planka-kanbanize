@@ -90,14 +90,23 @@ module.exports = {
     // 요청자가 볼 수 있는 보드의 카드와 그 연결만
     const links = await CardWikiPageLink.qm.getByWikiPageId(page.id);
     const allCards = await Card.qm.getByIds(_.uniq(links.map((link) => link.cardId)));
+    const boardIds = _.uniq(allCards.map((card) => card.boardId));
+    // 다른 프로젝트로 옮겨진 카드에 남은 연결은 관리자에게도 보이지 않게 한다
+    const projectBoards = (await Board.qm.getByIds(boardIds)).filter(
+      (board) => board.projectId === page.projectId,
+    );
     const memberships = isManager
       ? []
       : await BoardMembership.qm.getByBoardIdsAndUserId(
-          _.uniq(allCards.map((card) => card.boardId)),
+          projectBoards.map((board) => board.id),
           currentUser.id,
         );
-    const visibleBoardIds = new Set(memberships.map((membership) => membership.boardId));
-    const cards = allCards.filter((card) => isManager || visibleBoardIds.has(card.boardId));
+    const visibleBoardIds = new Set(
+      isManager
+        ? projectBoards.map((board) => board.id)
+        : memberships.map((membership) => membership.boardId),
+    );
+    const cards = allCards.filter((card) => visibleBoardIds.has(card.boardId));
     const visibleCardIds = new Set(cards.map((card) => card.id));
 
     return {

@@ -37,8 +37,9 @@ const updateOne = async (id, values) =>
   (await WikiPageAttachment.updateOne({ id }).set({ ...values })) || null;
 
 // 행을 지우고 UploadedFile 참조를 하나 줄인다(카드 첨부 deleteOne 과 같은 방식)
-const deleteOne = (id) =>
-  sails.getDatastore().transaction(async (db) => {
+// outerDb: 바깥 트랜잭션(선택). 없으면 자체 트랜잭션
+const deleteOne = (id, outerDb) => {
+  const run = async (db) => {
     const wikiPageAttachment = await WikiPageAttachment.destroyOne({ id }).usingConnection(db);
 
     if (!wikiPageAttachment) {
@@ -56,7 +57,10 @@ const deleteOne = (id) =>
       wikiPageAttachment,
       uploadedFile: queryResult.rows[0] && UploadedFile.qm.transformRowToModel(queryResult.rows[0]),
     };
-  });
+  };
+
+  return outerDb ? run(outerDb) : sails.getDatastore().transaction(run);
+};
 
 module.exports = {
   getByWikiPageId,

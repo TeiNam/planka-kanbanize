@@ -135,14 +135,20 @@ module.exports = {
       throw Errors.NOT_ENOUGH_RIGHTS;
     }
 
-    const wikiPage = await WikiPage.qm.getOneById(inputs.wikiPageId);
+    const wikiPage = await WikiPage.qm.getOneSummaryById(inputs.wikiPageId);
 
     if (!wikiPage) {
       throw Errors.WIKI_PAGE_NOT_FOUND;
     }
 
     if (wikiPage.projectId !== project.id) {
-      throw Errors.DIFFERENT_PROJECTS;
+      // 문서 프로젝트의 멤버가 아니면 존재를 숨긴다
+      const { isMember } = await sails.helpers.wikiPages.getAccess.with({
+        projectId: wikiPage.projectId,
+        user: currentUser,
+      });
+
+      throw isMember ? Errors.DIFFERENT_PROJECTS : Errors.WIKI_PAGE_NOT_FOUND;
     }
 
     const link = await sails.helpers.cardWikiPageLinks.createOne

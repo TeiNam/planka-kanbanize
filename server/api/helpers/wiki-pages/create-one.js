@@ -36,6 +36,11 @@ module.exports = {
     }
 
     const page = await sails.getDatastore().transaction(async (db) => {
+      // 부모 행을 잠가 부모 삭제와 직렬화한다. 그사이 지워졌으면 invalidParent(FK 500 대신)
+      if (parentId !== null && (await WikiPage.qm.lockOneById(parentId, db)).rowCount === 0) {
+        return null;
+      }
+
       const created = await WikiPage.qm.createOne(
         {
           projectId,
@@ -63,6 +68,10 @@ module.exports = {
 
       return created;
     });
+
+    if (!page) {
+      throw 'invalidParent';
+    }
 
     const project = await Project.qm.getOneById(projectId);
 

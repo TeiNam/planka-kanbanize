@@ -42,7 +42,14 @@ module.exports = {
         throw 'bodyTooLarge';
       }
 
-      return await fsPromises.readFile(file.fd, 'utf8');
+      const body = await fsPromises.readFile(file.fd, 'utf8');
+
+      // Postgres text 는 NUL 을 담지 못한다(그대로 두면 500)
+      if (body.includes('\u0000')) {
+        throw 'invalidHtmlFile';
+      }
+
+      return body;
     } finally {
       await rimraf(file.fd);
     }
