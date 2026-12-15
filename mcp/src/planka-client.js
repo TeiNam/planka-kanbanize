@@ -87,7 +87,7 @@ const parseBody = (text) => {
 // 요청 헤더를 되돌려주는 프록시·게이트웨이가 있어도 키가 도구 결과로 새지 않게 한다.
 // 원문의 JSON 이스케이프(\u005f 등)는 키를 숨기므로, 파싱한 값을 다시 직렬화한 글(문자열 값·객체 키가 도구 결과와
 // 같은 꼴로 적힌다)에서 가린다. 파싱은 깊이 제한이 없지만 직렬화는 아주 깊게 중첩된 값에서 스택을
-// 넘길 수 있다(Node 24 이하는 늘, Node 26 도 숫자 키가 있으면. RangeError 는 요청 쪽에서 알린다).
+// 넘길 수 있다(Node 24 이하는 늘, Node 25 이후도 값 모양에 따라. RangeError 는 요청 쪽에서 알린다).
 const redact = (value, secret) => {
   if (!secret || value === undefined || value === null) {
     return value;

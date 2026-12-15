@@ -36,7 +36,7 @@ const createFakeClient = (routes) => {
   };
 };
 
-// JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘길 수 있다(Node 24 이하는 늘, Node 26 도 숫자 키가 있으면)
+// JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘길 수 있다(Node 24 이하는 늘, Node 25 이후도 값 모양에 따라)
 const canStringify = (text) => {
   try {
     JSON.stringify(JSON.parse(text));
@@ -615,26 +615,30 @@ describe('registerTools', () => {
     assert.equal(data.comment.text, 'PR 올림');
   });
 
-  it('쓰기 도구는 성공 응답에 item 이 없으면(빈 2xx) 반영됐을 수 있다고 알린다(다시 보내 겹치지 않게)', async () => {
-    const mcpClient = await connect(
-      createFakeClient({
-        'GET /api/lists/10': EMPTY_LIST_10,
-        'POST /api/lists/10/cards': {},
-        'PATCH /api/cards/100': {},
-        'POST /api/cards/100/comments': {},
-      }),
-    );
+  it('쓰기 도구는 성공 응답에 item 이나 그 id 가 없으면(빈 2xx 등) 반영됐을 수 있다고 알린다(다시 보내 겹치지 않게)', async () => {
+    const callWrites = async (response) => {
+      const mcpClient = await connect(
+        createFakeClient({
+          'GET /api/lists/10': EMPTY_LIST_10,
+          'POST /api/lists/10/cards': response,
+          'PATCH /api/cards/100': response,
+          'POST /api/cards/100/comments': response,
+        }),
+      );
 
-    const results = [
-      await call(mcpClient, 'planka_create_card', { listId: '10', name: '할 일' }),
-      await call(mcpClient, 'planka_update_card', { cardId: '100', name: '새 이름' }),
-      await call(mcpClient, 'planka_add_comment', { cardId: '100', text: 'PR 올림' }),
-    ];
+      return [
+        await call(mcpClient, 'planka_create_card', { listId: '10', name: '할 일' }),
+        await call(mcpClient, 'planka_update_card', { cardId: '100', name: '새 이름' }),
+        await call(mcpClient, 'planka_add_comment', { cardId: '100', text: 'PR 올림' }),
+      ];
+    };
+
+    const results = [...(await callWrites({})), ...(await callWrites({ item: {} }))];
 
     results.forEach(({ isError, text }) => {
       assert.equal(isError, true);
       assert.match(text, /^The request may have been applied; check before retrying\./);
-      assert.match(text, /no item/);
+      assert.match(text, /no item id/);
     });
   });
 

@@ -787,7 +787,27 @@ describe('helpers/github-sync/sync-card', () => {
       expect(synced.listId).to.equal(fixture.task.id);
     });
 
-    it('연결 사용자 문제(linkedUserUnavailable)는 막지 않는다: GitHub 닫힘으로 카드를 옮긴다', async () => {
+    it('그사이 연결한 사용자가 비활성되면 그 사용자로 카드를 옮기지 않고 반영 대기로 남긴다', async () => {
+      // 다른 테스트가 쓰는 사용자를 비활성하지 않게 이 테스트만의 연결 사용자를 쓴다
+      const linkedUser = await createGithubUser();
+      const fixture = await createGithubFixture({ user: linkedUser });
+      const card = await renamedSyncedCard(fixture);
+      duringNextPatch(async () => {
+        github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+        await User.qm.updateOne(linkedUser.id, { isDeactivated: true });
+      });
+
+      const synced = await sync(fixture, card, { actorUser: linkedUser });
+
+      expect(synced.listId).to.equal(fixture.task.id);
+      expect((await Card.qm.getOneById(card.id)).githubIssue).to.include({
+        state: 'completed',
+        pending: true,
+      });
+      expect(await Action.find({ cardId: card.id, type: Action.Types.MOVE_CARD })).to.be.empty;
+    });
+
+    it('보드의 연결 사용자 문제 표시(linkedUserUnavailable)만으로는 막지 않는다: 사용자가 지금 활성이면 GitHub 닫힘으로 카드를 옮긴다', async () => {
       const fixture = await createFixture();
       const card = await renamedSyncedCard(fixture);
       duringNextPatch(async () => {

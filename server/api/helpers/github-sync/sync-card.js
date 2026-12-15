@@ -345,8 +345,11 @@ const findLastOpenListId = async (card, lists) => {
 
 const moveCard = async (card, { board, project, lists, list, actorUser }) => {
   const { githubIssue } = card;
+  // 연결한 사용자는 작업을 잡을 때(주기 작업은 주기 시작 때) 읽어 둔 것이라, 앞 작업이나 GitHub 응답을 기다리는
+  // 사이 비활성됐을 수 있다. 비활성된 사용자 이름으로 옮기지 않도록 옮기기 직전에 다시 읽는다.
+  const currentActorUser = actorUser && (await User.qm.getOneById(actorUser.id));
 
-  if (!actorUser || actorUser.isDeactivated) {
+  if (!currentActorUser || currentActorUser.isDeactivated) {
     sails.log.warn(`[github-sync] 카드 ${card.id} 이동 대기: 연결한 사용자가 없거나 비활성`);
     return card;
   }
@@ -382,7 +385,7 @@ const moveCard = async (card, { board, project, lists, list, actorUser }) => {
           pending: false,
         },
       },
-      actorUser,
+      actorUser: currentActorUser,
     });
   } catch (error) {
     // 블로커·WIP 한도 등으로 막히면 반영 대기를 유지하고 다음 주기에 다시 시도한다
