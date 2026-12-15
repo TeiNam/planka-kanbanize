@@ -9,7 +9,7 @@ import orm from '../orm';
 import { selectPath } from './router';
 import { selectCurrentUserId } from './users';
 import { isLocalId } from '../utils/local-id';
-import { isListArchiveOrTrash } from '../utils/record-helpers';
+import { getEffectiveListType, isListArchiveOrTrash } from '../utils/record-helpers';
 import { ListTypes } from '../constants/Enums';
 
 export const makeSelectBoardById = () =>
@@ -131,6 +131,40 @@ export const selectCurrentBoard = createSelector(
     }
 
     return boardModel.ref;
+  },
+);
+
+// 보드 캘린더의 마감일 — 지금 보드 카드 중 실효 task 리스트에 있고 dueDate 가 있는 것(서버 캘린더 API 와 같은 규칙).
+// getCardsModelArray 는 맨 위 리스트만 돌아 서브컬럼 카드를 빠뜨리므로 보드의 카드 전부에서 실효 타입으로 거른다.
+// 스냅샷을 두지 않고 매번 지금 카드에서 다시 고르므로 dueDate·리스트가 바뀌면 바로 반영된다(R8.7).
+export const selectDueDateCardsForCurrentBoard = createSelector(
+  orm,
+  (state) => selectPath(state).boardId,
+  ({ Board }, id) => {
+    if (!id) {
+      return id;
+    }
+
+    const boardModel = Board.withId(id);
+
+    if (!boardModel) {
+      return boardModel;
+    }
+
+    return boardModel.cards
+      .orderBy(['dueDate', 'id.length', 'id'])
+      .toModelArray()
+      .filter(
+        (cardModel) =>
+          getEffectiveListType(cardModel) === ListTypes.TASK &&
+          cardModel.dueDate !== null &&
+          cardModel.dueDate !== undefined,
+      )
+      .map(({ id: cardId, name, dueDate }) => ({
+        id: cardId,
+        name,
+        dueDate,
+      }));
   },
 );
 
@@ -585,6 +619,7 @@ export default {
   selectNotificationServiceIdsByBoardId,
   selectIsBoardWithIdAvailableForCurrentUser,
   selectCurrentBoard,
+  selectDueDateCardsForCurrentBoard,
   selectMembershipsForCurrentBoard,
   selectMemberUserIdsForCurrentBoard,
   selectCurrentUserMembershipForCurrentBoard,

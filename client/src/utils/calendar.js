@@ -97,6 +97,27 @@ export const generateMonthGrid = (year, month) => {
   return weeks;
 };
 
+// 'YYYY-MM-DD' 를 UTC 날짜로 days 만큼 옮긴다
+const shiftDateKey = (dateKey, days) =>
+  new Date(Date.parse(`${dateKey}T00:00:00.000Z`) + days * MS_PER_DAY).toISOString().slice(0, 10);
+
+/**
+ * 보이는 그리드의 서버 조회 기간 { startDate, endDate }(YYYY-MM-DD, 양끝 포함).
+ * 서버는 UTC 날짜로 거르고 시간 일정은 현지 날짜 칸에 놓이므로, 시간대 차이로 첫날·끝날 칸의 일정이
+ * 빠지지 않게 첫 칸 하루 전부터 끝 칸 하루 뒤까지 받는다(6주 그리드도 44일이라 서버 한도 92일 안이다).
+ *
+ * @param {Array<Array<{ date: string }>>} weeks generateMonthGrid 결과
+ * @returns {{ startDate: string, endDate: string }}
+ */
+export const getCalendarFetchRange = (weeks) => {
+  const lastWeek = weeks[weeks.length - 1];
+
+  return {
+    startDate: shiftDateKey(weeks[0][0].date, -1),
+    endDate: shiftDateKey(lastWeek[lastWeek.length - 1].date, 1),
+  };
+};
+
 /**
  * All_Day_Event 의 날짜키(YYYY-MM-DD)를 UTC date 성분으로 추출한다(R7.5).
  * 타임존 독립적이어야 하므로 항상 `toISOString().slice(0, 10)` 기준이다.

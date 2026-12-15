@@ -9,22 +9,8 @@ import orm from '../orm';
 import { selectPath } from './router';
 import { selectCurrentUserId } from './users';
 import { isLocalId } from '../utils/local-id';
+import { getEffectiveListType } from '../utils/record-helpers';
 import { ListTypes } from '../constants/Enums';
-
-// 카드가 속한 리스트의 실효 타입을 반환한다. 서브컬럼이면 부모 리스트의 타입을 사용한다.
-const getEffectiveListType = (cardModel) => {
-  const listModel = cardModel.list;
-
-  if (!listModel) {
-    return null;
-  }
-
-  if (listModel.parentListId) {
-    return listModel.parentList ? listModel.parentList.type : null;
-  }
-
-  return listModel.type;
-};
 
 export const makeSelectProjectById = () =>
   createSelector(
