@@ -39,9 +39,10 @@ jest.mock('../../entry-actions', () => ({
 
 // 사내 Input 대신 같은 꼴(onChange(event, { name, value }))의 입력
 jest.mock('../../lib/custom-ui', () => {
-  function MockInput({ value, name, placeholder, maxLength, onChange }) {
+  function MockInput({ id, value, name, placeholder, maxLength, onChange }) {
     return (
       <input
+        id={id}
         name={name}
         value={value}
         placeholder={placeholder}
@@ -75,6 +76,12 @@ describe('관리 화면 GeneralPane', () => {
     const input = screen.getByPlaceholderText('PLANKA');
     expect(input.value).toBe('우리 팀');
     expect(input.getAttribute('maxLength')).toBe('32');
+  });
+
+  it('입력칸은 "표시 이름" 레이블로 찾을 수 있다(스크린리더)', () => {
+    renderPane('우리 팀');
+
+    expect(screen.getByLabelText('common.instanceName').value).toBe('우리 팀');
   });
 
   it('바꾸지 않았으면 저장 버튼이 꺼져 있다', () => {

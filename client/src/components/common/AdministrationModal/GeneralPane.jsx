@@ -38,9 +38,12 @@ const GeneralPane = React.memo(() => {
   return (
     <Tab.Pane attached={false} className={styles.wrapper}>
       <Form onSubmit={handleSubmit}>
-        <div className={styles.text}>{t('common.instanceName')}</div>
+        <label htmlFor="instanceName" className={styles.text}>
+          {t('common.instanceName')}
+        </label>
         <Input
           fluid
+          id="instanceName"
           name="instanceName"
           value={name}
           placeholder={DEFAULT_INSTANCE_NAME}
