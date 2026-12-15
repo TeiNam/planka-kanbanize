@@ -8,6 +8,12 @@ export const SortOrders = {
   DESC: 'desc',
 };
 
+// 캘린더를 열 때의 기본 보기(서버 User.CalendarViews 와 같다)
+export const CalendarViews = {
+  MONTH: 'month',
+  WEEK: 'week',
+};
+
 export const EditorModes = {
   WYSIWYG: 'wysiwyg',
   MARKUP: 'markup',

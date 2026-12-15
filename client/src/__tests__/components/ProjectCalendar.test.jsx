@@ -37,6 +37,7 @@ jest.mock('../../selectors', () => ({
   default: {
     selectPath: (state) => state.path,
     selectCurrentProject: (state) => state.project,
+    selectCurrentUser: () => ({ defaultCalendarView: 'month' }),
     selectAccessToken: () => 'token',
     selectCalendarBoardsForCurrentProject: (state) => state.boards,
     selectCalendarEventsForCurrentProject: (state) => state.events,

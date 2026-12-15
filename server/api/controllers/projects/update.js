@@ -64,6 +64,18 @@
  *                 type: boolean
  *                 description: Whether the project is hidden
  *                 example: false
+ *               calendarStartHour:
+ *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 24
+ *                 description: Hour the calendar week view starts at (must be less than calendarEndHour)
+ *                 example: 9
+ *               calendarEndHour:
+ *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 24
+ *                 description: Hour the calendar week view ends at (exclusive)
+ *                 example: 19
  *               isFavorite:
  *                 type: boolean
  *                 description: Whether the project is marked as favorite by the current user
@@ -121,6 +133,9 @@ const Errors = {
   BACKGROUND_GRADIENT_MUST_BE_PRESENT: {
     backgroundGradientMustBePresent: 'Background gradient must be present',
   },
+  CALENDAR_TIME_RANGE_INVALID: {
+    calendarTimeRangeInvalid: 'Calendar start hour must be less than end hour',
+  },
 };
 
 module.exports = {
@@ -161,6 +176,18 @@ module.exports = {
     isHidden: {
       type: 'boolean',
     },
+    calendarStartHour: {
+      type: 'number',
+      isInteger: true,
+      min: 0,
+      max: 24,
+    },
+    calendarEndHour: {
+      type: 'number',
+      isInteger: true,
+      min: 0,
+      max: 24,
+    },
     isFavorite: {
       type: 'boolean',
     },
@@ -189,6 +216,9 @@ module.exports = {
       responseType: 'unprocessableEntity',
     },
     backgroundGradientMustBePresent: {
+      responseType: 'unprocessableEntity',
+    },
+    calendarTimeRangeInvalid: {
       responseType: 'unprocessableEntity',
     },
   },
@@ -229,11 +259,27 @@ module.exports = {
         'description',
         'backgroundType',
         'backgroundGradient',
+        'calendarStartHour',
+        'calendarEndHour',
       );
     }
 
     if (_.difference(Object.keys(inputs), availableInputKeys).length > 0) {
       throw Errors.NOT_ENOUGH_RIGHTS;
+    }
+
+    // 하나만 보내도 저장된 값과 합쳐 start < end 를 지킨다
+    if (!_.isUndefined(inputs.calendarStartHour) || !_.isUndefined(inputs.calendarEndHour)) {
+      const nextStartHour = _.isUndefined(inputs.calendarStartHour)
+        ? project.calendarStartHour
+        : inputs.calendarStartHour;
+      const nextEndHour = _.isUndefined(inputs.calendarEndHour)
+        ? project.calendarEndHour
+        : inputs.calendarEndHour;
+
+      if (nextStartHour >= nextEndHour) {
+        throw Errors.CALENDAR_TIME_RANGE_INVALID;
+      }
     }
 
     let nextOwnerProjectManager;
@@ -286,6 +332,8 @@ module.exports = {
       'backgroundType',
       'backgroundGradient',
       'isHidden',
+      'calendarStartHour',
+      'calendarEndHour',
       'isFavorite',
     ]);
 

@@ -137,11 +137,14 @@ export const selectCalendarProjectsForCurrentUser = createSelector(
 
     const colorById = assignSeriesColors(projectModels.map(({ id }) => id));
 
-    return projectModels.map(({ id, name, isHidden }) => ({
+    // 표시 시간 범위는 전체 캘린더가 고른 프로젝트들의 범위를 합칠 때 쓴다
+    return projectModels.map(({ id, name, isHidden, calendarStartHour, calendarEndHour }) => ({
       id,
       name,
       isHidden: !!isHidden,
       color: colorById[id],
+      calendarStartHour,
+      calendarEndHour,
     }));
   },
 );

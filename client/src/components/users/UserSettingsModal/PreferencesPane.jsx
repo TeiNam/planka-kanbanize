@@ -6,10 +6,11 @@
 import React, { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { Radio, Tab } from 'semantic-ui-react';
+import { Dropdown, Radio, Tab } from 'semantic-ui-react';
 
 import selectors from '../../../selectors';
 import entryActions from '../../../entry-actions';
+import { CalendarViews } from '../../../constants/Enums';
 
 import styles from './PreferencesPane.module.scss';
 
@@ -26,6 +27,13 @@ const PreferencesPane = React.memo(() => {
           [fieldName]: checked,
         }),
       );
+    },
+    [dispatch],
+  );
+
+  const handleCalendarViewChange = useCallback(
+    (_, { value }) => {
+      dispatch(entryActions.updateCurrentUser({ defaultCalendarView: value }));
     },
     [dispatch],
   );
@@ -56,6 +64,20 @@ const PreferencesPane = React.memo(() => {
         className={styles.radio}
         onChange={handleChange}
       />
+      <div className={styles.field}>
+        <div className={styles.label}>{t('common.defaultCalendarView')}</div>
+        <Dropdown
+          fluid
+          selection
+          options={[
+            { value: CalendarViews.MONTH, text: t('common.monthView') },
+            { value: CalendarViews.WEEK, text: t('common.weekView') },
+          ]}
+          value={user.defaultCalendarView || CalendarViews.MONTH}
+          aria-label={t('common.defaultCalendarView')}
+          onChange={handleCalendarViewChange}
+        />
+      </div>
     </Tab.Pane>
   );
 });

@@ -7,6 +7,7 @@ import React from 'react';
 import { useSelector } from 'react-redux';
 
 import selectors from '../../selectors';
+import { getProjectTimeRange } from '../../utils/calendar-week';
 import CalendarContent from './CalendarContent';
 
 // 보드 화면의 캘린더 보기: 그 보드의 마감일과 프로젝트 일정을 보여 준다.
@@ -15,12 +16,14 @@ const BoardCalendar = React.memo(() => {
   const calendarEvents = useSelector(selectors.selectCalendarEventsForCurrentProject);
   const dueDateCards = useSelector(selectors.selectDueDateCardsForCurrentBoard);
   const canCreateEvent = useSelector(selectors.selectCanManageCalendarEventsInCurrentProject);
+  const project = useSelector(selectors.selectCurrentProject);
 
   return (
     <CalendarContent
       calendarEvents={calendarEvents}
       dueDateCards={dueDateCards}
       canCreateEvent={canCreateEvent}
+      timeRange={getProjectTimeRange(project)}
     />
   );
 });

@@ -85,6 +85,11 @@
  *                 enum: [wysiwyg, markup]
  *                 description: Default markdown editor mode
  *                 example: wysiwyg
+ *               defaultCalendarView:
+ *                 type: string
+ *                 enum: [month, week]
+ *                 description: Calendar view to open by default
+ *                 example: week
  *               defaultHomeView:
  *                 type: string
  *                 enum: [gridProjects, groupedProjects]
@@ -197,6 +202,10 @@ module.exports = {
       type: 'string',
       isIn: Object.values(User.EditorModes),
     },
+    defaultCalendarView: {
+      type: 'string',
+      isIn: Object.values(User.CalendarViews),
+    },
     defaultHomeView: {
       type: 'string',
       isIn: Object.values(User.HomeViews),
@@ -281,6 +290,7 @@ module.exports = {
         'turnOffRecentCardHighlighting',
         'enableFavoritesByDefault',
         'defaultEditorMode',
+        'defaultCalendarView',
         'defaultHomeView',
         'defaultProjectsOrder',
         'isSsoUser',

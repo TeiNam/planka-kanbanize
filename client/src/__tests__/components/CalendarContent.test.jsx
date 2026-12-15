@@ -30,6 +30,7 @@ jest.mock('../../selectors', () => ({
   __esModule: true,
   default: {
     selectAccessToken: (state) => state.accessToken,
+    selectCurrentUser: (state) => state.user,
   },
 }));
 
@@ -49,8 +50,8 @@ jest.mock('../../lib/popup', () => {
   };
 });
 
-const renderContent = (props = {}) => {
-  mockState = { accessToken: 'token' };
+const renderContent = (props = {}, { user = { defaultCalendarView: 'month' } } = {}) => {
+  mockState = { accessToken: 'token', user };
 
   return render(
     // eslint-disable-next-line react/jsx-props-no-spreading
@@ -162,6 +163,83 @@ describe('CalendarContent', () => {
       fireEvent.click(screen.getByRole('button', { name: 'action.closeCalendar' }));
 
       expect(mockDispatch).toHaveBeenCalledWith(push('/fallback'));
+    });
+  });
+
+  describe('월간·주간', () => {
+    const renderWeek = (props = {}) =>
+      renderContent(props, { user: { defaultCalendarView: 'week' } });
+
+    it('기본 보기가 주간이면 이번 주로 연다', () => {
+      const onVisibleRangeChange = jest.fn();
+
+      renderWeek({ onVisibleRangeChange });
+
+      expect(onVisibleRangeChange).toHaveBeenLastCalledWith({
+        startDate: '2026-12-12',
+        endDate: '2026-12-20',
+      });
+    });
+
+    it('주간에서 다음을 누르면 한 주 뒤', () => {
+      const onVisibleRangeChange = jest.fn();
+
+      renderWeek({ onVisibleRangeChange });
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+      expect(onVisibleRangeChange).toHaveBeenLastCalledWith({
+        startDate: '2026-12-19',
+        endDate: '2026-12-27',
+      });
+    });
+
+    it('월간↔주간 전환은 기준 날짜를 지킨다', () => {
+      const onVisibleRangeChange = jest.fn();
+
+      renderContent({ onVisibleRangeChange });
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      fireEvent.click(screen.getByRole('button', { name: 'common.weekView' }));
+
+      expect(onVisibleRangeChange).toHaveBeenLastCalledWith({
+        startDate: '2026-12-26',
+        endDate: '2027-01-03',
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'common.monthView' }));
+
+      expect(onVisibleRangeChange).toHaveBeenLastCalledWith({
+        startDate: '2026-12-26',
+        endDate: '2027-02-07',
+      });
+    });
+
+    it('해를 넘는 주는 두 달 공휴일을 받는다', () => {
+      renderContent();
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      api.fetchHolidays.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'common.weekView' }));
+
+      const requested = api.fetchHolidays.mock.calls.map(([params]) => params);
+
+      expect(requested).toEqual(
+        expect.arrayContaining([
+          { year: 2026, month: 12 },
+          { year: 2027, month: 1 },
+        ]),
+      );
+    });
+
+    it('전환 버튼은 눌림 상태를 알린다', () => {
+      renderWeek();
+
+      expect(screen.getByRole('button', { name: 'common.weekView', pressed: true })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'common.monthView', pressed: false })).toBeTruthy();
+    });
+
+    it('주간 제목은 그 주의 날짜 범위다', () => {
+      renderWeek();
+
+      expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/13.*19/);
     });
   });
 });

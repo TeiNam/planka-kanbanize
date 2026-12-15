@@ -17,6 +17,7 @@ import {
   resolveSelectedProjectIds,
   saveProjectSelection,
 } from '../../utils/calendar-scope';
+import { getProjectTimeRange, mergeTimeRanges } from '../../utils/calendar-week';
 import CalendarContent from './CalendarContent';
 
 import styles from './GlobalCalendar.module.scss';
@@ -75,6 +76,12 @@ const GlobalCalendar = React.memo(() => {
         contextLabel: `${projectById[card.projectId].name} / ${card.boardName}`,
       })),
     [dueCards, selectedProjectIds, projectById],
+  );
+
+  // 고른 프로젝트들의 표시 시간 범위를 합친다(가장 이른 시작~가장 늦은 끝)
+  const timeRange = useMemo(
+    () => mergeTimeRanges(selectedProjectIds.map((id) => getProjectTimeRange(projectById[id]))),
+    [selectedProjectIds, projectById],
   );
 
   const options = useMemo(
@@ -141,6 +148,7 @@ const GlobalCalendar = React.memo(() => {
       title={t('common.globalCalendar')}
       summary={t('common.calendarProjectCount', { count: selectedProjectIds.length })}
       closePath={Paths.ROOT}
+      timeRange={timeRange}
       onVisibleRangeChange={handleVisibleRangeChange}
     >
       <div className={styles.picker}>

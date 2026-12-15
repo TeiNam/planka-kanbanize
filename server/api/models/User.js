@@ -183,6 +183,12 @@ const Roles = {
 };
 
 // TODO: should not be here
+// 캘린더를 열 때의 기본 보기
+const CalendarViews = {
+  MONTH: 'month',
+  WEEK: 'week',
+};
+
 const EditorModes = {
   WYSIWYG: 'wysiwyg',
   MARKUP: 'markup',
@@ -247,6 +253,7 @@ const PERSONAL_FIELD_NAMES = [
   'turnOffRecentCardHighlighting',
   'enableFavoritesByDefault',
   'defaultEditorMode',
+  'defaultCalendarView',
   'defaultHomeView',
   'defaultProjectsOrder',
 ];
@@ -264,6 +271,7 @@ const OIDC = {
 module.exports = {
   Roles,
   EditorModes,
+  CalendarViews,
   HomeViews,
   ProjectOrders,
   LANGUAGES,
@@ -359,6 +367,12 @@ module.exports = {
       isIn: Object.values(EditorModes),
       defaultsTo: EditorModes.WYSIWYG,
       columnName: 'default_editor_mode',
+    },
+    defaultCalendarView: {
+      type: 'string',
+      isIn: Object.values(CalendarViews),
+      defaultsTo: CalendarViews.MONTH,
+      columnName: 'default_calendar_view',
     },
     defaultHomeView: {
       type: 'string',
