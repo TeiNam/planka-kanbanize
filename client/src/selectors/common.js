@@ -3,11 +3,17 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
+import { DEFAULT_INSTANCE_NAME } from '../constants/InstanceName';
+
 export const selectIsSocketDisconnected = ({ socket: { isDisconnected } }) => isDisconnected;
 
 export const selectIsInitializing = ({ common: { isInitializing } }) => isInitializing;
 
 export const selectBootstrap = ({ common: { bootstrap } }) => bootstrap;
+
+// 좌측 상단 로고·로그인 화면·탭 제목에 보일 이름
+export const selectInstanceName = (state) =>
+  (selectBootstrap(state) || {}).instanceName || DEFAULT_INSTANCE_NAME;
 
 export const selectOidcBootstrap = (state) => selectBootstrap(state).oidc;
 
@@ -31,6 +37,7 @@ export default {
   selectIsSocketDisconnected,
   selectIsInitializing,
   selectBootstrap,
+  selectInstanceName,
   selectOidcBootstrap,
   selectActiveUsersLimit,
   selectAccessToken,

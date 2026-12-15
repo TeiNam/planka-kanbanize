@@ -23,6 +23,11 @@
  *                 - oidc
  *                 - version
  *               properties:
+ *                 instanceName:
+ *                   type: string
+ *                   nullable: true
+ *                   description: Name shown in the top-left logo, on the login screen and in the browser tab (PLANKA when null)
+ *                   example: My Team
  *                 oidc:
  *                   type: object
  *                   required:
@@ -74,7 +79,10 @@ module.exports = {
   async fn() {
     const { currentUser } = this.req;
 
-    const internalConfig = await InternalConfig.qm.getOneMain();
+    const [internalConfig, config] = await Promise.all([
+      InternalConfig.qm.getOneMain(),
+      Config.qm.getOneMain(),
+    ]);
     const oidc = await sails.hooks.oidc.getBootstrap();
     // 토큰은 관리 화면에서 바뀔 수 있어 요청마다 읽는다
     const isGithubSyncEnabled = !!currentUser && !!(await sails.helpers.githubSync.getToken());
@@ -82,6 +90,7 @@ module.exports = {
     return {
       item: sails.helpers.bootstrap.presentOne(
         internalConfig,
+        config,
         oidc,
         currentUser,
         isGithubSyncEnabled,

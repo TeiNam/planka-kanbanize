@@ -23,6 +23,11 @@
  *           type: string
  *           description: Unique identifier for the config (always set to '1')
  *           example: "1"
+ *         instanceName:
+ *           type: string
+ *           nullable: true
+ *           description: Name shown in the top-left logo, on the login screen and in the browser tab (PLANKA when null)
+ *           example: My Team
  *         smtpHost:
  *           type: string
  *           nullable: true
@@ -148,6 +153,12 @@ module.exports = {
       type: 'string',
       allowNull: true,
       columnName: 'smtp_from',
+    },
+    // 좌측 상단 로고·로그인 화면·탭 제목에 보일 이름(공개 값). null 이면 PLANKA
+    instanceName: {
+      type: 'string',
+      allowNull: true,
+      columnName: 'instance_name',
     },
     // SECRET_KEY 로 암호화한 값(utils/secret-box). 표시(presentOne)에서는 늘 뺀다.
     githubSyncToken: {

@@ -90,6 +90,7 @@ const createMessage = (error, isDebug) => {
 
 const Content = React.memo(() => {
   const bootstrap = useSelector(selectors.selectBootstrap);
+  const instanceName = useSelector(selectors.selectInstanceName);
 
   const {
     data: defaultData,
@@ -164,6 +165,10 @@ const Content = React.memo(() => {
   }, [dispatch]);
 
   useEffect(() => {
+    document.title = instanceName;
+  }, [instanceName]);
+
+  useEffect(() => {
     if (!isOidcEnforced) {
       emailOrUsernameFieldRef.current.focus();
     }
@@ -206,7 +211,7 @@ const Content = React.memo(() => {
               <Header
                 as="h1"
                 textAlign="center"
-                content={bootstrap.instanceName || 'PLANKA'}
+                content={instanceName}
                 className={styles.formTitle}
               />
               <Header

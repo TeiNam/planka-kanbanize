@@ -288,6 +288,9 @@ export default {
       identity: 'Identity',
       importBoard_title: 'Import Board',
       information: 'Information',
+      instanceName: 'Display name',
+      instanceNameDescription:
+        'Shown in the top-left logo, on the login screen and in the browser tab. Leave it empty to show PLANKA.',
       invalidCurrentPassword: 'Invalid current password',
       kanban: 'Kanban',
       labels: 'Labels',

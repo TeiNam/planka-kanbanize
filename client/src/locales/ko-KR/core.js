@@ -286,6 +286,9 @@ export default {
       identity: '신원',
       importBoard_title: '보드 가져오기',
       information: '정보',
+      instanceName: '표시 이름',
+      instanceNameDescription:
+        '좌측 상단 로고, 로그인 화면, 브라우저 탭 제목에 보입니다. 비워 두면 PLANKA로 보입니다.',
       invalidCurrentPassword: '잘못된 현재 비밀번호',
       kanban: '칸반',
       labels: '라벨',
