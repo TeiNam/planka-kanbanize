@@ -6,6 +6,7 @@
 // 목록·소켓용 요약(본문 없음)
 const SUMMARY_FIELDS = [
   'id',
+  'projectId',
   'parentId',
   'type',
   'title',

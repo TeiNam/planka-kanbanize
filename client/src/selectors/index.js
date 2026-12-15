@@ -20,6 +20,7 @@ import labels from './labels';
 import lists from './lists';
 import cards from './cards';
 import calendarEvents from './calendar-events';
+import wikiPages from './wiki-pages';
 import taskLists from './task-lists';
 import tasks from './tasks';
 import attachments from './attachments';
@@ -55,6 +56,7 @@ export default {
   ...lists,
   ...cards,
   ...calendarEvents,
+  ...wikiPages,
   ...taskLists,
   ...tasks,
   ...attachments,

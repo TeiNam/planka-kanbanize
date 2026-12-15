@@ -123,6 +123,8 @@ export function* fetchBoard(id) {
   let blockers;
   let blockerLinkedCards;
   let cardRelationships;
+  let cardWikiPageLinks;
+  let wikiPages;
 
   try {
     ({
@@ -151,6 +153,8 @@ export function* fetchBoard(id) {
         blockers,
         blockerLinkedCards,
         cardRelationships,
+        cardWikiPageLinks,
+        wikiPages,
       },
     } = yield call(request, api.getBoard, id, true));
   } catch (error) {
@@ -184,6 +188,8 @@ export function* fetchBoard(id) {
       blockers,
       blockerLinkedCards,
       cardRelationships,
+      cardWikiPageLinks,
+      wikiPages,
     ),
   );
 }

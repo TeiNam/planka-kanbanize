@@ -57,6 +57,22 @@ export const selectPath = createReduxOrmSelector(
             isCalendarView: true,
           };
         }
+        case Paths.PROJECTS_WIKI:
+        case Paths.PROJECTS_WIKI_PAGE: {
+          const projectModel = Project.withId(pathsMatch.params.id);
+
+          if (!projectModel || !projectModel.isAvailableForUser(currentUserModel)) {
+            return {
+              projectId: null,
+            };
+          }
+
+          return {
+            projectId: projectModel.id,
+            isWikiView: true,
+            wikiPageId: pathsMatch.params.pageId || null,
+          };
+        }
         // 전체 캘린더 — 프로젝트를 고르는 화면이라 projectId 가 없다
         case Paths.CALENDAR:
           return {

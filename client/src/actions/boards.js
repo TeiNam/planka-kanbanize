@@ -69,6 +69,8 @@ fetchBoard.success = (
   blockers,
   blockerLinkedCards,
   cardRelationships,
+  cardWikiPageLinks,
+  wikiPages,
 ) => ({
   type: ActionTypes.BOARD_FETCH__SUCCESS,
   payload: {
@@ -96,6 +98,8 @@ fetchBoard.success = (
     blockers,
     blockerLinkedCards,
     cardRelationships,
+    cardWikiPageLinks,
+    wikiPages,
   },
 });
 

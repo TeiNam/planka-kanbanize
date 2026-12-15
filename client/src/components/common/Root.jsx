@@ -40,6 +40,8 @@ function Root({ store, history }) {
               <Route path={Paths.CARDS} element={<Core />} />
               <Route path={Paths.CALENDAR} element={<Core />} />
               <Route path={Paths.PROJECTS_CALENDAR} element={<Core />} />
+              <Route path={Paths.PROJECTS_WIKI} element={<Core />} />
+              <Route path={Paths.PROJECTS_WIKI_PAGE} element={<Core />} />
               <Route path="*" element={<GhostError />} />
             </Routes>
           </ToasterProvider>

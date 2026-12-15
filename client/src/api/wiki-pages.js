@@ -1,0 +1,73 @@
+/*!
+ * Copyright (c) 2024 PLANKA Software GmbH
+ * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
+ */
+
+import http from './http';
+import socket from './socket';
+
+// multipart 로 보낼 때 null·undefined 는 문자열 "null" 이 되므로 뺀다
+const omitEmpty = (data) =>
+  Object.fromEntries(Object.entries(data).filter(([, value]) => value != null));
+
+/* Actions */
+
+const getWikiPages = (projectId, headers) =>
+  socket.get(`/projects/${projectId}/wiki-pages`, undefined, headers);
+
+const getWikiPage = (id, headers) => socket.get(`/wiki-pages/${id}`, undefined, headers);
+
+const createWikiPage = (projectId, data, headers) =>
+  socket.post(`/projects/${projectId}/wiki-pages`, data, headers);
+
+const createHtmlWikiPage = (projectId, data, headers) =>
+  http.post(`/projects/${projectId}/wiki-pages/html`, omitEmpty(data), headers);
+
+const updateWikiPage = (id, data, headers) => socket.patch(`/wiki-pages/${id}`, data, headers);
+
+const replaceWikiPageHtml = (id, data, headers) =>
+  http.post(`/wiki-pages/${id}/html`, omitEmpty(data), headers);
+
+const deleteWikiPage = (id, headers) => socket.delete(`/wiki-pages/${id}`, undefined, headers);
+
+const getWikiPageRevisions = (id, headers) =>
+  socket.get(`/wiki-pages/${id}/revisions`, undefined, headers);
+
+const getWikiPageRevision = (id, headers) =>
+  socket.get(`/wiki-page-revisions/${id}`, undefined, headers);
+
+const restoreWikiPageRevision = (id, data, headers) =>
+  socket.post(`/wiki-page-revisions/${id}/restore`, data, headers);
+
+const createWikiPageAttachment = (wikiPageId, data, headers) =>
+  http.post(`/wiki-pages/${wikiPageId}/attachments`, omitEmpty(data), headers);
+
+const updateWikiPageAttachment = (id, data, headers) =>
+  socket.patch(`/wiki-page-attachments/${id}`, data, headers);
+
+const deleteWikiPageAttachment = (id, headers) =>
+  socket.delete(`/wiki-page-attachments/${id}`, undefined, headers);
+
+const createCardWikiPageLink = (cardId, data, headers) =>
+  socket.post(`/cards/${cardId}/wiki-page-links`, data, headers);
+
+const deleteCardWikiPageLink = (id, headers) =>
+  socket.delete(`/card-wiki-page-links/${id}`, undefined, headers);
+
+export default {
+  getWikiPages,
+  getWikiPage,
+  createWikiPage,
+  createHtmlWikiPage,
+  updateWikiPage,
+  replaceWikiPageHtml,
+  deleteWikiPage,
+  getWikiPageRevisions,
+  getWikiPageRevision,
+  restoreWikiPageRevision,
+  createWikiPageAttachment,
+  updateWikiPageAttachment,
+  deleteWikiPageAttachment,
+  createCardWikiPageLink,
+  deleteCardWikiPageLink,
+};
