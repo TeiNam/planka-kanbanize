@@ -14,7 +14,7 @@ const isSameRepository = (githubIssue, board) =>
     : githubIssue.repository === board.githubRepository;
 
 // 카드의 이슈가 지금 이 보드와 동기화되는지. 연결을 끊었거나 다른 저장소에 연결했거나, 저장소 문제로 동기화가
-// 멈췄거나 서버에 토큰이 없으면 반영 대기는 반영되지 않으므로 표시하지 않는다.
+// 멈췄거나 보드 프로젝트에 토큰이 없으면 반영 대기는 반영되지 않으므로 표시하지 않는다.
 export const isGithubIssueSyncing = ({ board, githubIssue, isGithubSyncEnabled }) =>
   !!isGithubSyncEnabled &&
   !!githubIssue &&

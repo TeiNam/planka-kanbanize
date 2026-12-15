@@ -89,9 +89,29 @@ const LINKED_CARD_ROUTES = {
   'POST /api/lists/10/cards': ({ body }) => ({
     item: { id: '100', boardId: '1', listId: '10', name: body.name, githubIssue: null },
   }),
-  'GET /api/bootstrap': { item: { isGithubSyncEnabled: true } },
-  'GET /api/boards/1': { item: { id: '1', githubRepository: 'o/r' }, included: {} },
+  'GET /api/boards/1': {
+    item: { id: '1', githubRepository: 'o/r' },
+    included: { projects: [{ id: '9', isGithubSyncTokenSet: true }] },
+  },
 };
+
+// 저장소는 연결됐지만 프로젝트에 GitHub 토큰이 없는 보드
+const TOKENLESS_BOARD_1 = {
+  'GET /api/boards/1': {
+    item: { id: '1', githubRepository: 'o/r' },
+    included: { projects: [{ id: '9', isGithubSyncTokenSet: false }] },
+  },
+};
+
+// 보드 조회를 ms 만큼 늦춘다(취소되면 그만둔다)
+const delayedLinkedBoard = (ms) => ({ signal } = {}) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(LINKED_CARD_ROUTES['GET /api/boards/1']), ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    });
+  });
 
 describe('registerTools', () => {
   it('도구 7개를 등록하고 범용 요청은 파괴적일 수 있다고 알린다', async () => {
@@ -264,7 +284,7 @@ describe('registerTools', () => {
     // 화면에서 맨 위로 끌어 올린 카드는 65536 보다 작은 위치를 갖는다
     const client = createFakeClient({
       ...LINKED_CARD_ROUTES,
-      'GET /api/bootstrap': { item: { isGithubSyncEnabled: false } },
+      ...TOKENLESS_BOARD_1,
       'GET /api/lists/10': {
         item: { id: '10' },
         included: {
@@ -305,7 +325,7 @@ describe('registerTools', () => {
       ...LINKED_CARD_ROUTES,
       'GET /api/boards/1': {
         item: { id: '1', githubRepository: 'o/r', githubSyncError: 'repositoryArchived' },
-        included: {},
+        included: LINKED_CARD_ROUTES['GET /api/boards/1'].included,
       },
     });
     const mcpClient = await connect(client);
@@ -323,7 +343,7 @@ describe('registerTools', () => {
       ...LINKED_CARD_ROUTES,
       'GET /api/boards/1': {
         item: { id: '1', githubRepository: 'o/r', githubSyncError: 'linkedUserUnavailable' },
-        included: {},
+        included: LINKED_CARD_ROUTES['GET /api/boards/1'].included,
       },
       'GET /api/cards/100': {
         item: {
@@ -376,17 +396,15 @@ describe('registerTools', () => {
     assert.ok(!client.calls.some(({ path }) => path === '/api/cards/100'));
   });
 
-  it('planka_create_card 는 서버 동기화가 꺼져 있으면 보드를 읽지도 않는다', async () => {
-    const client = createFakeClient({
-      ...LINKED_CARD_ROUTES,
-      'GET /api/bootstrap': { item: { isGithubSyncEnabled: false } },
-    });
+  it('planka_create_card 는 프로젝트에 GitHub 토큰이 없으면 이슈를 기다리지 않는다', async () => {
+    const client = createFakeClient({ ...LINKED_CARD_ROUTES, ...TOKENLESS_BOARD_1 });
     const mcpClient = await connect(client);
 
     const { data } = await call(mcpClient, 'planka_create_card', { listId: '10', name: '할 일' });
 
     assert.equal(data.githubIssue, null);
-    assert.ok(!client.calls.some(({ path }) => path.startsWith('/api/boards/')));
+    assert.ok(!client.calls.some(({ path }) => path === '/api/cards/100'));
+    assert.ok(!client.calls.some(({ path }) => path === '/api/bootstrap'));
   });
 
   it('planka_create_card 는 제한 시간 안에 이슈가 없으면 githubIssue null 과 안내를 준다', async () => {
@@ -490,17 +508,10 @@ describe('registerTools', () => {
   });
 
   it('planka_create_card 의 이슈 대기 마감은 보드 확인 조회부터 센다', async () => {
-    // 실제 시간으로 잰다: bootstrap 조회가 3초 걸리고, 대기 상한은 1.5초다
+    // 실제 시간으로 잰다: 보드 조회가 3초 걸리고, 대기 상한은 1.5초다
     const client = createFakeClient({
       ...LINKED_CARD_ROUTES,
-      'GET /api/bootstrap': ({ signal }) =>
-        new Promise((resolve, reject) => {
-          const timer = setTimeout(() => resolve({ item: { isGithubSyncEnabled: true } }), 3000);
-          signal?.addEventListener('abort', () => {
-            clearTimeout(timer);
-            reject(signal.reason);
-          });
-        }),
+      'GET /api/boards/1': delayedLinkedBoard(3000),
     });
     const realClock = {
       now: Date.now,
@@ -523,13 +534,10 @@ describe('registerTools', () => {
   });
 
   it('planka_create_card 는 보드 확인이 늦어도 마감 전에 카드를 한 번은 읽는다', async () => {
-    // 실제 시간: bootstrap 조회가 1.3초 걸리고 대기 상한은 1.5초다. 이슈는 그사이 이미 만들어졌다.
+    // 실제 시간: 보드 조회가 1.3초 걸리고 대기 상한은 1.5초다. 이슈는 그사이 이미 만들어졌다.
     const client = createFakeClient({
       ...LINKED_CARD_ROUTES,
-      'GET /api/bootstrap': () =>
-        new Promise((resolve) => {
-          setTimeout(() => resolve({ item: { isGithubSyncEnabled: true } }), 1300);
-        }),
+      'GET /api/boards/1': delayedLinkedBoard(1300),
       'GET /api/cards/100': {
         item: { id: '100', githubIssue: { repository: 'o/r', number: 7, state: 'open' } },
       },

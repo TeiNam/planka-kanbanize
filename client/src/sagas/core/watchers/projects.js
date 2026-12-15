@@ -38,5 +38,8 @@ export default function* projectsWatchers() {
     takeEvery(EntryActionTypes.PROJECT_DELETE_HANDLE, ({ payload: { project } }) =>
       services.handleProjectDelete(project),
     ),
+    takeEvery(EntryActionTypes.GITHUB_SYNC_TOKEN_UPDATE, ({ payload: { projectId, token } }) =>
+      services.updateProjectGithubSyncToken(projectId, token),
+    ),
   ]);
 }

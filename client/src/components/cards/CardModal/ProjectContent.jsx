@@ -53,8 +53,9 @@ const ProjectContent = React.memo(() => {
 
   const card = useSelector(selectors.selectCurrentCard);
   const board = useSelector(selectors.selectCurrentBoard);
+  // 보드가 속한 프로젝트에 GitHub 토큰이 있을 때만 동기화된다
   const isGithubSyncEnabled = useSelector(
-    (state) => selectors.selectBootstrap(state).isGithubSyncEnabled,
+    (state) => !!(selectors.selectCurrentProject(state) || {}).isGithubSyncTokenSet,
   );
   const userIds = useSelector(selectors.selectUserIdsForCurrentCard);
   const labelIds = useSelector(selectors.selectLabelIdsForCurrentCard);

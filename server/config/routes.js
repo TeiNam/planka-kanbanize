@@ -139,6 +139,8 @@ module.exports.routes = {
   'GET /api/projects/:id': 'projects/show',
   'PATCH /api/projects/:id': 'projects/update',
   'DELETE /api/projects/:id': 'projects/delete',
+  'PUT /api/projects/:id/github-sync-token': 'projects/update-github-sync-token',
+  'DELETE /api/projects/:id/github-sync-token': 'projects/delete-github-sync-token',
 
   'POST /api/projects/:projectId/project-managers': 'project-managers/create',
   'DELETE /api/project-managers/:id': 'project-managers/delete',

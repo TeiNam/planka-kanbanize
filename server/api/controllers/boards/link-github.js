@@ -8,7 +8,7 @@
  * /boards/{id}/github-link:
  *   post:
  *     summary: Link board to GitHub repository
- *     description: Links a board to a GitHub repository for issue sync. Cards created after linking get GitHub issues and their open/closed state is kept in sync. Requires project manager rights and a GitHub sync token on the server (GITHUB_SYNC_TOKEN, or the one an admin set in Administration).
+ *     description: Links a board to a GitHub repository for issue sync. Cards created after linking get GitHub issues and their open/closed state is kept in sync. Requires project manager rights and a GitHub sync token for the board's project (Project settings → GitHub).
  *     tags:
  *       - Boards
  *     operationId: linkBoardToGithub
@@ -75,6 +75,9 @@ const Errors = {
   GITHUB_SYNC_NOT_CONFIGURED: {
     githubSyncNotConfigured: 'GitHub sync not configured',
   },
+  GITHUB_SYNC_TOKEN_UNREADABLE: {
+    githubSyncTokenUnreadable: 'GitHub token unreadable',
+  },
   INVALID_REPOSITORY: {
     invalidRepository: 'Invalid repository',
   },
@@ -118,6 +121,9 @@ module.exports = {
     githubSyncNotConfigured: {
       responseType: 'unprocessableEntity',
     },
+    githubSyncTokenUnreadable: {
+      responseType: 'conflict',
+    },
     invalidRepository: {
       responseType: 'unprocessableEntity',
     },
@@ -150,10 +156,13 @@ module.exports = {
       throw isBoardMember ? Errors.NOT_ENOUGH_RIGHTS : Errors.BOARD_NOT_FOUND; // Forbidden
     }
 
-    const token = await sails.helpers.githubSync.getToken();
+    // 보드가 속한 프로젝트의 토큰(프로젝트 설정 → GitHub)을 쓴다
+    const token = await sails.helpers.githubSync.getToken.with({ projectId: project.id });
 
     if (!token) {
-      throw Errors.GITHUB_SYNC_NOT_CONFIGURED;
+      // 행은 있는데 풀 수 없으면(SECRET_KEY 가 바뀜) 다시 넣으라고 알린다
+      const storedToken = await ProjectGithubSyncToken.qm.getOneByProjectId(project.id);
+      throw storedToken ? Errors.GITHUB_SYNC_TOKEN_UNREADABLE : Errors.GITHUB_SYNC_NOT_CONFIGURED;
     }
 
     const linkedBoard = await sails.helpers.githubSync.linkBoard

@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 
 const { createTokenRemovedError } = require('../../utils/github-client');
+const { encrypt } = require('../../utils/secret-box');
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -21,15 +22,20 @@ const createFakeGithub = () => {
     return new Date(clock).toISOString();
   };
   const snapshot = (number) => ({ number, ...issues.get(number) });
-  // 주기 작업·카드 훅의 진짜 클라이언트처럼 요청마다 지금 토큰을 보고, 지워졌으면 보내지 않는다(기록도 하지 않는다)
+  // 주기 작업·카드 훅의 진짜 클라이언트처럼 요청마다 토큰을 보고, 지워졌으면(removeToken) 보내지 않는다(기록도 하지 않는다)
+  let isTokenRemoved = false;
   const send = async (method) => {
-    if (!(await sails.helpers.githubSync.getToken())) {
+    if (isTokenRemoved) {
       throw createTokenRemovedError('FAKE', method);
     }
   };
 
   const github = {
     calls: [],
+    // 프로젝트 관리자가 토큰을 지운 것처럼 이후 요청을 보내지 않는다
+    removeToken: () => {
+      isTokenRemoved = true;
+    },
     // 다음 updateIssue 한 번을 실패시킨다
     error: null,
     // listIssuesSince 를 실패시킨다
@@ -151,6 +157,8 @@ const createFixture = async ({
   repositoryId = '1',
   syncError = null,
   publicConfirmed = false,
+  // 그 프로젝트의 GitHub 토큰(평문). null 이면 넣지 않는다
+  token = 'test-token',
 } = {}) => {
   seq += 1;
   const project = await Project.create({ name: `GitHub Sync ${seq}` }).fetch();
@@ -166,6 +174,13 @@ const createFixture = async ({
     githubSyncError: syncError,
     githubPublicConfirmed: publicConfirmed,
   }).fetch();
+
+  if (token) {
+    await ProjectGithubSyncToken.qm.upsertOne(
+      project.id,
+      encrypt(token, sails.config.session.secret),
+    );
+  }
 
   const createList = (type, position, name) =>
     List.qm.createOne({ boardId: board.id, type, position, name });

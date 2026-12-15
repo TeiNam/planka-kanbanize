@@ -182,6 +182,32 @@ const handleProjectDelete = (project) => ({
   },
 });
 
+// 토큰은 싣지 않는다(리듀서 상태·개발용 로거에 남지 않게). 요청은 saga 가 직접 보낸다.
+// requestId 로 창을 닫았다 다시 연 뒤 늦게 온 앞 요청의 결과를 가려낸다.
+const updateProjectGithubSyncToken = (projectId, requestId) => ({
+  type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE,
+  payload: {
+    projectId,
+    requestId,
+  },
+});
+
+updateProjectGithubSyncToken.success = (project, requestId) => ({
+  type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__SUCCESS,
+  payload: {
+    project,
+    requestId,
+  },
+});
+
+updateProjectGithubSyncToken.failure = (error, requestId) => ({
+  type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__FAILURE,
+  payload: {
+    error,
+    requestId,
+  },
+});
+
 export default {
   searchProjects,
   updateProjectsOrder,
@@ -192,4 +218,5 @@ export default {
   handleProjectUpdate,
   deleteProject,
   handleProjectDelete,
+  updateProjectGithubSyncToken,
 };

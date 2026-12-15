@@ -1,5 +1,5 @@
 /**
- * 토큰을 쓰는 곳(카드 훅·주기 작업)이 관리 화면에서 넣은 토큰(DB)도 재시작 없이 읽는지.
+ * 토큰을 쓰는 곳(카드 훅·주기 작업)이 보드가 속한 프로젝트의 토큰(DB)을 재시작 없이 읽는지.
  * 실제 동기화(syncCard·syncBoard)는 기록만 하는 가짜로 바꿔 GitHub 를 부르지 않는다.
  * Postgres 테스트 DB 에서만 돈다(실행법은 helpers/github-sync-sync-card.test.js 머리말).
  */
@@ -27,7 +27,6 @@ const wait = (ms) =>
 
 describe('github-sync 토큰을 쓰는 곳', () => {
   let user;
-  let savedToken;
   let savedSyncCard;
   let savedSyncBoard;
   let savedFetch;
@@ -41,10 +40,6 @@ describe('github-sync 토큰을 쓰는 곳', () => {
   });
 
   beforeEach(async () => {
-    savedToken = sails.config.custom.githubSyncToken;
-    sails.config.custom.githubSyncToken = undefined;
-    await Config.qm.updateOneMain({ githubSyncToken: null });
-
     savedFetch = global.fetch;
     syncCardCalls = [];
     syncBoardCalls = [];
@@ -63,35 +58,48 @@ describe('github-sync 토큰을 쓰는 곳', () => {
   });
 
   afterEach(async () => {
-    sails.config.custom.githubSyncToken = savedToken;
     global.fetch = savedFetch;
     sails.helpers.githubSync.syncCard = savedSyncCard;
     sails.helpers.githubSync.syncBoard = savedSyncBoard;
-    await Config.qm.updateOneMain({ githubSyncToken: null });
   });
 
-  const storeToken = () =>
-    Config.qm.updateOneMain({
-      githubSyncToken: encrypt(TOKEN, sails.config.session.secret),
-    });
+  const storeToken = (project, token = TOKEN) =>
+    ProjectGithubSyncToken.qm.upsertOne(project.id, encrypt(token, sails.config.session.secret));
+
+  const clearToken = (project) => ProjectGithubSyncToken.qm.deleteOneByProjectId(project.id);
 
   const scheduleAndSettle = async (card) => {
     sails.helpers.githubSync.scheduleCardSync.with({ cardId: card.id });
     await wait(SETTLE_MS);
   };
 
-  it('카드 훅은 관리 화면에서 넣은 토큰만 있어도 동기화한다', async () => {
-    const fixture = await createFixture({ user });
+  // 다른 테스트가 남긴 연결된 보드도 함께 돌므로 이 테스트의 보드만 본다
+  const syncedBoardIds = () => syncBoardCalls.map(({ board }) => board.id);
+
+  // 같은 프로젝트에 연결된 보드를 하나 더 둔다
+  const createSiblingBoard = (fixture) =>
+    Board.create({
+      projectId: fixture.project.id,
+      position: 131072,
+      name: 'Sibling',
+      githubRepository: 'o/r2',
+      githubLinkedAt: new Date().toISOString(),
+      githubLinkedByUserId: user.id,
+      githubRepositoryId: '2',
+    }).fetch();
+
+  it('카드 훅은 보드 프로젝트의 토큰으로 동기화한다', async () => {
+    const fixture = await createFixture({ user, token: null });
     const card = await createCard(fixture, fixture.task);
-    await storeToken();
+    await storeToken(fixture.project);
 
     await scheduleAndSettle(card);
 
     expect(syncCardCalls.map(({ cardId }) => cardId)).to.deep.equal([card.id]);
   });
 
-  it('카드 훅은 토큰이 어디에도 없으면 동기화하지 않는다', async () => {
-    const fixture = await createFixture({ user });
+  it('카드 훅은 보드 프로젝트에 토큰이 없으면 동기화하지 않는다', async () => {
+    const fixture = await createFixture({ user, token: null });
     const card = await createCard(fixture, fixture.task);
 
     await scheduleAndSettle(card);
@@ -99,21 +107,21 @@ describe('github-sync 토큰을 쓰는 곳', () => {
     expect(syncCardCalls).to.deep.equal([]);
   });
 
-  it('주기 작업은 관리 화면에서 넣은 토큰만 있어도 연결된 보드를 동기화한다', async () => {
-    const fixture = await createFixture({ user });
-    await storeToken();
+  it('주기 작업은 토큰이 있는 프로젝트의 연결된 보드를 동기화한다', async () => {
+    const fixture = await createFixture({ user, token: null });
+    await storeToken(fixture.project);
 
     await sails.helpers.githubSync.syncAll();
 
-    expect(syncBoardCalls.map(({ board }) => board.id)).to.include(fixture.board.id);
+    expect(syncedBoardIds()).to.include(fixture.board.id);
   });
 
-  it('주기 작업은 토큰이 어디에도 없으면 아무 보드도 동기화하지 않는다', async () => {
-    await createFixture({ user });
+  it('주기 작업은 토큰 없는 프로젝트의 보드를 건너뛴다', async () => {
+    const fixture = await createFixture({ user, token: null });
 
     await sails.helpers.githubSync.syncAll();
 
-    expect(syncBoardCalls).to.deep.equal([]);
+    expect(syncedBoardIds()).to.not.include(fixture.board.id);
   });
 
   // 클라이언트는 만들 때의 전역 fetch 를 쓰므로 만들기 전에 가로챈다. 토큰이 담긴 헤더는 비교만 한다.
@@ -130,12 +138,10 @@ describe('github-sync 토큰을 쓰는 곳', () => {
   };
 
   // 넘겨받은 클라이언트가 요청마다 지금 토큰을 읽는지: 바꾸면 새 토큰으로 보내고, 지우면 보내지 않는다
-  const expectReadsCurrentToken = async (client, authorizations) => {
-    await Config.qm.updateOneMain({
-      githubSyncToken: encrypt(OTHER_TOKEN, sails.config.session.secret),
-    });
+  const expectReadsCurrentToken = async (project, client, authorizations) => {
+    await storeToken(project, OTHER_TOKEN);
     await client.getRepository('o/r');
-    await Config.qm.updateOneMain({ githubSyncToken: null });
+    await clearToken(project);
     const error = await client.getRepository('o/r').catch((e) => e);
 
     expect(authorizations).to.deep.equal([`Bearer ${OTHER_TOKEN}`]);
@@ -154,35 +160,56 @@ describe('github-sync 토큰을 쓰는 곳', () => {
     };
   };
 
-  it('주기 작업이 넘기는 클라이언트는 요청마다 지금 토큰을 읽는다(주기 도중 바꾸면 새 토큰, 지우면 보내지 않는다)', async () => {
-    await createFixture({ user });
-    await storeToken();
+  it('주기 작업이 넘기는 클라이언트는 요청마다 그 프로젝트의 지금 토큰을 읽는다(주기 도중 바꾸면 새 토큰, 지우면 보내지 않는다)', async () => {
+    const fixture = await createFixture({ user, token: null });
+    await storeToken(fixture.project);
     const authorizations = interceptFetch();
 
     await sails.helpers.githubSync.syncAll();
+    const call = syncBoardCalls.find(({ board }) => board.id === fixture.board.id);
 
-    await expectReadsCurrentToken(syncBoardCalls[0].client, authorizations);
+    await expectReadsCurrentToken(fixture.project, call.client, authorizations);
+  });
+
+  it('주기 작업은 두 프로젝트 보드를 각자 토큰으로 보낸다', async () => {
+    const first = await createFixture({ user, token: null });
+    const second = await createFixture({ user, token: null });
+    await storeToken(first.project, TOKEN);
+    await storeToken(second.project, OTHER_TOKEN);
+    const authorizations = interceptFetch();
+
+    await sails.helpers.githubSync.syncAll();
+    const clientOf = (fixture) =>
+      syncBoardCalls.find(({ board }) => board.id === fixture.board.id).client;
+    await clientOf(first).getRepository('o/r');
+    await clientOf(second).getRepository('o/r');
+
+    expect(authorizations).to.deep.equal([`Bearer ${TOKEN}`, `Bearer ${OTHER_TOKEN}`]);
   });
 
   it('카드 훅이 넘기는 클라이언트는 요청마다 지금 토큰을 읽는다(기다리는 사이 바꾸면 새 토큰, 지우면 보내지 않는다)', async () => {
-    const fixture = await createFixture({ user });
+    const fixture = await createFixture({ user, token: null });
     const card = await createCard(fixture, fixture.task);
-    await storeToken();
+    await storeToken(fixture.project);
     const authorizations = interceptFetch();
 
     await scheduleAndSettle(card);
 
-    await expectReadsCurrentToken(syncCardCalls[0].client, authorizations);
+    await expectReadsCurrentToken(fixture.project, syncCardCalls[0].client, authorizations);
   });
 
-  it('주기 작업은 보드 동기화가 토큰 지워짐으로 멈추면 남은 보드는 보지 않고 실패로 남기지 않는다', async () => {
-    await createFixture({ user });
-    await createFixture({ user });
-    await storeToken();
+  it('한 프로젝트의 토큰이 지워져 멈추면 그 프로젝트의 남은 보드만 접고 다른 프로젝트 보드는 동기화한다', async () => {
+    const removed = await createFixture({ user, token: null });
+    const siblingBoard = await createSiblingBoard(removed);
+    const other = await createFixture({ user, token: null });
+    await storeToken(removed.project);
+    await storeToken(other.project);
     sails.helpers.githubSync.syncBoard = {
       with: async (inputs) => {
         syncBoardCalls.push(inputs);
-        throw createTokenRemovedError('GET', '/repos/o/r');
+        if (inputs.board.projectId === removed.project.id) {
+          throw createTokenRemovedError('GET', '/repos/o/r');
+        }
       },
     };
     const errors = captureLog('error');
@@ -193,14 +220,19 @@ describe('github-sync 토큰을 쓰는 곳', () => {
       errors.restore();
     }
 
-    expect(syncBoardCalls).to.have.lengthOf(1);
+    const removedProjectCalls = syncBoardCalls.filter(
+      ({ board }) => board.projectId === removed.project.id,
+    );
+    expect(removedProjectCalls).to.have.lengthOf(1);
+    expect(syncedBoardIds()).to.include(other.board.id);
+    expect([removed.board.id, siblingBoard.id]).to.include(removedProjectCalls[0].board.id);
     expect(errors.messages).to.deep.equal([]);
   });
 
   it('카드 훅은 토큰이 지워져 멈춘 것을 실패로 남기지 않는다', async () => {
-    const fixture = await createFixture({ user });
+    const fixture = await createFixture({ user, token: null });
     const card = await createCard(fixture, fixture.task);
-    await storeToken();
+    await storeToken(fixture.project);
     sails.helpers.githubSync.syncCard = {
       with: async () => {
         throw createTokenRemovedError('POST', '/repos/o/r/issues');

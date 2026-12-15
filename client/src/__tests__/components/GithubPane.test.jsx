@@ -24,7 +24,7 @@ jest.mock('../../selectors', () => ({
   default: {
     selectCurrentModal: (state) => state.modal,
     makeSelectBoardById: () => (state, id) => state.boards[id],
-    selectBootstrap: (state) => state.bootstrap,
+    makeSelectProjectById: () => (state, id) => state.projects[id],
     selectGithubLinkForm: (state) => state.githubLinkForm,
   },
 }));
@@ -39,16 +39,17 @@ jest.mock('../../entry-actions', () => ({
 
 const LINKED_BOARD = {
   id: 'b1',
+  projectId: 'p1',
   githubRepository: 'o/r',
   githubSyncedAt: null,
   githubSyncError: null,
 };
 
-const renderPane = ({ board = LINKED_BOARD, githubLinkForm } = {}) => {
+const renderPane = ({ board = LINKED_BOARD, githubLinkForm, isGithubSyncTokenSet = true } = {}) => {
   mockState = {
     modal: { params: { id: board.id } },
     boards: { [board.id]: board },
-    bootstrap: { isGithubSyncEnabled: true },
+    projects: { p1: { id: 'p1', isGithubSyncTokenSet } },
     githubLinkForm: githubLinkForm || { boardId: null, isSubmitting: false, error: null },
   };
 
@@ -60,6 +61,23 @@ describe('GithubPane', () => {
     renderPane({ board: { ...LINKED_BOARD, githubSyncError: 'repositoryReplaced' } });
 
     expect(screen.getByText('common.githubSyncErrorRepositoryReplaced')).toBeTruthy();
+  });
+
+  it('보드 프로젝트에 토큰이 없으면 연결 폼 대신 프로젝트 설정에서 넣으라고 안내한다', () => {
+    const { container } = renderPane({
+      board: { ...LINKED_BOARD, githubRepository: null },
+      isGithubSyncTokenSet: false,
+    });
+
+    expect(screen.getByText('common.githubSyncNotConfigured')).toBeTruthy();
+    expect(container.querySelector('form')).toBeNull();
+  });
+
+  it('보드 프로젝트에 토큰이 있으면 연결 폼을 보인다', () => {
+    const { container } = renderPane({ board: { ...LINKED_BOARD, githubRepository: null } });
+
+    expect(screen.queryByText('common.githubSyncNotConfigured')).toBeNull();
+    expect(container.querySelector('form')).toBeTruthy();
   });
 
   it('문제가 없으면 안내를 띄우지 않는다', () => {

@@ -16,6 +16,7 @@ import ManagersPane from './ManagersPane';
 import BackgroundPane from './BackgroundPane';
 import BaseCustomFieldGroupsPane from './BaseCustomFieldGroupsPane';
 import CalendarPane from './CalendarPane';
+import GithubPane from './GithubPane';
 
 import styles from './ProjectSettingsModal.module.scss';
 
@@ -68,6 +69,12 @@ const ProjectSettingsModal = React.memo(() => {
       {
         menuItem: t('common.calendar'),
         render: () => <CalendarPane />,
+      },
+      {
+        menuItem: t('common.github', {
+          context: 'title',
+        }),
+        render: () => <GithubPane />,
       },
     );
   }
