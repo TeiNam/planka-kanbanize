@@ -453,6 +453,31 @@ describe('helpers/github-sync/sync-card', () => {
     expect(String(error && error.message)).to.include('502');
   });
 
+  // 토큰을 바꾸는 사이 옛 토큰으로 나간 요청(401)이나 저장소를 못 보는 새 토큰(404)도 그 변경을 판단하지 못한 것이다
+  [401, 404].forEach((status) => {
+    it(`같은 초 이슈를 다시 읽다 ${status} 로 실패해도 넘기지 않고 던진다(건너뛰면 조회 시각이 넘어가 그 변경을 잃는다)`, async () => {
+      const fixture = await createFixture();
+      const card = await sync(fixture, await createCard(fixture, fixture.task));
+      const remoteIssue = github.remoteChange(
+        1,
+        { state: 'closed', state_reason: 'completed' },
+        card.githubIssue.updatedAt,
+      );
+      github.getIssue = async () => {
+        throw new GithubApiError({
+          method: 'GET',
+          path: '/repos/o/r/issues/1',
+          status,
+          isRateLimited: false,
+        });
+      };
+
+      const error = await sync(fixture, card, { remoteIssue }).catch((e) => e);
+
+      expect(String(error && error.message)).to.include(String(status));
+    });
+  });
+
   it('대기열에서 늦게 돈 동기화는 그사이 끊긴 연결의 옛 저장소에 쓰지 않는다', async () => {
     const fixture = await createFixture();
     const card = await sync(fixture, await createCard(fixture, fixture.task));

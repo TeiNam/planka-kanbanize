@@ -3,54 +3,60 @@
  */
 
 import ActionTypes from '../../constants/ActionTypes';
+import actions from '../../actions';
 import reducer from '../../reducers/ui/github-sync-token-form';
 
-const INITIAL = { isSubmitting: false, error: null };
+const INITIAL = { requestId: null, isSubmitting: false, error: null };
+const MODAL_CLOSE = { type: ActionTypes.MODAL_CLOSE, payload: {} };
+
+const submit = (state, requestId) => reducer(state, actions.updateGithubSyncToken(requestId));
 
 describe('githubSyncTokenForm 리듀서', () => {
-  it('저장을 시작하면 제출 중으로 바꾸고 앞선 오류를 지운다', () => {
-    const state = reducer(
-      { isSubmitting: false, error: { message: 'GitHub token rejected' } },
-      { type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE, payload: {} },
-    );
+  it('저장을 시작하면 그 요청으로 제출 중이 되고 앞선 오류를 지운다', () => {
+    const state = submit({ ...INITIAL, error: { message: 'GitHub token rejected' } }, 'a');
 
-    expect(state).toEqual({ isSubmitting: true, error: null });
+    expect(state).toEqual({ requestId: 'a', isSubmitting: true, error: null });
   });
 
   it('실패하면 서버 오류를 남긴다', () => {
     const error = { message: 'GitHub token rejected' };
 
-    const state = reducer(
-      { isSubmitting: true, error: null },
-      { type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__FAILURE, payload: { error } },
-    );
+    const state = reducer(submit(INITIAL, 'a'), actions.updateGithubSyncToken.failure(error, 'a'));
 
-    expect(state).toEqual({ isSubmitting: false, error });
+    expect(state).toEqual({ ...INITIAL, error });
   });
 
   it('성공하거나 창을 닫으면 처음 상태로 돌아간다', () => {
-    const failed = { isSubmitting: false, error: { message: 'GitHub unavailable' } };
+    const failed = { ...INITIAL, error: { message: 'GitHub unavailable' } };
 
-    expect(
-      reducer(
-        { isSubmitting: true, error: null },
-        { type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__SUCCESS, payload: { config: {} } },
-      ),
-    ).toEqual(INITIAL);
-    expect(reducer(failed, { type: ActionTypes.MODAL_CLOSE, payload: {} })).toEqual(INITIAL);
+    expect(reducer(submit(INITIAL, 'a'), actions.updateGithubSyncToken.success({}, 'a'))).toEqual(
+      INITIAL,
+    );
+    expect(reducer(failed, MODAL_CLOSE)).toEqual(INITIAL);
   });
 
   it('창을 닫은 뒤 늦게 온 실패는 다음에 열 때 남기지 않는다', () => {
-    const closed = reducer(
-      { isSubmitting: true, error: null },
-      { type: ActionTypes.MODAL_CLOSE, payload: {} },
+    const closed = reducer(submit(INITIAL, 'a'), MODAL_CLOSE);
+
+    const state = reducer(
+      closed,
+      actions.updateGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
     );
 
-    const state = reducer(closed, {
-      type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__FAILURE,
-      payload: { error: { message: 'GitHub token rejected' } },
-    });
-
     expect(state).toEqual(INITIAL);
+  });
+
+  it('다시 열어 보낸 저장이 도는 중에 늦게 온 앞 저장의 실패·성공은 그 저장의 상태를 바꾸지 않는다', () => {
+    const resubmitted = submit(reducer(submit(INITIAL, 'a'), MODAL_CLOSE), 'b');
+
+    expect(
+      reducer(
+        resubmitted,
+        actions.updateGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
+      ),
+    ).toEqual(resubmitted);
+    expect(reducer(resubmitted, actions.updateGithubSyncToken.success({}, 'a'))).toEqual(
+      resubmitted,
+    );
   });
 });

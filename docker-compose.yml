@@ -27,6 +27,7 @@ services:
       # Optionally store in secrets - then SECRET_KEY should not be set
       # - SECRET_KEY__FILE=/run/secrets/secret_key
 
+      # Levels verbose, debug and silly also log every socket request body, including passwords and the GitHub sync token
       # - LOG_LEVEL=warn
 
       # - TRUST_PROXY=true

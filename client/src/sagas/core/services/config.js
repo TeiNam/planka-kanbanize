@@ -8,6 +8,7 @@ import { call, put } from 'redux-saga/effects';
 import request from '../request';
 import actions from '../../../actions';
 import api from '../../../api';
+import { createLocalId } from '../../../utils/local-id';
 
 export function* updateConfig(data) {
   yield put(actions.updateConfig(data));
@@ -44,17 +45,19 @@ export function* testSmtpConfig() {
 
 // 서버가 GitHub 에 확인한 뒤에야 저장하므로 낙관적으로 바꾸지 않는다. 토큰은 요청에만 싣는다.
 export function* updateGithubSyncToken(token) {
-  yield put(actions.updateGithubSyncToken());
+  const requestId = yield call(createLocalId);
+
+  yield put(actions.updateGithubSyncToken(requestId));
 
   let config;
   try {
     ({ item: config } = yield call(request, api.updateConfig, { githubSyncToken: token }));
   } catch (error) {
-    yield put(actions.updateGithubSyncToken.failure(error));
+    yield put(actions.updateGithubSyncToken.failure(error, requestId));
     return;
   }
 
-  yield put(actions.updateGithubSyncToken.success(config));
+  yield put(actions.updateGithubSyncToken.success(config, requestId));
 }
 
 export default {

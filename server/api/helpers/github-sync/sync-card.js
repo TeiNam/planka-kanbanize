@@ -181,13 +181,14 @@ const confirmIssueRepository = async (card, { board, repository, client, remoteI
 const isSameSecond = (remoteIssue, githubIssue) =>
   new Date(remoteIssue.updated_at).getTime() === new Date(githubIssue.updatedAt).getTime();
 
-// 받아 둔 변경을 판단하려고 이슈를 다시 읽다 GitHub 장애(5xx)로 실패하면 건너뛰지 않고 던진다. 건너뛰면 주기 작업이
-// 조회 시각을 저장해 그 변경을 잃는다(일반 Error 라 건너뛰는 오류로 보지 않는다).
+// 받아 둔 변경을 판단하려고 이슈를 다시 읽다 실패하면 건너뛰지 않고 던진다. 건너뛰면 주기 작업이 조회 시각을 저장해
+// 그 변경을 잃는다(일반 Error 라 건너뛰는 오류로 보지 않는다). GitHub 장애(5xx)뿐 아니라 토큰을 바꾸는 사이 옛 토큰으로
+// 나간 요청(401), 저장소를 못 보는 새 토큰(404)도 그렇다. rate limit 은 그대로 던져 주기 작업이 이번 주기를 접게 한다.
 const getIssueOrThrow = async (client, repository, number) => {
   try {
     return await client.getIssue(repository, number);
   } catch (error) {
-    if (error instanceof GithubApiError && error.status >= 500) {
+    if (error instanceof GithubApiError && !error.isRateLimited) {
       throw Object.assign(new Error(error.message), { cause: error });
     }
 
