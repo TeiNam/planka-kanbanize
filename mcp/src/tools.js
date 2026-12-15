@@ -179,16 +179,14 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     return Number.isFinite(top) ? top / 2 : POSITION_GAP;
   };
 
-  // 서버에 토큰이 있고 보드가 저장소에 연결돼 있을 때만 이슈가 생긴다. 그런 보드면 보드, 아니면 null.
+  // 보드가 저장소에 연결돼 있고 그 프로젝트에 GitHub 토큰이 있을 때만 이슈가 생긴다. 그런 보드면 보드, 아니면 null.
   const getGithubLinkedBoard = async (boardId, signal) => {
-    const { item: bootstrap } = await client.request('GET', '/api/bootstrap', { signal });
+    const { item: board, included = {} } = await client.request('GET', `/api/boards/${boardId}`, {
+      signal,
+    });
+    const [project] = included.projects || [];
 
-    if (!bootstrap.isGithubSyncEnabled) {
-      return null;
-    }
-
-    const { item: board } = await client.request('GET', `/api/boards/${boardId}`, { signal });
-    return board.githubRepository ? board : null;
+    return board.githubRepository && project && project.isGithubSyncTokenSet ? board : null;
   };
 
   // 이슈는 카드 생성 응답 뒤에 서버가 따로 만들므로 번호가 저장될 때까지 카드를 다시 읽는다.

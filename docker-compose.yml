@@ -27,7 +27,7 @@ services:
       # Optionally store in secrets - then SECRET_KEY should not be set
       # - SECRET_KEY__FILE=/run/secrets/secret_key
 
-      # Levels verbose, debug and silly also log every socket request body, including passwords and the GitHub sync token
+      # Levels verbose, debug and silly also log every socket request body, including passwords and GitHub sync tokens
       # - LOG_LEVEL=warn
 
       # - TRUST_PROXY=true
@@ -67,13 +67,8 @@ services:
       # which you can control via OUTGOING_BLOCKED_* and OUTGOING_ALLOWED_* below.
       # - OUTGOING_PROXY=http://proxy:3128
 
-      # GitHub issue sync: a fine-grained personal access token with access to the linked
-      # repositories (Issues: read and write, Metadata: read). Optional: an admin can instead set it
-      # in Administration > GitHub (checked with GitHub and stored in the database encrypted with
-      # SECRET_KEY, so keep SECRET_KEY out of database backups; in production that screen refuses it
-      # while SECRET_KEY is the example value). When set here, it wins and that screen can only remove
-      # a token saved there. With neither, the feature is off.
-      # - GITHUB_SYNC_TOKEN=
+      # GitHub issue sync tokens are set per project in Project settings > GitHub (stored encrypted
+      # with SECRET_KEY, so keep SECRET_KEY out of database backups and change it from the example value).
 
       # Set to true to expose the Swagger specification at /swagger.json
       # - SWAGGER_EXPOSED=false
