@@ -87,6 +87,22 @@ export const makeSelectLinkableWikiPagesByProjectId = () =>
     },
   );
 
+// 사실상 아카이브된 문서 id 집합(카드 창의 "아카이브됨" 표시용)
+export const makeSelectEffectivelyArchivedWikiPageIdsByProjectId = () =>
+  createSelector(
+    orm,
+    (_, projectId) => projectId,
+    ({ WikiPage }, projectId) =>
+      getEffectivelyArchivedIds(getPagesByProjectId(WikiPage, projectId)),
+  );
+
+export const makeSelectWikiPageCountByProjectId = () =>
+  createSelector(
+    orm,
+    (_, projectId) => projectId,
+    ({ WikiPage }, projectId) => WikiPage.filter({ projectId }).count(),
+  );
+
 export const selectWikiPageById = createSelector(
   orm,
   (_, id) => id,
@@ -123,6 +139,8 @@ export const makeSelectCardWikiPageLinksByCardId = () =>
 export default {
   makeSelectWikiTreeByProjectId,
   makeSelectLinkableWikiPagesByProjectId,
+  makeSelectEffectivelyArchivedWikiPageIdsByProjectId,
+  makeSelectWikiPageCountByProjectId,
   selectWikiPageById,
   makeSelectAttachmentsByWikiPageId,
   makeSelectCardWikiPageLinksByCardId,
