@@ -44,6 +44,8 @@ import AddAttachmentStep from '../../attachments/AddAttachmentStep';
 import AddCustomFieldGroupStep from '../../custom-field-groups/AddCustomFieldGroupStep';
 import BlockerSection from '../BlockerSection/BlockerSection';
 import BlockerSectionStep from '../BlockerSection/BlockerSectionStep';
+import WikiLinksSection from '../WikiLinksSection';
+import WikiLinkStep from '../WikiLinksSection/WikiLinkStep';
 
 import styles from './ProjectContent.module.scss';
 
@@ -302,6 +304,7 @@ const ProjectContent = React.memo(() => {
   const AddAttachmentPopup = usePopupInClosableContext(AddAttachmentStep);
   const AddCustomFieldGroupPopup = usePopupInClosableContext(AddCustomFieldGroupStep);
   const BlockerSectionPopup = usePopupInClosableContext(BlockerSectionStep);
+  const WikiLinkPopup = usePopupInClosableContext(WikiLinkStep);
   const MoreActionsPopup = usePopupInClosableContext(MoreActionsStep);
   const ConfirmationPopup = usePopupInClosableContext(ConfirmationStep);
 
@@ -597,6 +600,11 @@ const ProjectContent = React.memo(() => {
               <BlockerSection cardId={card.id} canEdit={canEditDescription} />
             </div>
           </div>
+          <div className={styles.contentModule}>
+            <div className={styles.moduleWrapper}>
+              <WikiLinksSection cardId={card.id} canEdit={canEditDescription} />
+            </div>
+          </div>
           {attachmentIds.length > 0 && (
             <div className={styles.contentModule}>
               <div className={styles.moduleWrapper}>
@@ -725,6 +733,14 @@ const ProjectContent = React.memo(() => {
                       {t('common.blockers', { defaultValue: 'Blockers' })}
                     </Button>
                   </BlockerSectionPopup>
+                )}
+                {canEditDescription && (
+                  <WikiLinkPopup cardId={card.id} canEdit={canEditDescription}>
+                    <Button fluid className={classNames(styles.actionButton, styles.hidable)}>
+                      <Icon name="file text outline" className={styles.actionIcon} />
+                      {t('common.wikiRelatedPages')}
+                    </Button>
+                  </WikiLinkPopup>
                 )}
               </div>
             )}

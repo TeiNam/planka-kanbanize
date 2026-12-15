@@ -32,6 +32,7 @@ import notifications from './notifications';
 import notificationServices from './notification-services';
 import swimLanes from './swim-lanes';
 import calendarEvents from './calendar-events';
+import wikiPages from './wiki-pages';
 import commitmentPoints from './commitment-points';
 import classesOfService from './classes-of-service';
 import blockers from './blockers';
@@ -71,6 +72,7 @@ export default [
   notificationServices,
   swimLanes,
   calendarEvents,
+  wikiPages,
   commitmentPoints,
   classesOfService,
   blockers,

@@ -25,7 +25,7 @@ import globalStyles from '../../../styles.module.scss';
 
 const Boards = React.memo(() => {
   const boardIds = useSelector(selectors.selectBoardIdsForCurrentProject);
-  const { projectId, isCalendarView } = useSelector(selectors.selectPath);
+  const { projectId, isCalendarView, isWikiView } = useSelector(selectors.selectPath);
 
   const [t] = useTranslation();
 
@@ -82,6 +82,20 @@ const Boards = React.memo(() => {
               <span className={itemStyles.name}>
                 <Icon name="calendar alternate outline" />
                 {t('common.projectCalendar')}
+              </span>
+            </Link>
+          </div>
+        </div>
+        {/* 위키 탭: 캘린더 탭 옆, 보드가 하나도 없어도 보인다 */}
+        <div className={itemStyles.wrapper}>
+          <div className={classNames(itemStyles.tab, isWikiView && itemStyles.tabActive)}>
+            <Link
+              to={Paths.PROJECTS_WIKI.replace(':id', projectId)}
+              className={classNames(itemStyles.link, styles.calendarLink)}
+            >
+              <span className={itemStyles.name}>
+                <Icon name="book" />
+                {t('common.wiki')}
               </span>
             </Link>
           </div>

@@ -180,6 +180,20 @@ module.exports.routes = {
   'PATCH /api/calendar-events/:id': 'calendar-events/update',
   'DELETE /api/calendar-events/:id': 'calendar-events/delete',
 
+  'GET /api/projects/:projectId/wiki-pages': 'wiki-pages/index',
+  'GET /api/wiki-pages/:id': 'wiki-pages/show',
+  'POST /api/projects/:projectId/wiki-pages': 'wiki-pages/create',
+  'POST /api/projects/:projectId/wiki-pages/html': 'wiki-pages/create-html',
+  'POST /api/wiki-pages/:id/html': 'wiki-pages/replace-html',
+  'POST /api/wiki-pages/:id/attachments': 'wiki-page-attachments/create',
+  'PATCH /api/wiki-page-attachments/:id': 'wiki-page-attachments/update',
+  'DELETE /api/wiki-page-attachments/:id': 'wiki-page-attachments/delete',
+  'PATCH /api/wiki-pages/:id': 'wiki-pages/update',
+  'DELETE /api/wiki-pages/:id': 'wiki-pages/delete',
+  'GET /api/wiki-pages/:id/revisions': 'wiki-page-revisions/index',
+  'GET /api/wiki-page-revisions/:id': 'wiki-page-revisions/show',
+  'POST /api/wiki-page-revisions/:id/restore': 'wiki-page-revisions/restore',
+
   'POST /api/boards/:boardId/commitment-points': 'commitment-points/create',
   'PATCH /api/commitment-points/:id': 'commitment-points/update',
   'DELETE /api/commitment-points/:id': 'commitment-points/delete',
@@ -216,6 +230,8 @@ module.exports.routes = {
   'DELETE /api/blockers/:id': 'blockers/delete',
   'POST /api/blockers/:blockerId/linked-cards': 'blocker-linked-cards/create',
   'DELETE /api/blocker-linked-cards/:id': 'blocker-linked-cards/delete',
+  'POST /api/cards/:cardId/wiki-page-links': 'card-wiki-page-links/create',
+  'DELETE /api/card-wiki-page-links/:id': 'card-wiki-page-links/delete',
 
   'POST /api/cards/:cardId/card-relationships': 'card-relationships/create',
   'DELETE /api/card-relationships/:id': 'card-relationships/delete',
@@ -312,6 +328,17 @@ module.exports.routes = {
     action: 'file-attachments/download-thumbnail',
     skipAssets: false,
   },
+
+  'GET /wiki-page-attachments/:id/download/:filename': {
+    action: 'wiki-page-attachments/download',
+    skipAssets: false,
+  },
+
+  'GET r|^/wiki-page-attachments/(\\w+)/download/thumbnails/([\\w-]+).(\\w+)$|id,fileName,fileExtension':
+    {
+      action: 'wiki-page-attachments/download-thumbnail',
+      skipAssets: false,
+    },
 
   'GET /*': {
     action: 'index',

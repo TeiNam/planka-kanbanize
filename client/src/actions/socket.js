@@ -37,6 +37,8 @@ const handleSocketReconnect = (
   notifications,
   notificationServices,
   calendarEvents,
+  cardWikiPageLinks,
+  wikiPages,
 ) => ({
   type: ActionTypes.SOCKET_RECONNECT_HANDLE,
   payload: {
@@ -66,6 +68,8 @@ const handleSocketReconnect = (
     notifications,
     notificationServices,
     calendarEvents,
+    cardWikiPageLinks,
+    wikiPages,
   },
 });
 

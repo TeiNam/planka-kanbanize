@@ -1,0 +1,59 @@
+:global(#app) {
+  // 캘린더와 같은 한 장의 종이(sheet): 고정 헤더 영역을 뺀 높이, 왼쪽 트리 + 오른쪽 문서
+  .wrapper {
+    animation: wikiEnter var(--duration-enter) var(--ease-out) both;
+    background: var(--color-paper);
+    box-shadow: var(--shadow-card);
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 auto;
+    height: calc(100dvh - var(--board-offset-top, 180px) - 20px);
+    margin: 0 20px 20px;
+    min-height: 560px;
+    min-width: 0;
+
+    @keyframes wikiEnter {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
+  .main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    overflow-y: auto;
+  }
+
+  .empty {
+    align-items: center;
+    color: var(--color-ink-secondary);
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 16px;
+    justify-content: center;
+    padding: 40px 24px;
+  }
+
+  .emptyIcon {
+    color: var(--color-taupe);
+  }
+
+  .emptyText {
+    font-size: 16px;
+    margin: 0;
+  }
+}

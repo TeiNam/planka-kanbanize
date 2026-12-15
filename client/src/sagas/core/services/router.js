@@ -105,6 +105,8 @@ export function* handleLocationChange() {
   let blockers;
   let blockerLinkedCards;
   let cardRelationships;
+  let cardWikiPageLinks;
+  let wikiPages;
   let notificationsToDelete;
 
   switch (pathsMatch.pattern.path) {
@@ -114,7 +116,10 @@ export function* handleLocationChange() {
       isEditModeEnabled = false;
 
       break;
+    // 위키 화면은 보드를 불러오지 않는다. 문서는 화면이 들어올 때 받는다
     case Paths.PROJECTS_CALENDAR:
+    case Paths.PROJECTS_WIKI:
+    case Paths.PROJECTS_WIKI_PAGE:
       break;
     case Paths.PROJECTS: {
       const boardIds = yield select(selectors.selectBoardIdsForCurrentProject);
@@ -162,6 +167,8 @@ export function* handleLocationChange() {
                 blockers,
                 blockerLinkedCards,
                 cardRelationships,
+                cardWikiPageLinks,
+                wikiPages,
               },
             } = yield call(request, api.getBoard, currentBoard.id, true));
           } catch {
@@ -242,6 +249,8 @@ export function* handleLocationChange() {
               blockers,
               blockerLinkedCards,
               cardRelationships,
+              cardWikiPageLinks,
+              wikiPages,
             },
           } = yield call(request, api.getBoard, currentBoard.id, true));
         } catch {
@@ -301,6 +310,8 @@ export function* handleLocationChange() {
       blockers,
       blockerLinkedCards,
       cardRelationships,
+      cardWikiPageLinks,
+      wikiPages,
     ),
   );
 }

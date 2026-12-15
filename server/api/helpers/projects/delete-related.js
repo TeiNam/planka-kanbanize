@@ -35,6 +35,18 @@ module.exports = {
 
     sails.helpers.utils.removeUnreferencedUploadedFiles(uploadedFiles);
 
+    // 위키 첨부의 파일 참조를 먼저 정리한다(문서 행은 프로젝트 삭제로 cascade)
+    const wikiPages = await WikiPage.qm.getByProjectId(projectIdOrIds);
+    const wikiPageAttachments = await WikiPageAttachment.qm.getByWikiPageIds(
+      sails.helpers.utils.mapRecords(wikiPages),
+    );
+
+    await Promise.all(
+      wikiPageAttachments.map((record) =>
+        sails.helpers.wikiPageAttachments.deleteOne.with({ record }),
+      ),
+    );
+
     const baseCustomFieldGroups = await BaseCustomFieldGroup.qm.delete({
       projectId: projectIdOrIds,
     });

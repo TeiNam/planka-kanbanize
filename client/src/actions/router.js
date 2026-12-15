@@ -35,6 +35,8 @@ const handleLocationChange = (
   blockers,
   blockerLinkedCards,
   cardRelationships,
+  cardWikiPageLinks,
+  wikiPages,
 ) => ({
   type: ActionTypes.LOCATION_CHANGE_HANDLE,
   payload: {
@@ -67,6 +69,8 @@ const handleLocationChange = (
     blockers,
     blockerLinkedCards,
     cardRelationships,
+    cardWikiPageLinks,
+    wikiPages,
   },
 });
 

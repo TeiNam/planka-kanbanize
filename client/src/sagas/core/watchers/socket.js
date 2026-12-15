@@ -361,6 +361,38 @@ const createSocketEventsChannel = () =>
       emit(entryActions.handleBlockerLinkedCardDelete(item));
     };
 
+    const handleWikiPageCreate = ({ item }) => {
+      emit(entryActions.handleWikiPageCreate(item));
+    };
+
+    const handleWikiPageUpdate = ({ item }) => {
+      emit(entryActions.handleWikiPageUpdate(item));
+    };
+
+    const handleWikiPageDelete = ({ item }) => {
+      emit(entryActions.handleWikiPageDelete(item));
+    };
+
+    const handleWikiPageAttachmentCreate = ({ item }) => {
+      emit(entryActions.handleWikiPageAttachmentCreate(item));
+    };
+
+    const handleWikiPageAttachmentUpdate = ({ item }) => {
+      emit(entryActions.handleWikiPageAttachmentUpdate(item));
+    };
+
+    const handleWikiPageAttachmentDelete = ({ item }) => {
+      emit(entryActions.handleWikiPageAttachmentDelete(item));
+    };
+
+    const handleCardWikiPageLinkCreate = ({ item, included }) => {
+      emit(entryActions.handleCardWikiPageLinkCreate(item, included && included.wikiPages));
+    };
+
+    const handleCardWikiPageLinkDelete = ({ item }) => {
+      emit(entryActions.handleCardWikiPageLinkDelete(item));
+    };
+
     const handleCardRelationshipCreate = ({ item }) => {
       emit(entryActions.handleCardRelationshipCreate(item));
     };
@@ -507,6 +539,14 @@ const createSocketEventsChannel = () =>
 
     socket.on('blockerLinkedCardCreate', handleBlockerLinkedCardCreate);
     socket.on('blockerLinkedCardDelete', handleBlockerLinkedCardDelete);
+    socket.on('wikiPageCreate', handleWikiPageCreate);
+    socket.on('wikiPageUpdate', handleWikiPageUpdate);
+    socket.on('wikiPageDelete', handleWikiPageDelete);
+    socket.on('wikiPageAttachmentCreate', handleWikiPageAttachmentCreate);
+    socket.on('wikiPageAttachmentUpdate', handleWikiPageAttachmentUpdate);
+    socket.on('wikiPageAttachmentDelete', handleWikiPageAttachmentDelete);
+    socket.on('cardWikiPageLinkCreate', handleCardWikiPageLinkCreate);
+    socket.on('cardWikiPageLinkDelete', handleCardWikiPageLinkDelete);
 
     socket.on('cardRelationshipCreate', handleCardRelationshipCreate);
     socket.on('cardRelationshipDelete', handleCardRelationshipDelete);
@@ -637,6 +677,14 @@ const createSocketEventsChannel = () =>
 
       socket.off('blockerLinkedCardCreate', handleBlockerLinkedCardCreate);
       socket.off('blockerLinkedCardDelete', handleBlockerLinkedCardDelete);
+      socket.off('wikiPageCreate', handleWikiPageCreate);
+      socket.off('wikiPageUpdate', handleWikiPageUpdate);
+      socket.off('wikiPageDelete', handleWikiPageDelete);
+      socket.off('wikiPageAttachmentCreate', handleWikiPageAttachmentCreate);
+      socket.off('wikiPageAttachmentUpdate', handleWikiPageAttachmentUpdate);
+      socket.off('wikiPageAttachmentDelete', handleWikiPageAttachmentDelete);
+      socket.off('cardWikiPageLinkCreate', handleCardWikiPageLinkCreate);
+      socket.off('cardWikiPageLinkDelete', handleCardWikiPageLinkDelete);
 
       socket.off('cardRelationshipCreate', handleCardRelationshipCreate);
       socket.off('cardRelationshipDelete', handleCardRelationshipDelete);

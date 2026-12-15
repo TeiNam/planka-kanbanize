@@ -477,6 +477,22 @@ module.exports = {
           inputs.request,
         );
 
+        // 다른 프로젝트로 옮겨졌으면 문서 연결을 끊는다(문서는 프로젝트 소속). 알림은 옛 보드 방으로
+        if (values.project) {
+          const deletedLinks = await CardWikiPageLink.qm.deleteByCardId(card.id);
+
+          deletedLinks.forEach((link) => {
+            sails.sockets.broadcast(
+              `board:${inputs.board.id}`,
+              'cardWikiPageLinkDelete',
+              {
+                item: sails.helpers.cardWikiPageLinks.presentOne(link),
+              },
+              inputs.request,
+            );
+          });
+        }
+
         // TODO: add transfer action
       } else {
         sails.sockets.broadcast(

@@ -234,6 +234,15 @@ module.exports = {
     const blockerLinkedCards = await BlockerLinkedCard.qm.getByBlockerIds(blockerIds);
     const cardRelationships = await CardRelationship.qm.getByParentCardIds(cardIds);
 
+    // 안전망: 보드 프로젝트의 문서와 이어진 연결만 싣는다
+    const links = await CardWikiPageLink.qm.getByCardIds(cardIds);
+    const linkedPages = await WikiPage.qm.getByIds(_.uniq(links.map((link) => link.wikiPageId)));
+    const wikiPages = linkedPages.filter((page) => page.projectId === board.projectId);
+    const wikiPageIds = new Set(wikiPages.map((page) => page.id));
+    const cardWikiPageLinks = links
+      .filter((link) => wikiPageIds.has(link.wikiPageId))
+      .map((link) => sails.helpers.cardWikiPageLinks.presentOne(link));
+
     const taskLists = await TaskList.qm.getByCardIds(cardIds);
     const taskListIds = sails.helpers.utils.mapRecords(taskLists);
 
@@ -294,6 +303,8 @@ module.exports = {
         blockers,
         blockerLinkedCards,
         cardRelationships,
+        cardWikiPageLinks,
+        wikiPages: wikiPages.map((page) => sails.helpers.wikiPages.presentSummary(page)),
         users: sails.helpers.users.presentMany(users, currentUser),
         projects: [project],
         attachments: sails.helpers.attachments.presentMany(attachments),

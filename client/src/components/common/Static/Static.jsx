@@ -22,9 +22,10 @@ import styles from './Static.module.scss';
 
 const ProjectCalendar = lazy(() => import('../../calendar/ProjectCalendar'));
 const GlobalCalendar = lazy(() => import('../../calendar/GlobalCalendar'));
+const ProjectWiki = lazy(() => import('../../wiki'));
 
 const Static = React.memo(() => {
-  const { cardId, projectId, isCalendarView } = useSelector(selectors.selectPath);
+  const { cardId, projectId, isCalendarView, isWikiView } = useSelector(selectors.selectPath);
   const board = useSelector(selectors.selectCurrentBoard);
   const isFetching = useSelector(selectors.selectIsContentFetching);
   const isFavoritesActive = useSelector(selectors.selectIsFavoritesActiveForCurrentUser);
@@ -81,6 +82,17 @@ const Static = React.memo(() => {
     contentNode = (
       <Suspense fallback={<Loader active inline="centered" />}>
         <ProjectCalendar />
+      </Suspense>
+    );
+  } else if (isWikiView) {
+    wrapperClassNames = [
+      isFavoritesActive ? styles.wrapperProjectWithFavorites : styles.wrapperProject,
+      styles.wrapperFlex,
+    ];
+
+    contentNode = (
+      <Suspense fallback={<Loader active inline="centered" />}>
+        <ProjectWiki />
       </Suspense>
     );
   } else if (board === undefined) {

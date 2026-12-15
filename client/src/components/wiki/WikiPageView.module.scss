@@ -1,0 +1,141 @@
+:global(#app) {
+  .wrapper {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  // 캘린더 툴바처럼 제목 왼쪽, 조작부 오른쪽, 아래 차콜 1px 규칙선
+  .header {
+    border-bottom: 1px solid var(--color-ink);
+    padding: 20px 24px 12px;
+  }
+
+  .titleRow {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .title {
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .badge {
+    border-radius: 0 !important;
+    color: var(--color-taupe-ink) !important;
+  }
+
+  .actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .meta {
+    color: var(--color-ink-secondary);
+    font-size: 13px;
+    margin-top: 6px;
+  }
+
+  .content {
+    flex: 1 0 auto;
+    padding: 20px 24px;
+  }
+
+  // HTML 문서는 본문 영역을 채우고 틀 안에서 스크롤한다
+  .htmlContent {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 480px;
+  }
+
+  .htmlFrame {
+    background: #fff;
+    border: 0;
+    flex: 1 1 auto;
+    min-height: 480px;
+    width: 100%;
+  }
+
+  .editor {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .titleField input {
+    font-size: 18px !important;
+    font-weight: 600;
+  }
+
+  .editorControls {
+    display: flex;
+    gap: 8px;
+  }
+
+  .footer {
+    border-top: 1px solid var(--color-line);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 24px 24px;
+  }
+
+  .footerHeading {
+    color: var(--color-ink-secondary);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .linkedCardList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+      padding: 2px 0;
+    }
+  }
+
+  // 팝업 안 공용
+  .menu {
+    margin: -7px -12px -5px !important;
+    width: calc(100% + 24px) !important;
+  }
+
+  .typeSwitch {
+    margin-bottom: 12px !important;
+  }
+
+  .fieldLabel {
+    color: var(--color-ink-secondary);
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .field {
+    margin-bottom: 10px;
+  }
+
+  .hint {
+    color: var(--color-ink-secondary);
+    font-size: 12px;
+    margin-top: 6px;
+  }
+
+  .error {
+    color: var(--color-danger);
+    font-size: 13px;
+    margin-top: 6px;
+  }
+}

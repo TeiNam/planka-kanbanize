@@ -44,6 +44,8 @@ export function* initializeCore() {
     notifications,
     notificationServices,
     calendarEvents,
+    cardWikiPageLinks,
+    wikiPages,
   } = yield call(requests.fetchCore); // TODO: handle error
 
   yield call(i18n.changeLanguage, user.language);
@@ -76,6 +78,8 @@ export function* initializeCore() {
       notifications,
       notificationServices,
       calendarEvents,
+      cardWikiPageLinks,
+      wikiPages,
     ),
   );
 }
