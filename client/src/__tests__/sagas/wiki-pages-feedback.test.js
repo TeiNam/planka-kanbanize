@@ -158,6 +158,16 @@ describe('wiki-pages saga feedback', () => {
     );
   });
 
+  it('지우는 사이 상위가 바뀌었으면 서버가 돌려준 상위 문서로 옮긴다', async () => {
+    selectors.selectWikiPageById.mockReturnValue({ id: 'w2', projectId: 'p1', parentId: 'w1' });
+    selectors.selectPath.mockReturnValue({ wikiPageId: 'w2' });
+    request.mockReturnValue({ item: { id: 'w2', projectId: 'p1', parentId: 'w3' } });
+
+    expect(await runToEnd(deleteWikiPage, 'w2')).toContainEqual(
+      push(Paths.PROJECTS_WIKI_PAGE.replace(':id', 'p1').replace(':pageId', 'w3')),
+    );
+  });
+
   it('최상위 문서를 지우면 위키 첫 화면으로, 다른 문서를 보고 있으면 그대로 둔다', async () => {
     selectors.selectWikiPageById.mockReturnValue({
       id: 'w1',

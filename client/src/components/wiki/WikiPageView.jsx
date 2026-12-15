@@ -3,7 +3,7 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -52,24 +52,6 @@ LastEdited.propTypes = {
   usersById: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
 };
 
-// Markdown 본문 위에 그 본문의 제목으로 만든 목차를 붙인다
-const MarkdownBody = React.memo(({ body }) => {
-  const containerRef = useRef(null);
-
-  return (
-    <>
-      <WikiToc containerRef={containerRef} body={body} />
-      <div ref={containerRef}>
-        <Markdown>{body}</Markdown>
-      </div>
-    </>
-  );
-});
-
-MarkdownBody.propTypes = {
-  body: PropTypes.string.isRequired,
-};
-
 const PageBody = React.memo(({ page }) => {
   if (!page.isBodyLoaded) {
     return <Loader active inline="centered" />;
@@ -79,7 +61,12 @@ const PageBody = React.memo(({ page }) => {
     return <WikiHtmlFrame html={page.body || ''} title={page.title} />;
   }
 
-  return <MarkdownBody body={page.body || ''} />;
+  // Markdown 본문 위에 그 본문의 제목으로 만든 목차를 붙인다
+  return (
+    <WikiToc body={page.body || ''}>
+      <Markdown>{page.body || ''}</Markdown>
+    </WikiToc>
+  );
 });
 
 PageBody.propTypes = {

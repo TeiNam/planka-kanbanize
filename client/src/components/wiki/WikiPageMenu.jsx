@@ -115,7 +115,12 @@ const RenameStep = React.memo(({ page, onBack, onClose }) => {
           aria-label={t('common.title')}
           className={styles.field}
           onChange={(_, { value }) => setTitle(value)}
-          onKeyDown={(event) => event.key === 'Enter' && handleSubmit()}
+          onKeyDown={(event) => {
+            // 한글 IME 는 조합을 끝내는 Enter 도 keydown 으로 보낸다. 그때 저장하면 덜 친 제목이 나간다
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              handleSubmit();
+            }
+          }}
         />
         <Button positive disabled={!canSave} content={t('action.save')} onClick={handleSubmit} />
       </Popup.Content>

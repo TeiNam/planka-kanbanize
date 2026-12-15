@@ -162,9 +162,6 @@ export function* handleWikiPageUpdate(wikiPage) {
 }
 
 export function* deleteWikiPage(id) {
-  // 지운 뒤에는 문서가 사라지므로 상위 문서를 먼저 기억해 둔다
-  const page = yield select(selectors.selectWikiPageById, id);
-
   yield put(actions.deleteWikiPage(id));
 
   let wikiPage;
@@ -178,19 +175,20 @@ export function* deleteWikiPage(id) {
 
   yield put(actions.deleteWikiPage.success(wikiPage));
 
-  // 보던 문서를 지웠으면 "문서를 찾을 수 없음" 대신 상위 문서(없으면 위키 첫 화면)로 옮긴다
+  // 보던 문서를 지웠으면 "문서를 찾을 수 없음" 대신 상위 문서(없으면 위키 첫 화면)로 옮긴다.
+  // 지우는 사이 상위가 바뀌었을 수 있어 서버가 돌려준 문서를 쓴다
   const { wikiPageId } = yield select(selectors.selectPath);
 
-  if (page && wikiPageId === id) {
+  if (wikiPageId === id) {
     // router 서비스의 goTo 와 같은 동작. router 를 들이면 core·i18n 까지 끌려와 가볍게 직접 쓴다
     yield put(
       push(
-        page.parentId
-          ? Paths.PROJECTS_WIKI_PAGE.replace(':id', page.projectId).replace(
+        wikiPage.parentId
+          ? Paths.PROJECTS_WIKI_PAGE.replace(':id', wikiPage.projectId).replace(
               ':pageId',
-              page.parentId,
+              wikiPage.parentId,
             )
-          : Paths.PROJECTS_WIKI.replace(':id', page.projectId),
+          : Paths.PROJECTS_WIKI.replace(':id', wikiPage.projectId),
       ),
     );
   }
