@@ -63,6 +63,13 @@ const createNetworkError = (method, pathname, error, suffix = '') =>
     { isNetworkError: true },
   );
 
+// 요청마다 지금 토큰을 묻는 클라이언트에서 관리자가 토큰을 지웠다는 신호. 보내지 않고 던진다. 건너뛰는 GitHub 오류가
+// 아니므로 주기 작업은 이번 주기를 접고(조회 시각을 넘기지 않는다) 카드 훅은 실패로 남기지 않고 그친다.
+const createTokenRemovedError = (method, pathname) =>
+  Object.assign(new Error(`GitHub API ${method} ${pathname}: token removed, not sent`), {
+    isTokenRemoved: true,
+  });
+
 // 헤더 뒤 본문을 받다 멈추거나(타임아웃) 끊겨도 연결 문제로 다룬다
 const readJson = async (response, method, pathname) => {
   try {
@@ -83,11 +90,23 @@ const getNextLink = (response) => {
 // 토큰이 다른 호스트로 새지 않게 api.github.com 주소만 따라간다
 const isGithubApiUrl = (url) => url.startsWith(`${GITHUB_API_BASE_URL}/`);
 
-const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
+// getToken 을 주면 요청마다 불러 지금 토큰으로 보낸다(주기 작업·카드 훅: 관리자가 그사이 바꾸면 새 토큰, 지우면 보내지 않는다)
+const createGithubClient = ({
+  token,
+  getToken = async () => token,
+  proxyUrl,
+  fetchImpl = fetch,
+}) => {
   const dispatcher = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
 
   const send = async (method, url, body) => {
     const { pathname } = new URL(url);
+    const currentToken = await getToken();
+
+    if (!currentToken) {
+      throw createTokenRemovedError(method, pathname);
+    }
+
     let response;
 
     try {
@@ -95,7 +114,7 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
         method,
         headers: {
           Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${currentToken}`,
           'User-Agent': 'planka-github-sync',
           'X-GitHub-Api-Version': GITHUB_API_VERSION,
           ...(body && { 'Content-Type': 'application/json' }),
@@ -218,6 +237,8 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
   };
 
   return {
+    // 토큰이 통하는지 본다(호출 한도를 쓰지 않는 엔드포인트). 거절되면 401.
+    checkToken: () => request('GET', '/rate_limit'),
     getRepository: (fullName) => request('GET', `/repos/${toRepositoryPath(fullName)}`),
     getIssue: (fullName, number) =>
       requestIssue('GET', `/repos/${toRepositoryPath(fullName)}/issues/${Number(number)}`),
@@ -237,4 +258,5 @@ module.exports = {
   GITHUB_API_BASE_URL,
   GithubApiError,
   createGithubClient,
+  createTokenRemovedError,
 };

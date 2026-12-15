@@ -76,9 +76,16 @@ module.exports = {
 
     const internalConfig = await InternalConfig.qm.getOneMain();
     const oidc = await sails.hooks.oidc.getBootstrap();
+    // 토큰은 관리 화면에서 바뀔 수 있어 요청마다 읽는다
+    const isGithubSyncEnabled = !!currentUser && !!(await sails.helpers.githubSync.getToken());
 
     return {
-      item: sails.helpers.bootstrap.presentOne(internalConfig, oidc, currentUser),
+      item: sails.helpers.bootstrap.presentOne(
+        internalConfig,
+        oidc,
+        currentUser,
+        isGithubSyncEnabled,
+      ),
     };
   },
 };

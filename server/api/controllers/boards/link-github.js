@@ -8,7 +8,7 @@
  * /boards/{id}/github-link:
  *   post:
  *     summary: Link board to GitHub repository
- *     description: Links a board to a GitHub repository for issue sync. Cards created after linking get GitHub issues and their open/closed state is kept in sync. Requires project manager rights and the GITHUB_SYNC_TOKEN server setting.
+ *     description: Links a board to a GitHub repository for issue sync. Cards created after linking get GitHub issues and their open/closed state is kept in sync. Requires project manager rights and a GitHub sync token on the server (GITHUB_SYNC_TOKEN, or the one an admin set in Administration).
  *     tags:
  *       - Boards
  *     operationId: linkBoardToGithub
@@ -150,7 +150,7 @@ module.exports = {
       throw isBoardMember ? Errors.NOT_ENOUGH_RIGHTS : Errors.BOARD_NOT_FOUND; // Forbidden
     }
 
-    const token = sails.config.custom.githubSyncToken;
+    const token = await sails.helpers.githubSync.getToken();
 
     if (!token) {
       throw Errors.GITHUB_SYNC_NOT_CONFIGURED;

@@ -7,6 +7,10 @@ const { createGithubClient } = require('../../../utils/github-client');
 const { isBlockingSyncError } = require('../../../utils/github-sync');
 
 const syncLater = async ({ cardId }) => {
+  if (!(await sails.helpers.githubSync.getToken())) {
+    return;
+  }
+
   const card = await Card.qm.getOneById(cardId);
 
   if (!card) {
@@ -30,8 +34,9 @@ const syncLater = async ({ cardId }) => {
     board,
     project,
     actorUser: actorUser || undefined,
+    // 앞 작업을 기다리는 사이 관리자가 토큰을 바꾸거나 지울 수 있어 요청마다 지금 토큰을 읽는다(지웠으면 보내지 않는다)
     client: createGithubClient({
-      token: sails.config.custom.githubSyncToken,
+      getToken: () => sails.helpers.githubSync.getToken(),
       proxyUrl: sails.config.custom.outgoingProxy,
     }),
   });
@@ -48,15 +53,14 @@ module.exports = {
   },
 
   fn(inputs) {
-    if (!sails.config.custom.githubSyncToken) {
-      return;
-    }
-
     setImmediate(async () => {
       try {
         await syncLater(inputs);
       } catch (error) {
-        sails.log.error(`[github-sync] 카드 ${inputs.cardId} 즉시 동기화 실패: ${error.message}`);
+        // 토큰을 지워 보내지 않은 것은 실패가 아니다(다시 넣으면 주기 작업이 맞춘다)
+        if (!error.isTokenRemoved) {
+          sails.log.error(`[github-sync] 카드 ${inputs.cardId} 즉시 동기화 실패: ${error.message}`);
+        }
       }
     });
   },

@@ -25,6 +25,8 @@ export const selectSmtpTestState = ({ ui: { smtpTestState } }) => smtpTestState;
 
 export const selectGithubLinkForm = ({ ui: { githubLinkForm } }) => githubLinkForm;
 
+export const selectGithubSyncTokenForm = ({ ui: { githubSyncTokenForm } }) => githubSyncTokenForm;
+
 export default {
   selectIsSocketDisconnected,
   selectIsInitializing,
@@ -37,4 +39,5 @@ export default {
   selectProjectCreateForm,
   selectSmtpTestState,
   selectGithubLinkForm,
+  selectGithubSyncTokenForm,
 };

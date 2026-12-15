@@ -61,6 +61,18 @@
  *           nullable: true
  *           description: Default "from" used for outgoing SMTP emails
  *           example: no-reply@example.com
+ *         isGithubSyncTokenSet:
+ *           type: boolean
+ *           description: Whether a usable GitHub sync token is set (from the environment or saved encrypted). The token itself is never returned
+ *           example: true
+ *         isGithubSyncTokenFromEnvironment:
+ *           type: boolean
+ *           description: Whether the GitHub sync token comes from the GITHUB_SYNC_TOKEN environment variable (then it cannot be changed here)
+ *           example: false
+ *         isGithubSyncTokenStored:
+ *           type: boolean
+ *           description: Whether a GitHub sync token is saved (encrypted) in the database, even if the environment variable wins or it can no longer be decrypted, so it can be removed
+ *           example: true
  *         createdAt:
  *           type: string
  *           format: date-time
@@ -136,6 +148,12 @@ module.exports = {
       type: 'string',
       allowNull: true,
       columnName: 'smtp_from',
+    },
+    // SECRET_KEY 로 암호화한 값(utils/secret-box). 표시(presentOne)에서는 늘 뺀다.
+    githubSyncToken: {
+      type: 'string',
+      allowNull: true,
+      columnName: 'github_sync_token',
     },
 
     //  ╔═╗╔╦╗╔╗ ╔═╗╔╦╗╔═╗

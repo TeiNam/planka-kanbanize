@@ -342,4 +342,35 @@ describe('github-client', () => {
     // 네트워크 장애는 이번 주기를 멈추는 신호다(카드마다 타임아웃이 쌓이지 않게)
     expect(error.isNetworkError).to.equal(true);
   });
+
+  it('getToken 을 주면 요청마다 지금 토큰으로 보낸다(그사이 관리자가 바꾼 토큰을 쓴다)', async () => {
+    const authorizations = [];
+    const tokens = ['first-token', 'second-token'];
+    const fetchImpl = async (url, init) => {
+      authorizations.push(init.headers.Authorization);
+      return { status: 200, ok: true, headers: new Headers(), json: async () => ({ id: 1 }) };
+    };
+    const client = createGithubClient({ getToken: async () => tokens.shift(), fetchImpl });
+
+    await client.getRepository('o/r');
+    await client.getRepository('o/r');
+
+    expect(authorizations).to.deep.equal(['Bearer first-token', 'Bearer second-token']);
+  });
+
+  it('getToken 이 토큰을 주지 않으면(관리자가 지움) 보내지 않고, 건너뛰는 GitHub 오류가 아닌 isTokenRemoved 로 알린다', async () => {
+    let fetchCount = 0;
+    const fetchImpl = async () => {
+      fetchCount += 1;
+      return { status: 201, ok: true, headers: new Headers(), json: async () => ({}) };
+    };
+    const client = createGithubClient({ getToken: async () => null, fetchImpl });
+
+    const error = await client.createIssue('o/r', { title: 't', body: 'b' }).catch((e) => e);
+
+    expect(error.isTokenRemoved).to.equal(true);
+    expect(error).to.not.be.an.instanceOf(GithubApiError);
+    expect(error.message).to.equal('GitHub API POST /repos/o/r/issues: token removed, not sent');
+    expect(fetchCount).to.equal(0);
+  });
 });

@@ -179,6 +179,13 @@ module.exports = {
           isIssueStateKnown: !resumeSince || !!remoteIssue,
         });
       } catch (error) {
+        // 관리자가 토큰을 지워 클라이언트가 보내지 않았으면 남은 카드도 보내지 못한다. 실패가 아니라 조용히 접고,
+        // 그 카드를 처리하지 못했으니 조회 시각은 넘기지 않는다(곧바로 새 토큰을 넣어도 다음 주기가 이 구간을 다시 본다).
+        if (error.isTokenRemoved) {
+          sails.log.info(`[github-sync] ${repository}: 주기 도중 토큰이 지워져 멈춤`);
+          return { isCompleted: false };
+        }
+
         // 남은 카드도 같은 이유로 실패할 테니(요청마다 타임아웃이 쌓인다) 이번 주기를 접는다
         if (error.isRateLimited || error.isNetworkError) {
           sails.log.warn(`[github-sync] ${repository}: ${error.message}, 이번 주기를 건너뜀`);
