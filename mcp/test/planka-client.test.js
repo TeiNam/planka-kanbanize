@@ -32,7 +32,7 @@ const createRecorder = (response) => {
   return { calls, fetchImpl };
 };
 
-// Node 24 이하(V8 13.8 이전)의 JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘긴다
+// JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘길 수 있다(Node 24 이하는 늘, Node 26 도 숫자 키가 있으면)
 const canStringify = (text) => {
   try {
     JSON.stringify(JSON.parse(text));
@@ -369,6 +369,37 @@ describe('createPlankaClient', () => {
       assert.doesNotMatch(error.message, /may have been applied/);
       return true;
     });
+  });
+
+  it('읽지 못할 만큼 깊은 응답: 반영됐을 수 있다는 안내는 쓰기 2xx 에만 붙는다(읽기·거절된 쓰기에는 없음)', async (t) => {
+    const depth = 20000;
+    // 숫자 키가 있으면 Node 26 도 빠른 직렬화를 쓰지 않아 이 분기를 탄다
+    const text = `{"1":${'['.repeat(depth)}${']'.repeat(depth)}}`;
+
+    if (canStringify(text)) {
+      t.skip('this Node serializes the value');
+      return;
+    }
+
+    const requestWith = (status, method) =>
+      createPlankaClient({
+        baseUrl: 'http://planka:1337',
+        apiKey: API_KEY,
+        fetchImpl: async () =>
+          new Response(text, { status, headers: { 'Content-Type': 'application/json' } }),
+      }).request(method, '/api/cards/1', method === 'GET' ? {} : { body: { name: 'A' } });
+    const hintOf = async (status, method) => {
+      const error = await requestWith(status, method).then(
+        () => assert.fail('expected an error'),
+        (rejected) => rejected,
+      );
+      assert.match(error.message, /nested too deeply/);
+      return /may have been applied/.test(error.message);
+    };
+
+    assert.equal(await hintOf(200, 'GET'), false);
+    assert.equal(await hintOf(400, 'POST'), false);
+    assert.equal(await hintOf(201, 'POST'), true);
   });
 
   it('아주 깊이 중첩된 응답도 키를 드러내지 않는다(이 Node 가 직렬화하지 못하면 쓰기는 반영됐을 수 있다고 알린다)', async () => {

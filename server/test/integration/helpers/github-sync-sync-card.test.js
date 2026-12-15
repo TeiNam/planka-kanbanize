@@ -740,6 +740,83 @@ describe('helpers/github-sync/sync-card', () => {
     expect(synced.listId).to.equal(fixture.task.id);
   });
 
+  describe('내용 PATCH 를 기다리는 사이 보드가 바뀌면 상태 동작 전에 다시 본다', () => {
+    // 다음 updateIssue 한 번이 나가 있는 사이 GitHub·보드에 일이 생긴다
+    const duringNextPatch = (fn) => {
+      const { updateIssue } = github;
+      github.updateIssue = async (...args) => {
+        github.updateIssue = updateIssue;
+        await fn();
+        return updateIssue(...args);
+      };
+    };
+
+    const renamedSyncedCard = async (fixture, values = {}) => {
+      const card = await sync(fixture, await createCard(fixture, fixture.task));
+      const { card: renamed } = await Card.qm.updateOne(card.id, { name: '새 이름', ...values });
+      return renamed;
+    };
+
+    it('동기화를 멈추는 오류(repositoryArchived)가 생기면 옮기지 않고 반영 대기로 남긴다', async () => {
+      const fixture = await createFixture();
+      const card = await renamedSyncedCard(fixture);
+      duringNextPatch(async () => {
+        github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+        await Board.qm.updateOne(fixture.board.id, { githubSyncError: 'repositoryArchived' });
+      });
+
+      const synced = await sync(fixture, card);
+
+      expect(synced.listId).to.equal(fixture.task.id);
+      expect((await Card.qm.getOneById(card.id)).githubIssue).to.include({
+        state: 'completed',
+        pending: true,
+      });
+    });
+
+    it('같은 저장소로 다시 연결되면(연결 시각이 바뀜) 옛 연결의 이슈 상태로 옮기지 않는다', async () => {
+      const fixture = await createFixture();
+      const card = await renamedSyncedCard(fixture);
+      duringNextPatch(async () => {
+        github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+        await Board.qm.updateOne(fixture.board.id, { githubLinkedAt: new Date().toISOString() });
+      });
+
+      const synced = await sync(fixture, card);
+
+      expect(synced.listId).to.equal(fixture.task.id);
+    });
+
+    it('연결 사용자 문제(linkedUserUnavailable)는 막지 않는다: GitHub 닫힘으로 카드를 옮긴다', async () => {
+      const fixture = await createFixture();
+      const card = await renamedSyncedCard(fixture);
+      duringNextPatch(async () => {
+        github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
+        await Board.qm.updateOne(fixture.board.id, { githubSyncError: 'linkedUserUnavailable' });
+      });
+
+      const synced = await sync(fixture, card);
+
+      expect(synced.listId).to.equal(fixture.closed.id);
+    });
+
+    it('연결 사용자 문제(linkedUserUnavailable)는 막지 않는다: 사람이 닫은 카드의 상태를 GitHub 로 보낸다', async () => {
+      const fixture = await createFixture();
+      const card = await renamedSyncedCard(fixture, { listId: fixture.closed.id });
+      duringNextPatch(() =>
+        Board.qm.updateOne(fixture.board.id, { githubSyncError: 'linkedUserUnavailable' }),
+      );
+
+      await sync(fixture, card);
+
+      expect(github.writes()).to.deep.equal(['createIssue', 'updateIssue', 'updateIssue']);
+      expect(github.writeCalls()[2].fields).to.deep.equal({
+        state: 'closed',
+        state_reason: 'completed',
+      });
+    });
+  });
+
   it('내용 PATCH 를 기다리는 사이 리스트가 닫힘 리스트로 바뀌고 GitHub 에서도 닫혔으면 이슈를 다시 열지 않는다', async () => {
     const fixture = await createFixture();
     const card = await sync(fixture, await createCard(fixture, fixture.task));
