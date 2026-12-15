@@ -18,7 +18,6 @@ import {
   generateMonthGrid,
   getAllDayDateKeys,
   getLocalDateKey,
-  getAllDayDateKey,
   groupByDateKey,
   getCalendarFetchRange,
 } from '../../utils/calendar';
@@ -154,14 +153,15 @@ const CalendarContent = React.memo(
       });
     }, [calendarEvents]);
 
-    // 마감일 카드는 dueDate 기준(날짜 경계)으로 그룹핑한다 (R8.1). 셀렉터가 현재 보드 카드에서
-    // 매번 파생하므로 dueDate 추가/변경/제거가 즉시 반영된다 (R8.7 / Correctness Property 4).
+    // 마감일 카드는 카드에 보이는 날짜와 같도록 dueDate 의 현지 날짜 칸에 놓는다 (R8.1).
+    // 서버 기간 필터는 UTC 날짜지만 요청을 앞뒤 하루씩 넓혀 시간대 차이를 흡수한다.
+    // 셀렉터가 매번 파생하므로 dueDate 추가/변경/제거가 즉시 반영된다 (R8.7 / Correctness Property 4).
     const dueDatesByDateKey = useMemo(() => {
       if (!dueDateCards) {
         return {};
       }
 
-      return groupByDateKey(dueDateCards, (card) => getAllDayDateKey(card.dueDate));
+      return groupByDateKey(dueDateCards, (card) => getLocalDateKey(card.dueDate));
     }, [dueDateCards]);
 
     // 현재 월의 공휴일만 날짜키별로 그룹핑한다 (R10.2). 휘발성 상태 + 실패 시 빈 집합 (R11.2).

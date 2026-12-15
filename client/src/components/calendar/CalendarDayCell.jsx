@@ -44,7 +44,12 @@ const CalendarDayCell = React.memo(
     const createPopupRef = useRef(null);
 
     // 키보드(Enter/Space)로 칸에서 일정 만들기를 시작한다. 마우스 클릭은 usePopup 트리거가 처리한다.
+    // 수정 팝업은 React 트리에서 칸의 자손이라 그 안의 키도 여기로 올라온다 — 칸 자신의 키만 받는다.
     const handleCellKeyDown = useCallback((domEvent) => {
+      if (domEvent.target !== domEvent.currentTarget) {
+        return;
+      }
+
       if (domEvent.key === 'Enter' || domEvent.key === ' ') {
         domEvent.preventDefault();
 

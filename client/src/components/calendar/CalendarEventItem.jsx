@@ -65,6 +65,9 @@ const CalendarEventItem = React.memo(({ event, language, onClick }) => {
     return startText || endText;
   }, [isTimeBased, startAt, endAt, timeFormatter]);
 
+  // aria-label 은 내용을 덮어쓰므로 보이는 글자(시각·이름)를 모두 담는다(WCAG 2.5.3 Label in Name)
+  const accessibleName = [contextLabel, timeLabel, name].filter(Boolean).join(' · ');
+
   // 접근성: role="button" 이므로 Enter/Space 로도 수정 팝업을 연다. 칸의 Enter(만들기)로 번지지 않게 막는다.
   const handleKeyDown = useCallback(
     (domEvent) => {
@@ -103,7 +106,7 @@ const CalendarEventItem = React.memo(({ event, language, onClick }) => {
       className={className}
       style={style}
       title={label}
-      aria-label={label}
+      aria-label={accessibleName}
       role="button"
       tabIndex={0}
       onClick={onClick}

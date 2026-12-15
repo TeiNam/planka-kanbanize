@@ -186,10 +186,10 @@ export const getLocalDateKey = (value) => {
  * 항목 목록을 날짜키(YYYY-MM-DD)별로 그룹핑한다.
  *
  * keyExtractor 는 단일 키(string) 또는 키 배열(string[])을 반환할 수 있다.
- * - all-day 단일/마감일/공휴일: getAllDayDateKey 등 단일 키 추출기 전달.
+ * - all-day 단일/공휴일: getAllDayDateKey 등 단일 키 추출기 전달.
  * - 다일 all-day: getAllDayDateKeys 처럼 배열을 반환하는 추출기를 전달하면
  *   각 날짜 셀에 동일 항목이 펼쳐진다.
- * - time-based: getLocalDateKey 추출기 전달.
+ * - time-based·마감일: getLocalDateKey 추출기 전달.
  * null/undefined/빈 키는 그룹에서 제외한다.
  *
  * @template T

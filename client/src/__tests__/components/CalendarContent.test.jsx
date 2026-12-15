@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 
 import api from '../../api';
 import CalendarContent from '../../components/calendar/CalendarContent';
@@ -73,6 +73,22 @@ describe('CalendarContent', () => {
     });
 
     expect(screen.getByText('Ship release')).toBeTruthy();
+  });
+
+  it('마감일은 카드에 보이는 현지 날짜 칸에 그린다', () => {
+    // 현지 자정 직후·직전 — UTC 날짜로 묶으면 UTC 보다 앞선(뒤진) 시간대에서 하루 옆 칸에 놓인다.
+    // UTC 시간대에서는 두 경우 모두 같은 날이라 이 테스트가 구분하지 못한다.
+    renderContent({
+      dueDateCards: [
+        { id: 'c1', name: 'Early due', dueDate: new Date(2026, 11, 10, 0, 30).toISOString() },
+        { id: 'c2', name: 'Late due', dueDate: new Date(2026, 11, 10, 23, 30).toISOString() },
+      ],
+    });
+
+    const cell = screen.getByText('10').parentElement;
+
+    expect(within(cell).getByText('Early due')).toBeTruthy();
+    expect(within(cell).getByText('Late due')).toBeTruthy();
   });
 
   it('처음 그릴 때 앞뒤 하루를 넓힌 기간을 알린다', () => {
