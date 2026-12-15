@@ -3,7 +3,7 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -18,6 +18,8 @@ import WikiPageEditor from './WikiPageEditor';
 import WikiPageMenu from './WikiPageMenu';
 import WikiRevisions from './WikiRevisions';
 import WikiAttachments from './WikiAttachments';
+import WikiChildPages from './WikiChildPages';
+import WikiToc from './WikiToc';
 import useWikiPagePermissions from './useWikiPagePermissions';
 import useWikiRevisions from './useWikiRevisions';
 
@@ -50,6 +52,24 @@ LastEdited.propTypes = {
   usersById: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
 };
 
+// Markdown 본문 위에 그 본문의 제목으로 만든 목차를 붙인다
+const MarkdownBody = React.memo(({ body }) => {
+  const containerRef = useRef(null);
+
+  return (
+    <>
+      <WikiToc containerRef={containerRef} body={body} />
+      <div ref={containerRef}>
+        <Markdown>{body}</Markdown>
+      </div>
+    </>
+  );
+});
+
+MarkdownBody.propTypes = {
+  body: PropTypes.string.isRequired,
+};
+
 const PageBody = React.memo(({ page }) => {
   if (!page.isBodyLoaded) {
     return <Loader active inline="centered" />;
@@ -59,7 +79,7 @@ const PageBody = React.memo(({ page }) => {
     return <WikiHtmlFrame html={page.body || ''} title={page.title} />;
   }
 
-  return <Markdown>{page.body || ''}</Markdown>;
+  return <MarkdownBody body={page.body || ''} />;
 });
 
 PageBody.propTypes = {
@@ -137,6 +157,7 @@ const WikiPageView = React.memo(({ page }) => {
         {mode === Modes.READ && <PageBody page={page} />}
       </div>
       <footer className={styles.footer}>
+        <WikiChildPages page={page} />
         <WikiAttachments pageId={page.id} canEdit={canEdit} />
         {linkedCards.length > 0 && (
           <section className={styles.linkedCards}>

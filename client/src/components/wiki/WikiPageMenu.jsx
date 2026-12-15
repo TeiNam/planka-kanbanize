@@ -7,7 +7,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, Menu, Message } from 'semantic-ui-react';
+import { Button, Icon, Input, Menu, Message } from 'semantic-ui-react';
 import { Popup } from '../../lib/custom-ui';
 
 import selectors from '../../selectors';
@@ -18,13 +18,14 @@ import WikiNewPageStep from './WikiNewPageStep';
 import WikiMoveStep from './WikiMoveStep';
 import WikiHtmlFileField from './WikiHtmlFileField';
 import useWikiPagePermissions from './useWikiPagePermissions';
-import { downloadHtmlBody, findTreeNode } from './wiki-utils';
+import { MAX_TITLE_LENGTH, downloadHtmlBody, findTreeNode } from './wiki-utils';
 
 import styles from './WikiPageView.module.scss';
 
 const StepTypes = {
   NEW_PAGE: 'NEW_PAGE',
   MOVE: 'MOVE',
+  RENAME: 'RENAME',
   PERMISSION: 'PERMISSION',
   REPLACE_HTML: 'REPLACE_HTML',
   DELETE: 'DELETE',
@@ -74,6 +75,55 @@ const ReplaceHtmlStep = React.memo(({ page, onBack, onClose }) => {
 });
 
 ReplaceHtmlStep.propTypes = {
+  page: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
+  onBack: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
+};
+
+// 제목 바꾸기: 판을 만드는 변경이라 팝업을 연 때의 판을 보낸다(그사이 새 판이 오면 막는다)
+const RenameStep = React.memo(({ page, onBack, onClose }) => {
+  const dispatch = useDispatch();
+  const [t] = useTranslation();
+  const [title, setTitle] = useState(page.title);
+  const [baseVersion] = useState(page.version);
+  const isConflict = page.version !== baseVersion;
+  const trimmedTitle = title.trim();
+  const canSave = !isConflict && !!trimmedTitle && trimmedTitle !== page.title;
+
+  const handleSubmit = useCallback(() => {
+    if (!canSave) {
+      return;
+    }
+
+    dispatch(entryActions.updateWikiPage(page.id, { title: trimmedTitle, baseVersion }));
+    onClose();
+  }, [page.id, trimmedTitle, baseVersion, canSave, dispatch, onClose]);
+
+  return (
+    <>
+      <Popup.Header onBack={onBack}>
+        {t('common.wikiRenamePage', {
+          context: 'title',
+        })}
+      </Popup.Header>
+      <Popup.Content>
+        {isConflict && <Message warning role="alert" content={t('common.wikiEditConflict')} />}
+        <Input
+          fluid
+          value={title}
+          maxLength={MAX_TITLE_LENGTH}
+          aria-label={t('common.title')}
+          className={styles.field}
+          onChange={(_, { value }) => setTitle(value)}
+          onKeyDown={(event) => event.key === 'Enter' && handleSubmit()}
+        />
+        <Button positive disabled={!canSave} content={t('action.save')} onClick={handleSubmit} />
+      </Popup.Content>
+    </>
+  );
+});
+
+RenameStep.propTypes = {
   page: PropTypes.object.isRequired, // eslint-disable-line react/forbid-prop-types
   onBack: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
@@ -139,6 +189,8 @@ const WikiPageMenuContent = React.memo(({ page, onRevisionsOpen, onClose }) => {
         return <WikiMoveStep page={page} tree={tree} onBack={handleBack} onClose={onClose} />;
       case StepTypes.REPLACE_HTML:
         return <ReplaceHtmlStep page={page} onBack={handleBack} onClose={onClose} />;
+      case StepTypes.RENAME:
+        return <RenameStep page={page} onBack={handleBack} onClose={onClose} />;
       case StepTypes.PERMISSION:
         return (
           <>
@@ -197,6 +249,11 @@ const WikiPageMenuContent = React.memo(({ page, onRevisionsOpen, onClose }) => {
       key: 'common.wikiCreateChildPage',
       icon: 'plus',
       onClick: () => openStep(StepTypes.NEW_PAGE),
+    },
+    canEdit && {
+      key: 'common.wikiRenamePage',
+      icon: 'pencil',
+      onClick: () => openStep(StepTypes.RENAME),
     },
     canEdit && {
       key: 'common.wikiMovePage',

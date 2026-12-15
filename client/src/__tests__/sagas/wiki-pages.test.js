@@ -39,11 +39,12 @@ jest.mock('../../sagas/core/requests', () => ({
 
 describe('wiki-pages sagas', () => {
   it('updateWikiPage failure with 409 keeps no optimistic change', () => {
-    const saga = updateWikiPage('w1', { title: 'X', baseVersion: 1 });
+    // 편집기 저장(본문 포함): 409 안내는 편집기가 하므로 토스트 없이 최신 문서만 다시 받는다
+    const saga = updateWikiPage('w1', { title: 'X', body: 'b', baseVersion: 1 });
 
     // 요청 전에 상태를 바꾸는 put 이 없다: 첫 yield 가 곧 API 호출이다
     expect(saga.next().value).toEqual(
-      call(request, api.updateWikiPage, 'w1', { title: 'X', baseVersion: 1 }),
+      call(request, api.updateWikiPage, 'w1', { title: 'X', body: 'b', baseVersion: 1 }),
     );
 
     const error = { code: 'E_CONFLICT', message: 'Wiki page changed' };

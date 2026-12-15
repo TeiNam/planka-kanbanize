@@ -181,7 +181,8 @@ describe('ProjectWiki', () => {
     });
 
     expect(screen.getAllByText('Overview').length).toBeGreaterThan(0);
-    expect(screen.getByText('API rules')).toBeTruthy();
+    // 트리와 본문 아래 하위 문서 목록 두 곳에 보인다
+    expect(screen.getAllByText('API rules').length).toBeGreaterThan(0);
     expect(screen.queryByText('Old notes')).toBeNull();
 
     // 하위까지 센다

@@ -6,6 +6,8 @@ const POSITION_GAP = 65536;
 const MAX_TITLE_LENGTH = 256;
 const MAX_BODY_BYTES = 900000;
 const MAX_HTML_BYTES = 5242880; // 5 MiB
+// 내려받기 URL 경로에 그대로 들어가는 파일 이름에서 URL 을 깨뜨리는 글자
+const FORBIDDEN_FILE_NAME_REGEX = /[#?%]/;
 
 // 새 문서·옮긴 문서가 놓일 자리: 같은 부모 형제 최대값 + 간격(없으면 간격)
 const getNextPosition = (pages, parentId) => {
@@ -34,6 +36,8 @@ const isSelfOrDescendant = (pages, pageId, parentId) => {
 
 const isBodyTooLarge = (body) => Buffer.byteLength(body, 'utf8') > MAX_BODY_BYTES;
 
+const hasForbiddenFileNameChars = (filename) => FORBIDDEN_FILE_NAME_REGEX.test(filename || '');
+
 module.exports = {
   POSITION_GAP,
   MAX_TITLE_LENGTH,
@@ -42,4 +46,5 @@ module.exports = {
   getNextPosition,
   isSelfOrDescendant,
   isBodyTooLarge,
+  hasForbiddenFileNameChars,
 };

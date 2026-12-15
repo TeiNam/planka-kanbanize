@@ -13,14 +13,14 @@ import { Popup } from '../../lib/custom-ui';
 import entryActions from '../../entry-actions';
 import WikiHtmlFileField from './WikiHtmlFileField';
 
+import { MAX_TITLE_LENGTH } from './wiki-utils';
+
 import styles from './WikiPageView.module.scss';
 
 const PageTypes = {
   MARKDOWN: 'markdown',
   HTML: 'html',
 };
-
-const MAX_TITLE_LENGTH = 256;
 
 // 새 문서: Markdown 문서 또는 HTML 파일 올리기. parentId 가 있으면 그 문서 아래에 만든다
 const WikiNewPageStep = React.memo(({ projectId, parentId, onBack, onClose }) => {

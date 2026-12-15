@@ -6,8 +6,13 @@
 // 서버와 같은 한도: Markdown 본문 UTF-8 바이트, HTML 파일 바이트
 export const MAX_BODY_BYTES = 900000;
 export const MAX_HTML_FILE_BYTES = 5242880;
+export const MAX_TITLE_LENGTH = 256;
 
 const HTML_FILE_NAME_REGEX = /\.html?$/i;
+// 서버와 같은 규칙: 내려받기 URL 을 깨뜨리는 글자
+const FORBIDDEN_FILE_NAME_REGEX = /[#?%]/;
+const TOC_HEADING_SELECTOR = 'h1, h2, h3';
+const HEADING_ANCHOR_SELECTOR = '.yfm-anchor';
 
 const getByteLength = (text) => new TextEncoder().encode(text).length;
 
@@ -19,10 +24,16 @@ export const isBodyTooLarge = (body) =>
   getByteLength(body) > MAX_BODY_BYTES ||
   getByteLength(JSON.stringify(body)) - JSON_QUOTES_BYTES > MAX_BODY_BYTES;
 
+export const hasForbiddenFileNameChars = (name) => FORBIDDEN_FILE_NAME_REGEX.test(name || '');
+
 // 올리기 전에 막을 이유가 있으면 문구 키를 돌려준다
 export const getHtmlFileErrorKey = (file) => {
   if (!HTML_FILE_NAME_REGEX.test(file.name) && file.type !== 'text/html') {
     return 'common.wikiHtmlFileInvalid';
+  }
+
+  if (hasForbiddenFileNameChars(file.name)) {
+    return 'common.wikiFileNameInvalid';
   }
 
   if (file.size > MAX_HTML_FILE_BYTES) {
@@ -70,3 +81,16 @@ export const downloadHtmlBody = ({ title, body }) => {
   // 바로 해제하면 일부 브라우저에서 내려받기가 시작되기 전에 URL 이 사라진다
   setTimeout(() => URL.revokeObjectURL(url), 0);
 };
+
+// 렌더된 본문에서 목차용 제목(h1~h3)을 순서대로 읽는다. 렌더러가 넣은 숨은 앵커 글은 뺀다
+export const collectHeadings = (container) =>
+  Array.from(container.querySelectorAll(TOC_HEADING_SELECTOR)).map((element) => {
+    const clone = element.cloneNode(true);
+    clone.querySelectorAll(HEADING_ANCHOR_SELECTOR).forEach((anchor) => anchor.remove());
+
+    return {
+      element,
+      level: Number(element.tagName.slice(1)),
+      text: clone.textContent.trim(),
+    };
+  });
