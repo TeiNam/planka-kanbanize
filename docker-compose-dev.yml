@@ -57,7 +57,9 @@ services:
       # - OUTGOING_PROXY=http://proxy:3128
 
       # GitHub issue sync: a fine-grained personal access token with access to the linked
-      # repositories (Issues: read and write, Metadata: read). Leave unset to disable the feature.
+      # repositories (Issues: read and write, Metadata: read). Optional: an admin can instead set it
+      # in Administration > GitHub (checked with GitHub, stored encrypted). When set here, it wins
+      # and that screen is locked. With neither, the feature is off.
       # - GITHUB_SYNC_TOKEN=
 
       # Set to true to expose the Swagger specification at /swagger.json

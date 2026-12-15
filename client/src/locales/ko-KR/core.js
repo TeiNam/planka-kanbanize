@@ -246,10 +246,21 @@ export default {
       githubSyncErrorRepositoryReplaced:
         '연결한 저장소가 아닌 다른 저장소가 같은 이름을 쓰고 있어 동기화를 멈췄습니다. 저장소를 확인하고 다시 연결하세요.',
       githubSyncErrorUnauthorized:
-        'GitHub 토큰이 거절되어 동기화를 멈췄습니다. 서버의 GITHUB_SYNC_TOKEN을 확인하세요.',
+        'GitHub 토큰이 거절되어 동기화를 멈췄습니다. 관리자가 관리 화면의 GitHub 탭에서 토큰을 바꿔야 합니다(환경변수로 정했다면 서버의 GITHUB_SYNC_TOKEN).',
       githubSyncNotConfigured:
-        '서버에 GitHub 동기화 토큰(GITHUB_SYNC_TOKEN)이 설정되지 않았습니다. 관리자에게 문의하세요.',
+        'GitHub 동기화 토큰이 설정되지 않았습니다. 관리자가 관리 화면의 GitHub 탭에서 넣을 수 있습니다.',
       githubSyncPending: 'GitHub 상태 반영 대기 중',
+      githubSyncToken: 'GitHub 동기화 토큰',
+      githubSyncTokenDescription:
+        '보드를 GitHub 이슈와 동기화할 때 쓰는 토큰입니다. 동기화할 저장소에 Issues 읽기·쓰기와 Metadata 읽기 권한을 준 fine-grained 개인 액세스 토큰을 넣으세요. 저장할 때 GitHub에 확인하고, 암호화해 보관하며 다시 보여주지 않습니다.',
+      githubSyncTokenFromEnvironment:
+        'GitHub 동기화 토큰이 서버 환경변수(GITHUB_SYNC_TOKEN)로 정해져 있어 여기서 바꿀 수 없습니다.',
+      githubSyncTokenInvalid: '토큰 형식이 올바르지 않습니다',
+      githubSyncTokenNotSet: '토큰이 없습니다. 넣기 전까지 GitHub 동기화는 꺼져 있습니다.',
+      githubSyncTokenRejected: 'GitHub가 토큰을 거절했습니다. 토큰과 권한을 확인하세요',
+      githubSyncTokenSet: '토큰이 설정되어 있습니다. 새 토큰을 넣으면 바뀝니다.',
+      githubSyncTokenUnchecked:
+        'GitHub에 연결하지 못해 토큰을 확인하지 못했습니다. 잠시 뒤 다시 시도하세요',
       gradients: '그라데이션',
       grid: '격자',
       hideCompletedTasks: '완료된 작업 숨기기',
@@ -590,6 +601,7 @@ export default {
       emptyTrash: '휴지통 비우기',
       emptyTrash_title: '휴지통 비우기',
       githubLinkRepository: '저장소 연결',
+      githubRemoveSyncToken: '토큰 지우기',
       githubUnlinkRepository: '연결 해제',
       import: '가져오기',
       join: '참여',

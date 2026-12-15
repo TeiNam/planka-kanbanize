@@ -24,8 +24,17 @@ const testSmtpConfig = () => ({
   payload: {},
 });
 
+// token: 새 토큰 문자열, 지우려면 null
+const updateGithubSyncToken = (token) => ({
+  type: EntryActionTypes.GITHUB_SYNC_TOKEN_UPDATE,
+  payload: {
+    token,
+  },
+});
+
 export default {
   updateConfig,
   handleConfigUpdate,
   testSmtpConfig,
+  updateGithubSyncToken,
 };
