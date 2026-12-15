@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
@@ -20,24 +20,15 @@ const WikiLinksSection = React.memo(({ cardId, canEdit }) => {
     () => selectors.makeSelectEffectivelyArchivedWikiPageIdsByProjectId(),
     [],
   );
-  const selectCount = useMemo(() => selectors.makeSelectWikiPageCountByProjectId(), []);
 
   const links = useSelector((state) => selectLinks(state, cardId));
   const linkablePages = useSelector((state) => selectLinkable(state, projectId));
   const archivedIds = useSelector((state) => selectArchivedIds(state, projectId));
-  const pageCount = useSelector((state) => selectCount(state, projectId));
 
   const dispatch = useDispatch();
   const [t] = useTranslation();
   const [isPicking, setIsPicking] = useState(false);
-
-  // 문서 요약이 하나도 없을 때만 한 번 불러온다(검색용)
-  useEffect(() => {
-    if (projectId && pageCount === 0) {
-      dispatch(entryActions.fetchWikiPages(projectId));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+  const isFetchedRef = useRef(false);
 
   const options = useMemo(() => {
     const linkedIds = new Set(links.map(({ page }) => page.id));
@@ -63,6 +54,17 @@ const WikiLinksSection = React.memo(({ cardId, canEdit }) => {
   );
 
   const handlePickerClose = useCallback(() => setIsPicking(false), []);
+
+  // ORM 에는 연결된 문서 요약만 있을 수 있어(boards/show) 선택기를 처음 열 때 전체 목록을 받는다.
+  // 그래야 검색 후보가 다 보이고, 아카이브된 부모 아래 문서도 아카이브로 판정된다
+  const handlePickerOpen = useCallback(() => {
+    if (!isFetchedRef.current && projectId) {
+      isFetchedRef.current = true;
+      dispatch(entryActions.fetchWikiPages(projectId));
+    }
+
+    setIsPicking(true);
+  }, [projectId, dispatch]);
 
   if (links.length === 0 && !canEdit) {
     return null;
@@ -110,7 +112,7 @@ const WikiLinksSection = React.memo(({ cardId, canEdit }) => {
         />
       )}
       {canEdit && !isPicking && (
-        <Button size="small" className={styles.addButton} onClick={() => setIsPicking(true)}>
+        <Button size="small" className={styles.addButton} onClick={handlePickerOpen}>
           <Icon name="plus" />
           {t('action.linkWikiPage')}
         </Button>

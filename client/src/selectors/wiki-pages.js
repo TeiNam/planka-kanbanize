@@ -55,22 +55,36 @@ const getEffectivelyArchivedIds = (pages) => {
   return new Set(pages.filter((page) => isArchived(page)).map((page) => page.id));
 };
 
+// 아카이브 표시가 붙은 노드를 트리에서 잘라 내고, 잘린 하위 트리의 꼭대기는 archived 로 모은다
+const splitArchived = (nodes, archivedIds) =>
+  nodes.reduce(
+    (result, node) => {
+      if (archivedIds.has(node.page.id)) {
+        return { ...result, archived: [...result.archived, node] };
+      }
+
+      const children = splitArchived(node.children, archivedIds);
+
+      return {
+        active: [...result.active, { ...node, children: children.active }],
+        archived: [...result.archived, ...children.archived],
+      };
+    },
+    { active: [], archived: [] },
+  );
+
 const getPagesByProjectId = (WikiPage, projectId) => WikiPage.filter({ projectId }).toRefArray();
 
-// 아카이브된 최상위 조상 아래에 하위 문서가 그대로 매달린 { active, archived } 트리
+// { active, archived } 트리. 아카이브된 문서(어느 깊이든)는 그 하위를 매단 채 archived 로 간다
 export const makeSelectWikiTreeByProjectId = () =>
   createSelector(
     orm,
     (_, projectId) => projectId,
     ({ WikiPage }, projectId) => {
       const pages = getPagesByProjectId(WikiPage, projectId);
-      const archivedIds = getEffectivelyArchivedIds(pages);
-      const roots = buildTree(pages);
+      const archivedIds = new Set(pages.filter((page) => page.isArchived).map((page) => page.id));
 
-      return {
-        active: roots.filter(({ page }) => !archivedIds.has(page.id)),
-        archived: roots.filter(({ page }) => archivedIds.has(page.id)),
-      };
+      return splitArchived(buildTree(pages), archivedIds);
     },
   );
 
@@ -94,13 +108,6 @@ export const makeSelectEffectivelyArchivedWikiPageIdsByProjectId = () =>
     (_, projectId) => projectId,
     ({ WikiPage }, projectId) =>
       getEffectivelyArchivedIds(getPagesByProjectId(WikiPage, projectId)),
-  );
-
-export const makeSelectWikiPageCountByProjectId = () =>
-  createSelector(
-    orm,
-    (_, projectId) => projectId,
-    ({ WikiPage }, projectId) => WikiPage.filter({ projectId }).count(),
   );
 
 export const selectWikiPageById = createSelector(
@@ -140,7 +147,6 @@ export default {
   makeSelectWikiTreeByProjectId,
   makeSelectLinkableWikiPagesByProjectId,
   makeSelectEffectivelyArchivedWikiPageIdsByProjectId,
-  makeSelectWikiPageCountByProjectId,
   selectWikiPageById,
   makeSelectAttachmentsByWikiPageId,
   makeSelectCardWikiPageLinksByCardId,

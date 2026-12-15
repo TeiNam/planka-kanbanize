@@ -87,7 +87,8 @@ const WikiRevisions = React.memo(({ page, revisions, usersById, isError, canEdit
             <h3 className={styles.revisionTitle}>
               {t('common.wikiRevisionNumber', { version: revision.version })} · {revision.title}
             </h3>
-            {revision.type === 'html' ? (
+            {/* 문서 종류는 바뀌지 않으므로 판이 아니라 문서의 종류로 그린다 */}
+            {page.type === 'html' ? (
               <WikiHtmlFrame html={revision.body} title={revision.title} />
             ) : (
               <Markdown>{revision.body}</Markdown>

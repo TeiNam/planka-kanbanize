@@ -31,19 +31,17 @@ jest.mock('../../selectors', () => ({
     makeSelectCardWikiPageLinksByCardId: () => (state) => state.links,
     makeSelectLinkableWikiPagesByProjectId: () => (state) => state.linkable,
     makeSelectEffectivelyArchivedWikiPageIdsByProjectId: () => (state) => state.archivedIds,
-    makeSelectWikiPageCountByProjectId: () => (state) => state.count,
   },
 }));
 
 const page = (id, title, extra = {}) => ({ id, title, projectId: 'p1', ...extra });
 
-const setup = ({ canEdit, linked, linkable, archivedIds = [], count = 3 }) => {
+const setup = ({ canEdit, linked, linkable, archivedIds = [] }) => {
   mockState = {
     project: { id: 'p1' },
     links: linked.map((p) => ({ link: { id: `l-${p.id}`, wikiPageId: p.id }, page: p })),
     linkable,
     archivedIds: new Set(archivedIds),
-    count,
   };
 
   return render(<WikiLinksSection cardId="c1" canEdit={canEdit} />);

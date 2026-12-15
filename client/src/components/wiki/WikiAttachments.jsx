@@ -153,7 +153,7 @@ const WikiAttachments = React.memo(({ pageId, canEdit }) => {
                   basic
                   icon="pencil"
                   size="mini"
-                  aria-label={t('common.editAttachment')}
+                  aria-label={t('common.editAttachment', { context: 'title' })}
                   className={styles.editButton}
                 />
               </EditPopup>

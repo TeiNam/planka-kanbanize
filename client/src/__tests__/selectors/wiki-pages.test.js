@@ -54,6 +54,16 @@ describe('wiki-pages selectors', () => {
     expect(ids(archived[0].children)).toEqual(['b']);
   });
 
+  it('archived non-root page is cut out of the active tree into the archived group', () => {
+    const state = createState([mk('r', null, 1), mk('a', 'r', 1, true), mk('b', 'a', 1)]);
+    const { active, archived } = makeSelectWikiTreeByProjectId()(state, 'p1');
+
+    expect(ids(active)).toEqual(['r']);
+    expect(active[0].children).toEqual([]);
+    expect(ids(archived)).toEqual(['a']);
+    expect(ids(archived[0].children)).toEqual(['b']);
+  });
+
   it('linkable pages exclude effectively archived', () => {
     const state = createState([mk('a', null, 1, true), mk('b', 'a', 1), mk('c', null, 2)]);
 
