@@ -6,6 +6,7 @@
 import React, { useCallback } from 'react';
 import classNames from 'classnames';
 import { shallowEqual, useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button, Icon, Menu } from 'semantic-ui-react';
 import { usePopup } from '../../../lib/popup';
@@ -72,6 +73,7 @@ const Header = React.memo(() => {
   }, shallowEqual);
 
   const dispatch = useDispatch();
+  const [t] = useTranslation();
 
   const handleToggleFavoritesClick = useCallback(() => {
     dispatch(entryActions.toggleFavorites(!isFavoritesEnabled));
@@ -132,6 +134,15 @@ const Header = React.memo(() => {
               />
             </Menu.Item>
           )}
+          <Menu.Item
+            as={Link}
+            to={Paths.CALENDAR}
+            aria-label={t('common.calendar')}
+            title={t('common.calendar')}
+            className={classNames(styles.item, styles.itemHoverable)}
+          >
+            <Icon fitted name="calendar alternate outline" />
+          </Menu.Item>
           <NotificationsPopup>
             <Menu.Item className={classNames(styles.item, styles.itemHoverable)}>
               <Icon fitted name="bell" />

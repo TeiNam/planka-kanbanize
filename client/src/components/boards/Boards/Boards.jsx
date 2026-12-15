@@ -4,22 +4,30 @@
  */
 
 import React, { useCallback, useRef } from 'react';
+import classNames from 'classnames';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { DragDropContext, Droppable } from 'react-beautiful-dnd';
-import { Button } from 'semantic-ui-react';
+import { Button, Icon } from 'semantic-ui-react';
 import { closePopup, usePopup } from '../../../lib/popup';
 
 import selectors from '../../../selectors';
 import entryActions from '../../../entry-actions';
 import DroppableTypes from '../../../constants/DroppableTypes';
+import Paths from '../../../constants/Paths';
 import Item from './Item';
 import AddBoardStep from '../AddBoardStep';
 
 import styles from './Boards.module.scss';
+import itemStyles from './Item.module.scss';
 import globalStyles from '../../../styles.module.scss';
 
 const Boards = React.memo(() => {
   const boardIds = useSelector(selectors.selectBoardIdsForCurrentProject);
+  const { projectId, isCalendarView } = useSelector(selectors.selectPath);
+
+  const [t] = useTranslation();
 
   const canAdd = useSelector((state) => {
     const isEditModeEnabled = selectors.selectIsEditModeEnabled(state); // TODO: move out?
@@ -64,6 +72,20 @@ const Boards = React.memo(() => {
   return (
     <div className={styles.wrapper} onWheel={handleWheel}>
       <div ref={tabsWrapperRef} className={styles.tabsWrapper}>
+        {/* 프로젝트 캘린더 탭: 보드 탭과 같은 모양이지만 끌 수 없고 늘 맨 앞에 있다 */}
+        <div className={itemStyles.wrapper}>
+          <div className={classNames(itemStyles.tab, isCalendarView && itemStyles.tabActive)}>
+            <Link
+              to={Paths.PROJECTS_CALENDAR.replace(':id', projectId)}
+              className={classNames(itemStyles.link, styles.calendarLink)}
+            >
+              <span className={itemStyles.name}>
+                <Icon name="calendar alternate outline" />
+                {t('common.calendar')}
+              </span>
+            </Link>
+          </div>
+        </div>
         <DragDropContext onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
           <Droppable droppableId="boards" type={DroppableTypes.BOARD} direction="horizontal">
             {({ innerRef, droppableProps, placeholder }) => (

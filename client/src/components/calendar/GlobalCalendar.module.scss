@@ -1,0 +1,32 @@
+:global(#app) {
+  // 프로젝트 고르기 줄: 툴바 아래, 그리드 위
+  .picker {
+    flex: 0 0 auto;
+    padding: 12px 24px 0;
+
+    :global(.ui.dropdown) {
+      border-radius: 0;
+    }
+  }
+
+  .option {
+    align-items: center;
+    display: inline-flex;
+    gap: 8px;
+  }
+
+  // 고른 프로젝트 칩: 각진 모서리, 견본 + 이름(색만으로 구분하지 않는다)
+  .label {
+    align-items: center;
+    border-radius: 0;
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .swatch {
+    display: inline-block;
+    flex: 0 0 auto;
+    height: 10px;
+    width: 10px;
+  }
+}

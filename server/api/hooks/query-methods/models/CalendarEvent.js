@@ -25,6 +25,21 @@ const getByProjectId = (projectId, { exceptIdOrIds, sort = ['startAt', 'id'] } =
   return defaultFind(criteria, { sort });
 };
 
+// 기간 [startAt, endAt) 과 겹치는 일정(ISO 문자열). 기간 앞에서 시작해 기간 안에서 끝나는 여러 날 일정도 들어온다.
+const getByProjectIdsInRange = (projectIds, { startAt, endAt }) =>
+  defaultFind(
+    {
+      projectId: projectIds,
+      startAt: {
+        '<': endAt,
+      },
+      endAt: {
+        '>=': startAt,
+      },
+    },
+    { sort: ['startAt', 'id'] },
+  );
+
 const getOneById = (id, { projectId } = {}) => {
   const criteria = {
     id,
@@ -48,6 +63,7 @@ module.exports = {
   createOne,
   getByIds,
   getByProjectId,
+  getByProjectIdsInRange,
   getOneById,
   updateOne,
   deleteOne,

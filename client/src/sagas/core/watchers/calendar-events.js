@@ -7,6 +7,7 @@ import { all, takeEvery } from 'redux-saga/effects';
 
 import services from '../services';
 import EntryActionTypes from '../../../constants/EntryActionTypes';
+import ActionTypes from '../../../constants/ActionTypes';
 
 export default function* calendarEventsWatchers() {
   yield all([
@@ -28,5 +29,10 @@ export default function* calendarEventsWatchers() {
     takeEvery(EntryActionTypes.CALENDAR_EVENT_DELETE_HANDLE, ({ payload: { calendarEvent } }) =>
       services.handleCalendarEventDelete(calendarEvent),
     ),
+    takeEvery(EntryActionTypes.CALENDAR_FETCH, ({ payload: { params } }) =>
+      services.fetchCalendar(params),
+    ),
+    // 리듀서가 다시 연결 처리(일정 비우기)를 마친 뒤에 돈다
+    takeEvery(ActionTypes.SOCKET_RECONNECT_HANDLE, () => services.refetchCalendar()),
   ]);
 }

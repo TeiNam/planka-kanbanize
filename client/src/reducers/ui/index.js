@@ -11,6 +11,7 @@ import projectCreateForm from './project-create-form';
 import smtpTestState from './smtp-test-state';
 import githubLinkForm from './github-link-form';
 import githubSyncTokenForm from './github-sync-token-form';
+import calendar from './calendar';
 
 export default combineReducers({
   authenticateForm,
@@ -19,4 +20,5 @@ export default combineReducers({
   smtpTestState,
   githubLinkForm,
   githubSyncTokenForm,
+  calendar,
 });

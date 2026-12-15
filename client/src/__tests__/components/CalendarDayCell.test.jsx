@@ -10,8 +10,11 @@
  * NOTE:
  * - scss 모듈은 Jest 에서 문자열 스텁으로 모킹되어 클래스명이 해석되지 않으므로
  *   일요일/공휴일 빨강(R2.3/R10.3)은 className 단언이 아닌 구조/동작 중심으로 검증한다.
- * - 일정 생성/수정 팝업은 usePopup 으로 셀에 통합되므로(Semantic UI Popup), 다른 컴포넌트
- *   테스트(SwimLaneHeader)와 동일하게 lib/popup 을 모킹해 트리거(children)만 렌더한다.
+ * - 일정 만들기/수정 팝업은 usePopup(Semantic UI Popup)이라 lib/popup 을 가짜로 바꾼다.
+ *   가짜는 usePopup 계약만 흉내 낸다: 트리거를 누르거나 ref.open(params) 를 부르면 Step 자리에
+ *   표식을 그리고, 표식에 만들기(defaultDate)인지 수정(event)인지 적는다. 표식에는 입력칸을 하나 둔다.
+ *   진짜 Popup 내용은 portal 이지만 React 트리에서는 트리거 쪽 자손이라, 팝업 안 키 입력이
+ *   React 이벤트로 바깥 트리거까지 올라간다. 가짜는 DOM 에서도 그 자리에 그려 같은 전파를 낸다.
  *   time-based 시각 라벨은 타임존 의존을 피하기 위해 정확한 값 대신 "HH:MM" 패턴 유무로 검증한다.
  */
 
@@ -21,14 +24,49 @@ import { render, fireEvent } from '@testing-library/react';
 import CalendarDayCell from '../../components/calendar/CalendarDayCell';
 import { CalendarEventKinds } from '../../constants/Enums';
 
-// popup 라이브러리 모킹: usePopup 은 트리거(children)만 렌더한다. 전달된 ref 는 무시하며,
-// CalendarDayCell 의 핸들러는 ref.current(null) 가드가 있어 안전하다.
 jest.mock('../../lib/popup', () => {
   // eslint-disable-next-line global-require
   const ReactModule = require('react');
 
+  const FakePopup = ReactModule.forwardRef(({ children, ...stepProps }, ref) => {
+    const [params, setParams] = ReactModule.useState(null);
+
+    ReactModule.useImperativeHandle(
+      ref,
+      () => ({
+        open: (nextParams = {}) => setParams(nextParams),
+      }),
+      [],
+    );
+
+    const trigger = ReactModule.cloneElement(children, {
+      onClick: (domEvent) => {
+        domEvent.stopPropagation();
+        setParams({});
+      },
+    });
+
+    if (!params) {
+      return trigger;
+    }
+
+    const { event, defaultDate } = { ...stepProps, ...params };
+
+    return ReactModule.createElement(
+      ReactModule.Fragment,
+      null,
+      trigger,
+      ReactModule.createElement(
+        'div',
+        { 'data-testid': 'event-popup' },
+        event ? `edit:${event.id}` : `create:${defaultDate}`,
+        ReactModule.createElement('input', { 'aria-label': 'popup field' }),
+      ),
+    );
+  });
+
   return {
-    usePopup: () => ReactModule.forwardRef(({ children }) => children),
+    usePopup: () => FakePopup,
   };
 });
 
@@ -124,5 +162,119 @@ describe('CalendarDayCell', () => {
     fireEvent.click(getByText('Ship release'));
 
     expect(onDueDateClick).toHaveBeenCalledWith('c1');
+  });
+
+  it('마감일 항목의 aria-label·title 에 보드·프로젝트 이름이 붙는다', () => {
+    const { getByRole } = renderCell({
+      dueDates: [
+        {
+          id: 'c1',
+          name: 'Ship release',
+          dueDate: '2026-06-14T00:00:00.000Z',
+          contextLabel: 'Alpha / Board A',
+        },
+      ],
+    });
+
+    const item = getByRole('button', { name: 'Alpha / Board A · Ship release' });
+
+    expect(item.getAttribute('title')).toBe('Alpha / Board A · Ship release');
+  });
+
+  it('수정할 수 있는 시간 일정은 접근 가능한 이름에 보이는 시각·이름과 보드 이름을 함께 담는다', () => {
+    const { getByRole } = renderCell({
+      canCreateEvent: false,
+      events: [
+        {
+          id: 'e2',
+          name: 'Standup',
+          eventKind: CalendarEventKinds.TIME_BASED,
+          startAt: '2026-06-14T09:00:00.000Z',
+          endAt: '2026-06-14T10:00:00.000Z',
+          isEditable: true,
+          contextLabel: 'Board A',
+        },
+      ],
+    });
+
+    const accessibleName = getByRole('button').getAttribute('aria-label');
+
+    expect(accessibleName).toMatch(TIME_LABEL_PATTERN);
+    expect(accessibleName).toContain('Board A');
+    expect(accessibleName).toContain('Standup');
+  });
+
+  describe('일정 만들기·수정 팝업', () => {
+    const editableEvent = {
+      id: 'e1',
+      name: 'Team Offsite',
+      eventKind: CalendarEventKinds.ALL_DAY,
+      startAt: '2026-06-14T00:00:00.000Z',
+      endAt: '2026-06-14T00:00:00.000Z',
+      isEditable: true,
+    };
+
+    const getPopupTexts = (queryAllByTestId) =>
+      queryAllByTestId('event-popup').map((popup) => popup.textContent);
+
+    it('빈 칸을 누르면 그 날짜로 만들기 팝업이 뜬다', () => {
+      const { getByText, queryAllByTestId } = renderCell();
+
+      fireEvent.click(getByText('14'));
+
+      expect(getPopupTexts(queryAllByTestId)).toEqual(['create:2026-06-14']);
+    });
+
+    it('canCreateEvent 가 false 면 빈 칸을 눌러도 만들기 팝업이 뜨지 않는다', () => {
+      const { getByText, queryAllByTestId, queryByRole } = renderCell({ canCreateEvent: false });
+      const dayNumber = getByText('14');
+
+      fireEvent.click(dayNumber);
+      fireEvent.keyDown(dayNumber.parentElement, { key: 'Enter' });
+
+      expect(getPopupTexts(queryAllByTestId)).toEqual([]);
+      expect(queryByRole('button')).toBeNull();
+    });
+
+    it('isEditable 이 false 인 일정은 눌러도 수정 팝업이 뜨지 않는다', () => {
+      const { getByText, queryAllByTestId } = renderCell({
+        canCreateEvent: false,
+        events: [{ ...editableEvent, isEditable: false }],
+      });
+
+      fireEvent.click(getByText('Team Offsite'));
+
+      expect(getPopupTexts(queryAllByTestId)).toEqual([]);
+    });
+
+    it('isEditable 인 일정은 누르면 수정 팝업이 뜬다', () => {
+      const { getByText, queryAllByTestId } = renderCell({ events: [editableEvent] });
+
+      fireEvent.click(getByText('Team Offsite'));
+
+      expect(getPopupTexts(queryAllByTestId)).toEqual(['edit:e1']);
+    });
+
+    it('isEditable 인 일정에서 Enter 를 누르면 만들기가 아니라 수정 팝업이 뜬다', () => {
+      const { getByRole, queryAllByTestId } = renderCell({ events: [editableEvent] });
+
+      fireEvent.keyDown(getByRole('button', { name: 'Team Offsite' }), { key: 'Enter' });
+
+      expect(getPopupTexts(queryAllByTestId)).toEqual(['edit:e1']);
+    });
+
+    it('수정 팝업 안에서 누른 키는 칸의 만들기로 번지지 않는다', () => {
+      const { getByText, getByLabelText, queryAllByTestId } = renderCell({
+        events: [editableEvent],
+      });
+
+      fireEvent.click(getByText('Team Offsite'));
+
+      // 제목칸에 공백을 칠 수 있어야 한다(기본 동작이 막히지 않는다)
+      expect(fireEvent.keyDown(getByLabelText('popup field'), { key: ' ' })).toBe(true);
+      fireEvent.keyDown(getByLabelText('popup field'), { key: 'Enter' });
+
+      expect(getPopupTexts(queryAllByTestId)).toEqual(['edit:e1']);
+    });
   });
 });

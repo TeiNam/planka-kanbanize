@@ -108,9 +108,13 @@ export function* handleLocationChange() {
   let notificationsToDelete;
 
   switch (pathsMatch.pattern.path) {
+    // 캘린더 화면은 보드를 불러오지 않는다. 데이터는 화면이 들어올 때 기간으로 받는다
     case Paths.ROOT:
+    case Paths.CALENDAR:
       isEditModeEnabled = false;
 
+      break;
+    case Paths.PROJECTS_CALENDAR:
       break;
     case Paths.PROJECTS: {
       const boardIds = yield select(selectors.selectBoardIdsForCurrentProject);

@@ -97,6 +97,27 @@ export const generateMonthGrid = (year, month) => {
   return weeks;
 };
 
+// 'YYYY-MM-DD' 를 UTC 날짜로 days 만큼 옮긴다
+const shiftDateKey = (dateKey, days) =>
+  new Date(Date.parse(`${dateKey}T00:00:00.000Z`) + days * MS_PER_DAY).toISOString().slice(0, 10);
+
+/**
+ * 보이는 그리드의 서버 조회 기간 { startDate, endDate }(YYYY-MM-DD, 양끝 포함).
+ * 서버는 UTC 날짜로 거르고 시간 일정은 현지 날짜 칸에 놓이므로, 시간대 차이로 첫날·끝날 칸의 일정이
+ * 빠지지 않게 첫 칸 하루 전부터 끝 칸 하루 뒤까지 받는다(6주 그리드도 44일이라 서버 한도 92일 안이다).
+ *
+ * @param {Array<Array<{ date: string }>>} weeks generateMonthGrid 결과
+ * @returns {{ startDate: string, endDate: string }}
+ */
+export const getCalendarFetchRange = (weeks) => {
+  const lastWeek = weeks[weeks.length - 1];
+
+  return {
+    startDate: shiftDateKey(weeks[0][0].date, -1),
+    endDate: shiftDateKey(lastWeek[lastWeek.length - 1].date, 1),
+  };
+};
+
 /**
  * All_Day_Event 의 날짜키(YYYY-MM-DD)를 UTC date 성분으로 추출한다(R7.5).
  * 타임존 독립적이어야 하므로 항상 `toISOString().slice(0, 10)` 기준이다.
@@ -165,10 +186,10 @@ export const getLocalDateKey = (value) => {
  * 항목 목록을 날짜키(YYYY-MM-DD)별로 그룹핑한다.
  *
  * keyExtractor 는 단일 키(string) 또는 키 배열(string[])을 반환할 수 있다.
- * - all-day 단일/마감일/공휴일: getAllDayDateKey 등 단일 키 추출기 전달.
+ * - all-day 단일/공휴일: getAllDayDateKey 등 단일 키 추출기 전달.
  * - 다일 all-day: getAllDayDateKeys 처럼 배열을 반환하는 추출기를 전달하면
  *   각 날짜 셀에 동일 항목이 펼쳐진다.
- * - time-based: getLocalDateKey 추출기 전달.
+ * - time-based·마감일: getLocalDateKey 추출기 전달.
  * null/undefined/빈 키는 그룹에서 제외한다.
  *
  * @template T

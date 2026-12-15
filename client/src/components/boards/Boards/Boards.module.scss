@@ -4,6 +4,11 @@
  */
 
 :global(#app) {
+  // 캘린더 탭에는 연필(설정) 버튼이 없어 오른쪽 자리를 비워 두지 않는다
+  .calendarLink {
+    padding-right: 14px;
+  }
+
   .addButton {
     background: transparent;
     color: #fff;

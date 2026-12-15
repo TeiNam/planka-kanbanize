@@ -198,3 +198,32 @@ describe('CalendarEvent reducer - 손상 메시지 스킵 (R12.4)', () => {
     expect(session.CalendarEvent.all().toRefArray()).toHaveLength(1);
   });
 });
+
+describe('CalendarEvent reducer - 기간 캘린더 조회 (GET /api/calendar included)', () => {
+  it('CALENDAR_FETCH__SUCCESS 의 included.calendarEvents 를 upsert 해야 함', () => {
+    const session = applyActions([
+      { type: ActionTypes.CALENDAR_EVENT_CREATE_HANDLE, payload: { calendarEvent: sampleEvent } },
+      {
+        type: ActionTypes.CALENDAR_FETCH__SUCCESS,
+        payload: {
+          items: [],
+          included: {
+            calendarEvents: [
+              { ...sampleEvent, name: 'Renamed Review' },
+              { ...sampleEvent, id: 'ce-2', projectId: 'project-2', name: 'Planning' },
+            ],
+            boards: [],
+            projects: [],
+          },
+        },
+      },
+    ]);
+
+    const names = session.CalendarEvent.all()
+      .toRefArray()
+      .map(({ name }) => name)
+      .sort();
+
+    expect(names).toEqual(['Planning', 'Renamed Review']);
+  });
+});
