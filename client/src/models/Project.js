@@ -19,6 +19,8 @@ export default class extends BaseModel {
     backgroundType: attr(),
     backgroundGradient: attr(),
     isHidden: attr(),
+    // 비밀이 아닌 "GitHub 토큰 있음" 표시(토큰은 서버 밖으로 나오지 않는다)
+    isGithubSyncTokenSet: attr(),
     calendarStartHour: attr(),
     calendarEndHour: attr(),
     isFavorite: attr({
@@ -85,6 +87,7 @@ export default class extends BaseModel {
       case ActionTypes.PROJECT_CREATE__SUCCESS:
       case ActionTypes.PROJECT_CREATE_HANDLE:
       case ActionTypes.PROJECT_UPDATE__SUCCESS:
+      case ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__SUCCESS:
         Project.upsert(payload.project);
 
         break;

@@ -34,11 +34,11 @@ describe('handleSocketReconnect saga', () => {
     saga.next('1'); // fetchCore 시작 알림
 
     expect(saga.next().value).toEqual(call(request, api.getBootstrap));
-    expect(saga.next({ item: { isGithubSyncEnabled: true } }).value).toEqual(
+    expect(saga.next({ item: { instanceName: '우리 팀' } }).value).toEqual(
       call(requests.fetchCore),
     );
 
-    const config = { isGithubSyncTokenSet: true, isGithubSyncTokenFromEnvironment: false };
+    const config = { instanceName: '우리 팀', smtpHost: null };
     const handled = saga.next({ config, user: { id: '1' } }).value;
 
     expect(handled.payload.action.type).toBe(ActionTypes.SOCKET_RECONNECT_HANDLE);

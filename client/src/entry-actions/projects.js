@@ -74,6 +74,15 @@ const handleProjectDelete = (project) => ({
   },
 });
 
+// token: 새 토큰 문자열, 지우려면 null
+const updateProjectGithubSyncToken = (projectId, token) => ({
+  type: EntryActionTypes.GITHUB_SYNC_TOKEN_UPDATE,
+  payload: {
+    projectId,
+    token,
+  },
+});
+
 export default {
   searchProjects,
   updateProjectsOrder,
@@ -85,4 +94,5 @@ export default {
   handleProjectUpdate,
   deleteCurrentProject,
   handleProjectDelete,
+  updateProjectGithubSyncToken,
 };

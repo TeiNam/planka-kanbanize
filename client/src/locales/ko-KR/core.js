@@ -256,25 +256,21 @@ export default {
       githubSyncErrorUnauthorized:
         'GitHub 토큰이 거절되어 동기화를 멈췄습니다. 관리자가 관리 화면의 GitHub 탭에서 토큰을 바꿔야 합니다(환경변수로 정했다면 서버의 GITHUB_SYNC_TOKEN).',
       githubSyncNotConfigured:
-        'GitHub 동기화 토큰이 설정되지 않았습니다. 관리자가 관리 화면의 GitHub 탭에서 넣을 수 있습니다.',
+        '이 프로젝트에 GitHub 토큰이 없습니다. 프로젝트 설정 → GitHub에서 넣어 주세요.',
       githubSyncPending: 'GitHub 상태 반영 대기 중',
       githubSyncToken: 'GitHub 동기화 토큰',
       githubSyncTokenDescription:
-        '보드를 GitHub 이슈와 동기화할 때 쓰는 토큰입니다. 동기화할 저장소에 Issues 읽기·쓰기와 Metadata 읽기 권한을 준 fine-grained 개인 액세스 토큰을 넣으세요. 저장할 때 GitHub에 확인하고, 암호화해 보관하며 다시 보여주지 않습니다.',
-      githubSyncTokenFromEnvironment:
-        'GitHub 동기화 토큰이 서버 환경변수(GITHUB_SYNC_TOKEN)로 정해져 있어 여기서 바꿀 수 없습니다.',
+        '이 프로젝트의 보드만 이 토큰으로 GitHub 이슈와 동기화합니다. 이 프로젝트 저장소에 Issues 읽기·쓰기와 Metadata 읽기 권한을 준 fine-grained 개인 액세스 토큰을 넣으세요. 저장할 때 GitHub에 확인하고, 암호화해 보관하며 다시 보여주지 않습니다.',
       githubSyncTokenInvalid: '토큰 형식이 올바르지 않습니다',
       githubSyncTokenNeedsSecretKey:
-        '서버의 SECRET_KEY가 공개된 예시 값이라 저장한 토큰을 DB 백업만으로 풀 수 있습니다. SECRET_KEY를 바꾼 뒤 저장하거나 GITHUB_SYNC_TOKEN 환경변수를 쓰세요',
+        '서버의 SECRET_KEY가 공개된 예시 값이라 저장한 토큰을 DB 백업만으로 풀 수 있습니다. SECRET_KEY를 바꾼 뒤 저장하세요',
       githubSyncTokenNotSet: '토큰이 없습니다. 넣기 전까지 GitHub 동기화는 꺼져 있습니다.',
       githubSyncTokenRejected: 'GitHub가 토큰을 거절했습니다. 토큰과 권한을 확인하세요',
       githubSyncTokenSet: '토큰이 설정되어 있습니다. 새 토큰을 넣으면 바뀝니다.',
-      githubSyncTokenStoredUnderEnvironment:
-        '여기서 저장해 둔 토큰도 있습니다. 환경변수를 빼면 그 토큰이 다시 쓰일 수 있으니, 쓰지 않을 거면 지우세요.',
       githubSyncTokenUnchecked:
         'GitHub에 연결하지 못해 토큰을 확인하지 못했습니다. 잠시 뒤 다시 시도하세요',
       githubSyncTokenUndecryptable:
-        '저장된 토큰을 풀 수 없어 GitHub 동기화가 꺼져 있습니다. SECRET_KEY가 바뀌었을 수 있습니다. 새 토큰을 넣거나 지우세요.',
+        '저장된 토큰을 풀 수 없습니다. SECRET_KEY가 바뀌었을 수 있습니다. 프로젝트 설정 → GitHub에서 다시 넣어 주세요.',
       gradients: '그라데이션',
       grid: '격자',
       hideCompletedTasks: '완료된 작업 숨기기',

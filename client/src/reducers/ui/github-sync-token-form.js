@@ -5,7 +5,7 @@
 
 import ActionTypes from '../../constants/ActionTypes';
 
-// 관리 화면 GitHub 탭의 토큰 저장 상태와 서버 오류(토큰 값은 담지 않는다)
+// 프로젝트 설정 GitHub 탭의 토큰 저장 상태와 서버 오류(토큰 값은 담지 않는다)
 const initialState = {
   requestId: null,
   isSubmitting: false,

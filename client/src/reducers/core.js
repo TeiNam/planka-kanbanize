@@ -132,7 +132,6 @@ export default (state = initialState, { type, payload }) => {
       };
     case ActionTypes.CONFIG_UPDATE__SUCCESS:
     case ActionTypes.CONFIG_UPDATE_HANDLE:
-    case ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__SUCCESS:
       return {
         ...state,
         config: payload.config,

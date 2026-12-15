@@ -259,24 +259,20 @@ export default {
       githubSyncErrorUnauthorized:
         'Sync is paused because GitHub rejected the token. An administrator must replace it in the GitHub tab of Administration (or GITHUB_SYNC_TOKEN on the server if it is set there).',
       githubSyncNotConfigured:
-        'No GitHub sync token is set. An administrator can add one in the GitHub tab of Administration.',
+        'This project has no GitHub token. Add one in Project settings → GitHub.',
       githubSyncPending: 'Waiting to apply GitHub state',
       githubSyncToken: 'GitHub sync token',
       githubSyncTokenDescription:
-        'Token used to sync boards with GitHub issues. Use a fine-grained personal access token with Issues read and write and Metadata read access to the repositories you sync. It is checked with GitHub when you save, stored encrypted, and never shown again.',
-      githubSyncTokenFromEnvironment:
-        'The GitHub sync token is set by the server environment (GITHUB_SYNC_TOKEN) and cannot be changed here.',
+        "Only this project's boards use this token to sync with GitHub issues. Use a fine-grained personal access token with Issues read and write and Metadata read access to this project's repositories. It is checked with GitHub when you save, stored encrypted, and never shown again.",
       githubSyncTokenInvalid: 'The token format is invalid',
       githubSyncTokenNeedsSecretKey:
-        "The server's SECRET_KEY is still the published example value, so a stored token could be decrypted from a database backup. Change SECRET_KEY, then save, or use the GITHUB_SYNC_TOKEN environment variable",
+        "The server's SECRET_KEY is still the published example value, so a stored token could be decrypted from a database backup. Change SECRET_KEY, then save",
       githubSyncTokenNotSet: 'No token is set. GitHub sync stays off until you add one.',
       githubSyncTokenRejected: 'GitHub rejected the token. Check the token and its permissions',
       githubSyncTokenSet: 'A token is set. Enter a new one to replace it.',
-      githubSyncTokenStoredUnderEnvironment:
-        'A token saved here is also stored. It may be used again if the environment variable is removed, so remove it if you no longer need it.',
       githubSyncTokenUnchecked: 'Could not reach GitHub to check the token. Try again later',
       githubSyncTokenUndecryptable:
-        'The stored token cannot be decrypted, so GitHub sync is off. SECRET_KEY may have changed. Enter a new token or remove it.',
+        'The stored token cannot be decrypted. SECRET_KEY may have changed. Add it again in Project settings → GitHub.',
       gradients: 'Gradients',
       grid: 'Grid',
       hideCompletedTasks: 'Hide completed tasks',

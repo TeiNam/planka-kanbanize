@@ -17,10 +17,19 @@ const updateProject = (id, data, headers) => socket.patch(`/projects/${id}`, dat
 
 const deleteProject = (id, headers) => socket.delete(`/projects/${id}`, undefined, headers);
 
+// 토큰은 이 요청 본문에만 싣는다(응답에는 isGithubSyncTokenSet 만 온다)
+const updateProjectGithubSyncToken = (id, data, headers) =>
+  socket.put(`/projects/${id}/github-sync-token`, data, headers);
+
+const deleteProjectGithubSyncToken = (id, headers) =>
+  socket.delete(`/projects/${id}/github-sync-token`, undefined, headers);
+
 export default {
   getProjects,
   createProject,
   getProject,
   updateProject,
   deleteProject,
+  updateProjectGithubSyncToken,
+  deleteProjectGithubSyncToken,
 };

@@ -13,7 +13,8 @@ const MODAL_OPEN = {
   payload: { type: 'ADMINISTRATION', params: {} },
 };
 
-const submit = (state, requestId) => reducer(state, actions.updateGithubSyncToken(requestId));
+const submit = (state, requestId) =>
+  reducer(state, actions.updateProjectGithubSyncToken('p1', requestId));
 
 describe('githubSyncTokenForm 리듀서', () => {
   it('저장을 시작하면 그 요청으로 제출 중이 되고 앞선 오류를 지운다', () => {
@@ -25,7 +26,10 @@ describe('githubSyncTokenForm 리듀서', () => {
   it('실패하면 서버 오류를 남긴다', () => {
     const error = { message: 'GitHub token rejected' };
 
-    const state = reducer(submit(INITIAL, 'a'), actions.updateGithubSyncToken.failure(error, 'a'));
+    const state = reducer(
+      submit(INITIAL, 'a'),
+      actions.updateProjectGithubSyncToken.failure(error, 'a'),
+    );
 
     expect(state).toEqual({ ...INITIAL, error });
   });
@@ -33,9 +37,9 @@ describe('githubSyncTokenForm 리듀서', () => {
   it('성공하거나 창을 닫으면 처음 상태로 돌아간다', () => {
     const failed = { ...INITIAL, error: { message: 'GitHub unavailable' } };
 
-    expect(reducer(submit(INITIAL, 'a'), actions.updateGithubSyncToken.success({}, 'a'))).toEqual(
-      INITIAL,
-    );
+    expect(
+      reducer(submit(INITIAL, 'a'), actions.updateProjectGithubSyncToken.success({}, 'a')),
+    ).toEqual(INITIAL);
     expect(reducer(failed, MODAL_CLOSE)).toEqual(INITIAL);
   });
 
@@ -44,7 +48,7 @@ describe('githubSyncTokenForm 리듀서', () => {
 
     const state = reducer(
       closed,
-      actions.updateGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
+      actions.updateProjectGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
     );
 
     expect(state).toEqual(INITIAL);
@@ -56,10 +60,10 @@ describe('githubSyncTokenForm 리듀서', () => {
     expect(
       reducer(
         resubmitted,
-        actions.updateGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
+        actions.updateProjectGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
       ),
     ).toEqual(resubmitted);
-    expect(reducer(resubmitted, actions.updateGithubSyncToken.success({}, 'a'))).toEqual(
+    expect(reducer(resubmitted, actions.updateProjectGithubSyncToken.success({}, 'a'))).toEqual(
       resubmitted,
     );
   });
@@ -72,7 +76,7 @@ describe('githubSyncTokenForm 리듀서', () => {
     expect(
       reducer(
         reopened,
-        actions.updateGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
+        actions.updateProjectGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
       ),
     ).toEqual(INITIAL);
   });

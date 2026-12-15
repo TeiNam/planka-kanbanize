@@ -17,6 +17,7 @@ import styles from './GithubPane.module.scss';
 // 서버 오류 메시지 → 번역 키
 const ERROR_KEYS_BY_MESSAGE = {
   'GitHub sync not configured': 'common.githubSyncNotConfigured',
+  'GitHub token unreadable': 'common.githubSyncTokenUndecryptable',
   'Invalid repository': 'common.githubInvalidRepository',
   'Repository not accessible': 'common.githubRepositoryNotAccessible',
   'Repository archived': 'common.githubRepositoryArchived',
@@ -45,10 +46,14 @@ const IDLE_FORM = {
 
 const GithubPane = React.memo(() => {
   const selectBoardById = useMemo(() => selectors.makeSelectBoardById(), []);
+  const selectProjectById = useMemo(() => selectors.makeSelectProjectById(), []);
 
   const boardId = useSelector((state) => selectors.selectCurrentModal(state).params.id);
   const board = useSelector((state) => selectBoardById(state, boardId));
-  const { isGithubSyncEnabled } = useSelector(selectors.selectBootstrap);
+  // 보드가 속한 프로젝트에 토큰이 있어야 연결할 수 있다(프로젝트 설정 → GitHub)
+  const isGithubSyncEnabled = useSelector(
+    (state) => !!board && !!(selectProjectById(state, board.projectId) || {}).isGithubSyncTokenSet,
+  );
   const githubLinkForm = useSelector(selectors.selectGithubLinkForm);
   // 다른 보드에서 낸 요청의 상태는 이 보드에 보이지 않게 한다
   const { isSubmitting, error } = githubLinkForm.boardId === boardId ? githubLinkForm : IDLE_FORM;

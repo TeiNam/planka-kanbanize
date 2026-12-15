@@ -52,34 +52,8 @@ testSmtpConfig.failure = (error) => ({
   },
 });
 
-// 토큰은 싣지 않는다(리듀서 상태·개발용 로거에 남지 않게). 요청은 saga 가 직접 보낸다.
-// requestId 로 창을 닫았다 다시 연 뒤 늦게 온 앞 요청의 결과를 가려낸다.
-const updateGithubSyncToken = (requestId) => ({
-  type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE,
-  payload: {
-    requestId,
-  },
-});
-
-updateGithubSyncToken.success = (config, requestId) => ({
-  type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__SUCCESS,
-  payload: {
-    config,
-    requestId,
-  },
-});
-
-updateGithubSyncToken.failure = (error, requestId) => ({
-  type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__FAILURE,
-  payload: {
-    error,
-    requestId,
-  },
-});
-
 export default {
   updateConfig,
   handleConfigUpdate,
   testSmtpConfig,
-  updateGithubSyncToken,
 };

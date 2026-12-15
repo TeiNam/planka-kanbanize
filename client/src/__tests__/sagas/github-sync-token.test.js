@@ -1,5 +1,5 @@
 /*!
- * GitHub 동기화 토큰 저장 saga 테스트
+ * 프로젝트 GitHub 동기화 토큰 저장 saga 테스트
  * 토큰은 API 요청에만 싣고 리듀서·로거로 가는 액션에는 싣지 않는지 확인한다
  */
 
@@ -8,11 +8,11 @@ import { call, put } from 'redux-saga/effects';
 import actions from '../../actions';
 import api from '../../api';
 import request from '../../sagas/core/request';
-import { updateGithubSyncToken } from '../../sagas/core/services/config';
+import { updateProjectGithubSyncToken } from '../../sagas/core/services/projects';
 
 jest.mock('../../api', () => ({
   __esModule: true,
-  default: { updateConfig: jest.fn() },
+  default: { updateProjectGithubSyncToken: jest.fn(), deleteProjectGithubSyncToken: jest.fn() },
 }));
 
 jest.mock('../../sagas/core/request', () => ({
@@ -20,41 +20,55 @@ jest.mock('../../sagas/core/request', () => ({
   default: jest.fn(),
 }));
 
+// 프로젝트 사가가 함께 불러오는 이동·요청 모듈(i18n 을 끌어온다)은 이 테스트와 상관없다
+jest.mock('../../sagas/core/services/router', () => ({
+  __esModule: true,
+  goToProject: jest.fn(),
+  goToRoot: jest.fn(),
+}));
+
+jest.mock('../../sagas/core/requests', () => ({
+  __esModule: true,
+  default: {},
+}));
+
 const TOKEN = 'github_pat_test0000000000000000';
 
 // 저장을 시작하는 액션에서 그 저장의 요청 번호를 읽는다
 const startSaga = (token) => {
-  const saga = updateGithubSyncToken(token);
+  const saga = updateProjectGithubSyncToken('p1', token);
   const started = saga.next().value;
   const requestId = started.type === 'PUT' ? started.payload.action.payload.requestId : undefined;
 
   return { saga, started, requestId };
 };
 
-describe('updateGithubSyncToken saga', () => {
-  it('토큰은 설정 저장 요청에만 싣고, 성공하면 받은 설정을 같은 요청 번호로 넘긴다', () => {
+describe('updateProjectGithubSyncToken saga', () => {
+  it('토큰은 그 프로젝트의 저장 요청(PUT)에만 싣고, 성공하면 받은 프로젝트를 같은 요청 번호로 넘긴다', () => {
     const { saga, started, requestId } = startSaga(TOKEN);
 
-    expect(started).toEqual(put(actions.updateGithubSyncToken(requestId)));
+    expect(started).toEqual(put(actions.updateProjectGithubSyncToken('p1', requestId)));
     expect(JSON.stringify(started)).not.toContain(TOKEN);
 
-    expect(saga.next().value).toEqual(call(request, api.updateConfig, { githubSyncToken: TOKEN }));
+    expect(saga.next().value).toEqual(
+      call(request, api.updateProjectGithubSyncToken, 'p1', { token: TOKEN }),
+    );
 
-    const config = { isGithubSyncTokenSet: true, isGithubSyncTokenFromEnvironment: false };
-    expect(saga.next({ item: config }).value).toEqual(
-      put(actions.updateGithubSyncToken.success(config, requestId)),
+    const project = { id: 'p1', isGithubSyncTokenSet: true };
+    expect(saga.next({ item: project }).value).toEqual(
+      put(actions.updateProjectGithubSyncToken.success(project, requestId)),
     );
     expect(saga.next().done).toBe(true);
   });
 
-  it('지우기는 null 을 보내고, 실패하면 오류를 같은 요청 번호로 넘긴다', () => {
+  it('지우기(null)는 DELETE 를 보내고, 실패하면 오류를 같은 요청 번호로 넘긴다', () => {
     const { saga, requestId } = startSaga(null);
 
-    expect(saga.next().value).toEqual(call(request, api.updateConfig, { githubSyncToken: null }));
+    expect(saga.next().value).toEqual(call(request, api.deleteProjectGithubSyncToken, 'p1'));
 
-    const error = { message: 'GitHub token rejected' };
+    const error = { message: 'Not enough rights' };
     expect(saga.throw(error).value).toEqual(
-      put(actions.updateGithubSyncToken.failure(error, requestId)),
+      put(actions.updateProjectGithubSyncToken.failure(error, requestId)),
     );
     expect(saga.next().done).toBe(true);
   });
@@ -63,7 +77,6 @@ describe('updateGithubSyncToken saga', () => {
     const now = jest.spyOn(Date, 'now');
 
     try {
-      // 시계를 두 번 되돌린다. 시각에 기댄 번호라면 앞 테스트가 남긴 상태와 상관없이 3·5번째가 겹친다
       const requestIds = [5000, 4000, 5000, 4000, 5000].map((timestamp) => {
         now.mockReturnValue(timestamp);
         return startSaga(TOKEN).requestId;

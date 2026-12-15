@@ -17,8 +17,5 @@ export default function* configWatchers() {
       services.handleConfigUpdate(config),
     ),
     takeEvery(EntryActionTypes.SMTP_CONFIG_TEST, () => services.testSmtpConfig()),
-    takeEvery(EntryActionTypes.GITHUB_SYNC_TOKEN_UPDATE, ({ payload: { token } }) =>
-      services.updateGithubSyncToken(token),
-    ),
   ]);
 }
