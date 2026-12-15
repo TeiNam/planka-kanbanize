@@ -67,7 +67,7 @@
  *               githubSyncToken:
  *                 type: string
  *                 nullable: true
- *                 description: GitHub token for issue sync (fine-grained PAT with Issues read/write and Metadata read). Checked with GitHub, then stored encrypted and never returned; null clears it. Rejected while GITHUB_SYNC_TOKEN is set
+ *                 description: GitHub token for issue sync (fine-grained PAT with Issues read/write and Metadata read). Checked with GitHub, then stored encrypted and never returned; null clears it. Rejected while GITHUB_SYNC_TOKEN is set, and in production while SECRET_KEY is the published example value
  *                 example: github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz
  *     responses:
  *       200:
@@ -82,10 +82,12 @@
  *                 item:
  *                   $ref: '#/components/schemas/Config'
  *       409:
- *         description: The GitHub sync token is set by the GITHUB_SYNC_TOKEN environment variable
+ *         description: The GitHub sync token is set by the GITHUB_SYNC_TOKEN environment variable, or SECRET_KEY is the published example value in production (the stored token could be decrypted from a database backup)
  *       422:
  *         description: Invalid GitHub token, rejected by GitHub, or GitHub could not be reached to check it
  */
+
+const { isPublishedSecret } = require('../../../utils/secret-box');
 
 // GitHub 토큰 모양(classic ghp_…, fine-grained github_pat_…). inputs 규칙으로 걸면 오류에 넣은 값이 되돌아가 코드에서 본다.
 const GITHUB_TOKEN_REGEX = /^[A-Za-z0-9_]{20,255}$/;
@@ -96,6 +98,9 @@ const Errors = {
   },
   GITHUB_SYNC_TOKEN_FROM_ENVIRONMENT: {
     githubSyncTokenFromEnvironment: 'GitHub token set by environment',
+  },
+  SECRET_KEY_IS_DEFAULT: {
+    secretKeyIsDefault: 'Secret key is the default',
   },
   GITHUB_SYNC_TOKEN_REJECTED: {
     githubSyncTokenRejected: 'GitHub token rejected',
@@ -162,6 +167,9 @@ module.exports = {
     githubSyncTokenFromEnvironment: {
       responseType: 'conflict',
     },
+    secretKeyIsDefault: {
+      responseType: 'conflict',
+    },
     githubSyncTokenRejected: {
       responseType: 'unprocessableEntity',
     },
@@ -177,6 +185,15 @@ module.exports = {
       // 환경변수로 정한 토큰은 화면에서 바꾸거나 지울 수 없다(바꾸려면 환경변수를 고친다)
       if (sails.config.custom.githubSyncToken) {
         throw Errors.GITHUB_SYNC_TOKEN_FROM_ENVIRONMENT;
+      }
+
+      // SECRET_KEY 가 공개된 예시 값이면 DB 백업만 가진 사람도 토큰을 풀 수 있어 운영에서는 넣지 못한다(지우기는 된다)
+      if (
+        inputs.githubSyncToken !== null &&
+        sails.config.environment === 'production' &&
+        isPublishedSecret(sails.config.session.secret)
+      ) {
+        throw Errors.SECRET_KEY_IS_DEFAULT;
       }
 
       if (inputs.githubSyncToken !== null && !GITHUB_TOKEN_REGEX.test(inputs.githubSyncToken)) {

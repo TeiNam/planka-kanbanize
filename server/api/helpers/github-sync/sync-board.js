@@ -198,6 +198,14 @@ module.exports = {
           sails.log.error(`[github-sync] 카드 ${card.id} 동기화 실패: ${error.message}`);
         }
       }
+
+      // 주기 도중 관리자가 토큰을 지웠으면 남은 카드는 보내지 않는다. 방금 카드도 건너뛰었을 수 있어(sync-card 가
+      // 토큰을 다시 본다) 받아온 변경을 버리지 않게 조회 시각은 넘기지 않는다.
+      // eslint-disable-next-line no-await-in-loop
+      if (!(await sails.helpers.githubSync.getToken())) {
+        sails.log.info(`[github-sync] ${repository}: 주기 도중 토큰이 지워져 멈춤`);
+        return { isCompleted: false };
+      }
     }
 
     if (!isCompleted) {

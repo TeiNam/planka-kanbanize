@@ -61,9 +61,6 @@ module.exports = {
       }
     }
 
-    const wasGithubSyncEnabled =
-      isGithubSyncTokenChanged && !!(await sails.helpers.githubSync.getToken());
-
     const values = isGithubSyncTokenChanged
       ? {
           ...otherValues,
@@ -71,35 +68,39 @@ module.exports = {
         }
       : otherValues;
 
-    const config = await Config.qm.updateOneMain(values);
+    await Config.qm.updateOneMain(values);
 
-    const configRelatedUserIds = await sails.helpers.users.getAllActiveIds(User.Roles.ADMIN);
+    const [configRelatedUserIds, allUserIds] = await Promise.all([
+      sails.helpers.users.getAllActiveIds(User.Roles.ADMIN),
+      isGithubSyncTokenChanged
+        ? sails.helpers.users.getAllActiveIds(Object.values(User.Roles))
+        : [],
+    ]);
+
+    // 겹친 저장(다른 관리자가 그사이 토큰을 지우거나 바꿈)이 먼저 끝났을 수 있어, 알리기 바로 전에 지금 설정을 읽어
+    // 알림·웹훅·응답에 쓴다. 읽은 뒤 알릴 때까지 기다리는 일이 없어야 마지막 알림이 지금 상태를 갖는다.
+    const config = await Config.qm.getOneMain();
+    const presentedConfig = sails.helpers.config.presentOne(config);
 
     configRelatedUserIds.forEach((userId) => {
       sails.sockets.broadcast(
         `user:${userId}`,
         'configUpdate',
         {
-          item: sails.helpers.config.presentOne(config),
+          item: presentedConfig,
         },
         inputs.request,
       );
     });
 
-    // 바꾼 토큰은 재시작 없이 바로 쓴다. 켜짐·꺼짐이 바뀌면 모든 사용자 화면(카드의 이슈 표시·보드 연결)에 알린다.
-    const isGithubSyncEnabled = !!githubSyncToken;
-
-    if (isGithubSyncTokenChanged && isGithubSyncEnabled !== wasGithubSyncEnabled) {
-      const userIds = await sails.helpers.users.getAllActiveIds(Object.values(User.Roles));
-
-      userIds.forEach((userId) => {
-        sails.sockets.broadcast(`user:${userId}`, 'bootstrapUpdate', {
-          item: {
-            isGithubSyncEnabled,
-          },
-        });
+    // 바꾼 토큰은 재시작 없이 바로 쓴다. 바꿀 때마다 지금 켜짐·꺼짐을 모든 사용자 화면(카드의 이슈 표시·보드 연결)에 알린다.
+    allUserIds.forEach((userId) => {
+      sails.sockets.broadcast(`user:${userId}`, 'bootstrapUpdate', {
+        item: {
+          isGithubSyncEnabled: presentedConfig.isGithubSyncTokenSet,
+        },
       });
-    }
+    });
 
     const webhooks = await Webhook.qm.getAll();
 
@@ -108,7 +109,7 @@ module.exports = {
       webhooks,
       event: Webhook.Events.CONFIG_UPDATE,
       buildData: () => ({
-        item: sails.helpers.config.presentOne(config),
+        item: presentedConfig,
       }),
       user: inputs.actorUser,
     });

@@ -615,7 +615,7 @@ describe('registerTools', () => {
     assert.equal(data.comment.text, 'PR 올림');
   });
 
-  it('쓰기 도구는 성공 응답에 item 이나 그 id 가 없으면(빈 2xx 등) 반영됐을 수 있다고 알린다(다시 보내 겹치지 않게)', async () => {
+  it('쓰기 도구는 성공 응답에 item 이나 그 id 가 없으면(빈 2xx·빈 id 등) 반영됐을 수 있다고 알린다(다시 보내 겹치지 않게)', async () => {
     const callWrites = async (response) => {
       const mcpClient = await connect(
         createFakeClient({
@@ -633,7 +633,11 @@ describe('registerTools', () => {
       ];
     };
 
-    const results = [...(await callWrites({})), ...(await callWrites({ item: {} }))];
+    const results = [
+      ...(await callWrites({})),
+      ...(await callWrites({ item: {} })),
+      ...(await callWrites({ item: { id: ' ' } })),
+    ];
 
     results.forEach(({ isError, text }) => {
       assert.equal(isError, true);

@@ -51,6 +51,7 @@ export function* handleSocketReconnect() {
     ({ item: bootstrap } = yield call(request, api.getBootstrap));
 
     ({
+      config,
       user,
       board,
       webhooks,

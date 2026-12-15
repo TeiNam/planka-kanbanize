@@ -20,6 +20,7 @@ const ERROR_KEYS_BY_MESSAGE = {
   'GitHub token rejected': 'common.githubSyncTokenRejected',
   'GitHub unavailable': 'common.githubSyncTokenUnchecked',
   'GitHub token set by environment': 'common.githubSyncTokenFromEnvironment',
+  'Secret key is the default': 'common.githubSyncTokenNeedsSecretKey',
 };
 
 const getErrorKey = (error) => ERROR_KEYS_BY_MESSAGE[error.message] || 'common.unknownError';

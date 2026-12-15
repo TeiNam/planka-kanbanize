@@ -35,8 +35,20 @@ describe('helpers/github-sync/sync-card', () => {
     user = await createGithubUser();
   });
 
+  // 동기화는 토큰이 있는 동안만 GitHub 에 쓴다(환경변수 자리에 테스트 값을 둔다)
+  let savedEnvToken;
+
+  before(() => {
+    savedEnvToken = sails.config.custom.githubSyncToken;
+  });
+
   beforeEach(() => {
+    sails.config.custom.githubSyncToken = 'test-token';
     github = createFakeGithub();
+  });
+
+  after(() => {
+    sails.config.custom.githubSyncToken = savedEnvToken;
   });
 
   const createFixture = (options) => createGithubFixture({ user, ...options });
@@ -55,6 +67,16 @@ describe('helpers/github-sync/sync-card', () => {
       client: github,
       ...inputs,
     });
+
+  it('작업을 기다리는 사이 관리자가 토큰을 지웠으면 GitHub 에 쓰지 않는다(지운 뒤에는 보내지 않는다)', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    sails.config.custom.githubSyncToken = undefined;
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.deep.equal([]);
+  });
 
   // 사람이 옮긴 것처럼 리스트만 바꾼다(블로커 검사 없이)
   const moveDirectly = async (card, list) => {

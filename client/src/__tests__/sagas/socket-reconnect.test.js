@@ -1,0 +1,47 @@
+/*!
+ * 소켓 다시 연결 saga 테스트
+ * 다시 연결할 때 새로 읽은 설정(config)도 넘겨, 끊긴 사이 다른 관리자가 바꾼 설정(GitHub 토큰 등)이 화면에 반영되는지 확인한다
+ */
+
+import { call } from 'redux-saga/effects';
+
+import ActionTypes from '../../constants/ActionTypes';
+import api from '../../api';
+import request from '../../sagas/core/request';
+import requests from '../../sagas/core/requests';
+import { handleSocketReconnect } from '../../sagas/core/services/socket';
+
+jest.mock('../../api', () => ({
+  __esModule: true,
+  default: { getBootstrap: jest.fn() },
+}));
+
+jest.mock('../../sagas/core/request', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+
+jest.mock('../../sagas/core/requests', () => ({
+  __esModule: true,
+  default: { fetchCore: jest.fn() },
+}));
+
+describe('handleSocketReconnect saga', () => {
+  it('다시 연결하면 새로 읽은 설정도 넘긴다(끊긴 사이 바뀐 설정을 반영하게)', () => {
+    const saga = handleSocketReconnect();
+    saga.next(); // 지금 경로
+    saga.next({ boardId: undefined }); // 지금 사용자
+    saga.next('1'); // fetchCore 시작 알림
+
+    expect(saga.next().value).toEqual(call(request, api.getBootstrap));
+    expect(saga.next({ item: { isGithubSyncEnabled: true } }).value).toEqual(
+      call(requests.fetchCore),
+    );
+
+    const config = { isGithubSyncTokenSet: true, isGithubSyncTokenFromEnvironment: false };
+    const handled = saga.next({ config, user: { id: '1' } }).value;
+
+    expect(handled.payload.action.type).toBe(ActionTypes.SOCKET_RECONNECT_HANDLE);
+    expect(handled.payload.action.payload.config).toEqual(config);
+  });
+});

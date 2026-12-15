@@ -258,6 +258,8 @@ export default {
       githubSyncTokenFromEnvironment:
         'The GitHub sync token is set by the server environment (GITHUB_SYNC_TOKEN) and cannot be changed here.',
       githubSyncTokenInvalid: 'The token format is invalid',
+      githubSyncTokenNeedsSecretKey:
+        "The server's SECRET_KEY is still the published example value, so a stored token could be decrypted from a database backup. Change SECRET_KEY, then save, or use the GITHUB_SYNC_TOKEN environment variable",
       githubSyncTokenNotSet: 'No token is set. GitHub sync stays off until you add one.',
       githubSyncTokenRejected: 'GitHub rejected the token. Check the token and its permissions',
       githubSyncTokenSet: 'A token is set. Enter a new one to replace it.',

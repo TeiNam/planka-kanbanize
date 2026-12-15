@@ -110,7 +110,7 @@ describe('controllers/config github sync token', () => {
     expect(everything).to.not.include(storedToken);
   });
 
-  it('저장한 토큰으로 바로 동기화가 켜지고(bootstrap), 켜짐·꺼짐이 바뀔 때만 모든 사용자에게 알린다', async () => {
+  it('저장한 토큰으로 바로 동기화가 켜지고(bootstrap), 토큰을 바꿀 때마다 지금 켜짐·꺼짐을 모든 사용자에게 알린다', async () => {
     expect((await getBootstrap(member)).body.item.isGithubSyncEnabled).to.equal(false);
 
     await patchConfig(admin, { githubSyncToken: TOKEN });
@@ -127,7 +127,8 @@ describe('controllers/config github sync token', () => {
     expect(enabled.map(({ room }) => room)).to.include(`user:${member.user.id}`);
     expect(enabled.map(({ data }) => data.item)).to.deep.include({ isGithubSyncEnabled: true });
     expect(enabled.every(({ data }) => data.item.isGithubSyncEnabled === true)).to.equal(true);
-    expect(replaced).to.have.lengthOf(0);
+    expect(replaced.map(({ room }) => room)).to.include(`user:${member.user.id}`);
+    expect(replaced.every(({ data }) => data.item.isGithubSyncEnabled === true)).to.equal(true);
     expect(disabled.map(({ room }) => room)).to.include(`user:${member.user.id}`);
     expect(disabled.every(({ data }) => data.item.isGithubSyncEnabled === false)).to.equal(true);
   });
@@ -211,5 +212,57 @@ describe('controllers/config github sync token', () => {
     expect(response.status).to.equal(404);
     expect(await readStoredToken()).to.equal(null);
     expect(githubCalls).to.deep.equal([]);
+  });
+
+  it('운영에서 SECRET_KEY 가 공개된 기본값이면 토큰을 저장하지 않는다(DB 백업만으로 풀 수 있어서). 지우기는 된다', async () => {
+    const savedSecret = sails.config.session.secret;
+    const savedEnvironment = sails.config.environment;
+    sails.config.session.secret = 'notsecretkey';
+    sails.config.environment = 'production';
+
+    let saved;
+    let removed;
+
+    try {
+      saved = await patchConfig(admin, { githubSyncToken: TOKEN });
+      removed = await patchConfig(admin, { githubSyncToken: null });
+    } finally {
+      sails.config.session.secret = savedSecret;
+      sails.config.environment = savedEnvironment;
+    }
+
+    expect(saved.status).to.equal(409);
+    expect(saved.body.message).to.equal('Secret key is the default');
+    expect(JSON.stringify(saved.body)).to.not.include(TOKEN);
+    expect(githubCalls).to.deep.equal([]);
+    expect(removed.status).to.equal(200);
+    expect(await readStoredToken()).to.equal(null);
+  });
+
+  it('겹친 저장(다른 관리자가 그사이 지움)이 있어도 알림은 알리는 때의 지금 상태를 보낸다', async () => {
+    // 이 요청이 저장한 바로 뒤에 다른 요청이 토큰을 지우고 먼저 끝났다
+    const { updateOneMain } = Config.qm;
+    Config.qm.updateOneMain = async (values) => {
+      Config.qm.updateOneMain = updateOneMain;
+      const config = await updateOneMain(values);
+      await updateOneMain({ githubSyncToken: null });
+      return config;
+    };
+
+    try {
+      await patchConfig(admin, { githubSyncToken: TOKEN });
+    } finally {
+      Config.qm.updateOneMain = updateOneMain;
+    }
+
+    const configUpdates = broadcasts.filter(({ event }) => event === 'configUpdate');
+    expect(bootstrapUpdates().map(({ room }) => room)).to.include(`user:${member.user.id}`);
+    expect(
+      bootstrapUpdates().every(({ data }) => data.item.isGithubSyncEnabled === false),
+    ).to.equal(true);
+    expect(configUpdates).to.not.have.lengthOf(0);
+    expect(configUpdates.every(({ data }) => data.item.isGithubSyncTokenSet === false)).to.equal(
+      true,
+    );
   });
 });

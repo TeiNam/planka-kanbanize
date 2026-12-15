@@ -256,6 +256,8 @@ export default {
       githubSyncTokenFromEnvironment:
         'GitHub 동기화 토큰이 서버 환경변수(GITHUB_SYNC_TOKEN)로 정해져 있어 여기서 바꿀 수 없습니다.',
       githubSyncTokenInvalid: '토큰 형식이 올바르지 않습니다',
+      githubSyncTokenNeedsSecretKey:
+        '서버의 SECRET_KEY가 공개된 예시 값이라 저장한 토큰을 DB 백업만으로 풀 수 있습니다. SECRET_KEY를 바꾼 뒤 저장하거나 GITHUB_SYNC_TOKEN 환경변수를 쓰세요',
       githubSyncTokenNotSet: '토큰이 없습니다. 넣기 전까지 GitHub 동기화는 꺼져 있습니다.',
       githubSyncTokenRejected: 'GitHub가 토큰을 거절했습니다. 토큰과 권한을 확인하세요',
       githubSyncTokenSet: '토큰이 설정되어 있습니다. 새 토큰을 넣으면 바뀝니다.',

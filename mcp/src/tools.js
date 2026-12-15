@@ -158,12 +158,12 @@ const omitUndefined = (values) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 
 export const registerTools = (server, { client, catalog, sleep, now = Date.now, githubWaitMs }) => {
-  // 쓰기 결과(item). 2xx 인데 item 이나 그 id 가 없으면(프록시가 본문을 버린 경우 등) 이미 반영됐을 수 있어
+  // 쓰기 결과(item). 2xx 인데 item 이나 그 id 가 없거나 비었으면(프록시가 본문을 버린 경우 등) 이미 반영됐을 수 있어
   // 다시 보내지 않게 알린다.
   const requestItem = async (method, path, options) => {
     const { item } = await client.request(method, path, options);
 
-    if (!item || !item.id) {
+    if (!item || !String(item.id ?? '').trim()) {
       throw new Error(`${MAYBE_APPLIED_HINT} ${method} ${path}: the response has no item id.`);
     }
 

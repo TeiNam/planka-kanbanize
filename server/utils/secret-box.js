@@ -12,6 +12,8 @@ const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 // 같은 SECRET_KEY 로 다른 용도의 키를 만들 때 겹치지 않게 용도를 적는다
 const KEY_INFO = 'planka:secret-box:v1';
+// 저장소에 공개된 예시 SECRET_KEY(docker-compose·.env.sample). 이 키로 암호화한 값은 DB 백업만으로 풀 수 있다.
+const PUBLISHED_SECRETS = ['notsecretkey'];
 
 const deriveKey = (secret) =>
   Buffer.from(crypto.hkdfSync('sha256', secret, Buffer.alloc(0), KEY_INFO, KEY_LENGTH));
@@ -56,7 +58,10 @@ const decrypt = (payload, secret) => {
   }
 };
 
+const isPublishedSecret = (secret) => PUBLISHED_SECRETS.includes(secret);
+
 module.exports = {
   encrypt,
   decrypt,
+  isPublishedSecret,
 };
