@@ -1,0 +1,25 @@
+/**
+ * 위키 컨트롤러 공용: 문서를 읽을 수 있는 멤버인지 확인하고 { page, project, isManager } 를 돌려준다.
+ * 멤버가 아니면 문서가 있다는 사실도 숨기려고 같은 not found 로 던진다.
+ */
+
+const getAccessiblePage = async (id, user) => {
+  const page = await WikiPage.qm.getOneById(id);
+
+  if (!page) {
+    throw { wikiPageNotFound: 'Wiki page not found' };
+  }
+
+  const { project, isMember, isManager } = await sails.helpers.wikiPages.getAccess.with({
+    projectId: page.projectId,
+    user,
+  });
+
+  if (!isMember) {
+    throw { wikiPageNotFound: 'Wiki page not found' };
+  }
+
+  return { page, project, isManager };
+};
+
+module.exports = { getAccessiblePage };

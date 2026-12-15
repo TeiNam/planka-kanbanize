@@ -9,7 +9,12 @@ const getByWikiPageId = (wikiPageId) => WikiPageRevision.find({ wikiPageId }).so
 
 const getOneById = async (id) => (await WikiPageRevision.findOne({ id })) || null;
 
-const createOne = (values) => WikiPageRevision.create({ ...values }).fetch();
+// db: 트랜잭션 연결(선택)
+const createOne = (values, db) => {
+  const query = WikiPageRevision.create({ ...values }).fetch();
+
+  return db ? query.usingConnection(db) : query;
+};
 
 module.exports = {
   getByWikiPageId,

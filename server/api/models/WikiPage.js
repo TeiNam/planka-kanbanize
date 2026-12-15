@@ -41,7 +41,7 @@ module.exports = {
     },
     body: {
       type: 'string',
-      allowNull: true,
+      defaultsTo: '',
     },
     othersPermission: {
       type: 'string',

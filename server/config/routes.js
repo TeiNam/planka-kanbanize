@@ -180,6 +180,15 @@ module.exports.routes = {
   'PATCH /api/calendar-events/:id': 'calendar-events/update',
   'DELETE /api/calendar-events/:id': 'calendar-events/delete',
 
+  'GET /api/projects/:projectId/wiki-pages': 'wiki-pages/index',
+  'GET /api/wiki-pages/:id': 'wiki-pages/show',
+  'POST /api/projects/:projectId/wiki-pages': 'wiki-pages/create',
+  'PATCH /api/wiki-pages/:id': 'wiki-pages/update',
+  'DELETE /api/wiki-pages/:id': 'wiki-pages/delete',
+  'GET /api/wiki-pages/:id/revisions': 'wiki-page-revisions/index',
+  'GET /api/wiki-page-revisions/:id': 'wiki-page-revisions/show',
+  'POST /api/wiki-page-revisions/:id/restore': 'wiki-page-revisions/restore',
+
   'POST /api/boards/:boardId/commitment-points': 'commitment-points/create',
   'PATCH /api/commitment-points/:id': 'commitment-points/update',
   'DELETE /api/commitment-points/:id': 'commitment-points/delete',
