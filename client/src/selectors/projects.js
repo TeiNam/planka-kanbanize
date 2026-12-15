@@ -9,8 +9,6 @@ import orm from '../orm';
 import { selectPath } from './router';
 import { selectCurrentUserId } from './users';
 import { isLocalId } from '../utils/local-id';
-import { getEffectiveListType } from '../utils/record-helpers';
-import { ListTypes } from '../constants/Enums';
 
 export const makeSelectProjectById = () =>
   createSelector(
@@ -312,45 +310,6 @@ export const selectIsCurrentUserManagerForCurrentProject = createSelector(
   },
 );
 
-// 캘린더 마감일 표시용 — 현재 프로젝트의 (현재 사용자가 접근 가능한) 모든 보드 카드 중
-// "task" 리스트(ListTypes.TASK)에 속하고 dueDate가 설정된 카드만 파생 수집한다.
-// 백로그/closed(done)/discard/archive/trash 리스트의 카드는 제외한다.
-// 스냅샷을 보관하지 않고 매번 현재 카드에서 재평가되므로, 카드의 dueDate 또는 소속 리스트가
-// 바뀌면 셀렉터 재실행으로 즉시 반영된다 (R8.6, R8.7 / Correctness Property 4).
-export const selectDueDateCardsForCurrentProject = createSelector(
-  orm,
-  (state) => selectPath(state).projectId,
-  (state) => selectCurrentUserId(state),
-  ({ Project, User }, id, currentUserId) => {
-    if (!id) {
-      return id;
-    }
-
-    const projectModel = Project.withId(id);
-
-    if (!projectModel) {
-      return projectModel;
-    }
-
-    const currentUserModel = User.withId(currentUserId);
-    const boardModels = projectModel.getBoardsModelArrayAvailableForUser(currentUserModel);
-
-    return boardModels
-      .flatMap((boardModel) => boardModel.getCardsModelArray())
-      .filter(
-        (cardModel) =>
-          getEffectiveListType(cardModel) === ListTypes.TASK &&
-          cardModel.dueDate !== null &&
-          cardModel.dueDate !== undefined,
-      )
-      .map((cardModel) => ({
-        id: cardModel.id,
-        name: cardModel.name,
-        dueDate: cardModel.dueDate,
-      }));
-  },
-);
-
 export default {
   makeSelectProjectById,
   selectProjectById,
@@ -372,5 +331,4 @@ export default {
   selectBaseCustomFieldGroupsForCurrentProject,
   selectBoardIdsForCurrentProject,
   selectIsCurrentUserManagerForCurrentProject,
-  selectDueDateCardsForCurrentProject,
 };

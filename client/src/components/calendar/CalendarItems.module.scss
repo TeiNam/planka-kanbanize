@@ -1,6 +1,7 @@
 /* 셀 내부 항목(공휴일 / 일정 / 마감일 카드) 공용 스타일.
    종류별로 면·규칙선·글자색을 달리해 구분한다(R8.2):
-   공휴일 = 빨강 글자, 하루 종일 = 차콜 막대, 시간 일정 = 차콜 규칙선 + 시각, 마감일 = 토프 면 + 토프 규칙선 */
+   공휴일 = 빨강 글자, 하루 종일 = 차콜 막대, 시간 일정 = 차콜 규칙선 + 시각, 마감일 = 토프 면 + 토프 규칙선.
+   --marker-color(항목 inline style)가 있으면 왼쪽 막대를 그 색(보드·프로젝트 색)으로 바꾼다 */
 :global(#app) {
   .holidayBadge {
     color: var(--color-danger);
@@ -15,7 +16,6 @@
 
   .eventItem,
   .dueDateItem {
-    cursor: pointer;
     font-size: 12px;
     line-height: 18px;
     overflow: hidden;
@@ -23,6 +23,11 @@
     text-overflow: ellipsis;
     transition: background-color var(--duration-hover) var(--ease-out);
     white-space: nowrap;
+
+    // 읽기 전용 일정(수정 권한 없음)은 버튼이 아니므로 손가락 커서를 주지 않는다.
+    &[role='button'] {
+      cursor: pointer;
+    }
 
     &:focus-visible {
       outline: 2px solid var(--color-taupe);
@@ -39,6 +44,7 @@
   // all-day 일정: 차콜 막대(시각 라벨 없음, R7.2)
   .eventItemAllDay {
     background: var(--color-ink);
+    box-shadow: inset 3px 0 0 var(--marker-color, transparent);
     color: var(--color-paper);
 
     &:hover {
@@ -48,7 +54,7 @@
 
   // time-based 일정: 좌측 차콜 규칙선 + 고정폭 시각 (R7.3)
   .eventItemTimeBased {
-    box-shadow: inset 2px 0 0 var(--color-ink);
+    box-shadow: inset 2px 0 0 var(--marker-color, var(--color-ink));
     padding-left: 8px;
 
     &:hover {
@@ -76,7 +82,7 @@
   // 마감일 카드: 토프 면 + 토프 규칙선 (읽기 전용 항목, R8.2)
   .dueDateItem {
     background: var(--color-taupe-tint);
-    box-shadow: inset 2px 0 0 var(--color-taupe);
+    box-shadow: inset 2px 0 0 var(--marker-color, var(--color-taupe));
     color: var(--color-ink);
     padding-left: 8px;
 

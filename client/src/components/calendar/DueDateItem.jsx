@@ -13,7 +13,10 @@ import styles from './CalendarItems.module.scss';
 // - 일정(Event)과 시각적으로 구분되는 스타일(주황 좌측 바, scss)을 사용한다 (R8.2).
 // - 클릭(또는 Enter/Space) 시 onClick(cardId) 으로 해당 카드 열기를 상위에 위임한다 (R8.3).
 //   상위(CalendarContent)는 카드 라우트로 이동(dispatch(push(Paths.CARDS...)))해 카드 모달을 연다.
-const DueDateItem = React.memo(({ cardId, name, onClick }) => {
+// - markerColor 는 왼쪽 막대 색, contextLabel 은 title·aria-label 앞에 붙는 보드·프로젝트 이름이다.
+const DueDateItem = React.memo(({ cardId, name, markerColor, contextLabel, onClick }) => {
+  const label = contextLabel ? `${contextLabel} · ${name}` : name;
+
   const handleClick = useCallback(
     (event) => {
       // 셀 클릭(일정 생성)으로 전파되지 않도록 차단한다.
@@ -40,7 +43,9 @@ const DueDateItem = React.memo(({ cardId, name, onClick }) => {
   return (
     <div
       className={styles.dueDateItem}
-      title={name}
+      style={markerColor ? { '--marker-color': markerColor } : undefined}
+      title={label}
+      aria-label={label}
       role="button"
       tabIndex={0}
       onClick={handleClick}
@@ -54,10 +59,14 @@ const DueDateItem = React.memo(({ cardId, name, onClick }) => {
 DueDateItem.propTypes = {
   cardId: PropTypes.string.isRequired,
   name: PropTypes.string.isRequired,
+  markerColor: PropTypes.string,
+  contextLabel: PropTypes.string,
   onClick: PropTypes.func,
 };
 
 DueDateItem.defaultProps = {
+  markerColor: undefined,
+  contextLabel: undefined,
   onClick: undefined,
 };
 

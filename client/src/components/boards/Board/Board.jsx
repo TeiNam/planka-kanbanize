@@ -18,7 +18,7 @@ import CardModal from '../../cards/CardModal';
 import BoardActivitiesModal from '../../activities/BoardActivitiesModal';
 
 const MetricsDashboard = lazy(() => import('../../metrics/MetricsDashboard'));
-const CalendarContent = lazy(() => import('../../calendar/CalendarContent'));
+const BoardCalendar = lazy(() => import('../../calendar/BoardCalendar'));
 
 const Board = React.memo(() => {
   const board = useSelector(selectors.selectCurrentBoard);
@@ -74,7 +74,7 @@ const Board = React.memo(() => {
   } else if (isCalendarView) {
     mainNode = (
       <Suspense fallback={<Loader active inline="centered" />}>
-        <CalendarContent />
+        <BoardCalendar />
       </Suspense>
     );
   } else {

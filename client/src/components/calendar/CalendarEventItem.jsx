@@ -19,10 +19,13 @@ const TIME_RANGE_SEPARATOR = '\u2013';
 // - Time_Based_Event: 시작~종료 시각을 뷰어 로컬 타임존으로 포매팅해 제목과 함께 표시한다 (R7.3/R7.6).
 //   로컬 타임존 표시는 브라우저 Date 의 로컬 메서드 기반 Intl.DateTimeFormat 으로 처리하며 UTC 로 표시하지 않는다.
 // - 마감일 카드(DueDateItem)와 시각적으로 구분되도록 종류별 modifier 클래스를 부여한다 (R8.2).
-// - 클릭(또는 Enter/Space) 시 onClick(event) 으로 해당 일정 객체를 상위로 전달해 수정 팝업을 연다.
-//   셀 빈 영역 클릭(생성)으로 전파되지 않도록 stopPropagation 한다.
+// - onClick 이 있을 때만(수정할 수 있는 일정) 버튼으로 그린다. 수정 팝업(usePopup)이 트리거에
+//   onClick 을 끼워 넣으므로 DOM 이벤트를 그대로 넘긴다. 없으면 읽기 전용 글자다.
+// - markerColor 는 왼쪽 막대 색, contextLabel 은 title·aria-label 앞에 붙는 보드·프로젝트 이름이다.
 const CalendarEventItem = React.memo(({ event, language, onClick }) => {
-  const { name, eventKind, startAt, endAt } = event;
+  const { name, eventKind, startAt, endAt, markerColor, contextLabel } = event;
+
+  const label = contextLabel ? `${contextLabel} · ${name}` : name;
 
   const isTimeBased = eventKind === CalendarEventKinds.TIME_BASED;
 
@@ -62,43 +65,51 @@ const CalendarEventItem = React.memo(({ event, language, onClick }) => {
     return startText || endText;
   }, [isTimeBased, startAt, endAt, timeFormatter]);
 
-  const handleClick = useCallback(
-    (domEvent) => {
-      // 셀(일정 생성) 클릭으로 전파되지 않도록 차단한다.
-      domEvent.stopPropagation();
-
-      if (onClick) {
-        onClick(event);
-      }
-    },
-    [event, onClick],
-  );
-
-  // 접근성: role="button" 이므로 Enter/Space 로도 수정 팝업을 열 수 있게 한다.
+  // 접근성: role="button" 이므로 Enter/Space 로도 수정 팝업을 연다. 칸의 Enter(만들기)로 번지지 않게 막는다.
   const handleKeyDown = useCallback(
     (domEvent) => {
       if (domEvent.key === 'Enter' || domEvent.key === ' ') {
         domEvent.preventDefault();
-        handleClick(domEvent);
+        domEvent.stopPropagation();
+        onClick(domEvent);
       }
     },
-    [handleClick],
+    [onClick],
   );
+
+  const className = classNames(
+    styles.eventItem,
+    isTimeBased ? styles.eventItemTimeBased : styles.eventItemAllDay,
+  );
+  const style = markerColor ? { '--marker-color': markerColor } : undefined;
+
+  const content = (
+    <>
+      {timeLabel && <span className={styles.eventTime}>{timeLabel}</span>}
+      <span className={styles.eventName}>{name}</span>
+    </>
+  );
+
+  if (!onClick) {
+    return (
+      <div className={className} style={style} title={label}>
+        {content}
+      </div>
+    );
+  }
 
   return (
     <div
-      className={classNames(
-        styles.eventItem,
-        isTimeBased ? styles.eventItemTimeBased : styles.eventItemAllDay,
-      )}
-      title={name}
+      className={className}
+      style={style}
+      title={label}
+      aria-label={label}
       role="button"
       tabIndex={0}
-      onClick={handleClick}
+      onClick={onClick}
       onKeyDown={handleKeyDown}
     >
-      {timeLabel && <span className={styles.eventTime}>{timeLabel}</span>}
-      <span className={styles.eventName}>{name}</span>
+      {content}
     </div>
   );
 });
