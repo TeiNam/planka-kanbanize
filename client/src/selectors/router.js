@@ -43,6 +43,25 @@ export const selectPath = createReduxOrmSelector(
             projectId: projectModel.id,
           };
         }
+        case Paths.PROJECTS_CALENDAR: {
+          const projectModel = Project.withId(pathsMatch.params.id);
+
+          if (!projectModel || !projectModel.isAvailableForUser(currentUserModel)) {
+            return {
+              projectId: null,
+            };
+          }
+
+          return {
+            projectId: projectModel.id,
+            isCalendarView: true,
+          };
+        }
+        // 전체 캘린더 — 프로젝트를 고르는 화면이라 projectId 가 없다
+        case Paths.CALENDAR:
+          return {
+            isCalendarView: true,
+          };
         case Paths.BOARDS: {
           const boardModel = Board.withId(pathsMatch.params.id);
 

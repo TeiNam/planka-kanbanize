@@ -35,6 +35,8 @@ export function* handleLocationChange() {
     case Paths.PROJECTS:
     case Paths.BOARDS:
     case Paths.CARDS:
+    case Paths.CALENDAR:
+    case Paths.PROJECTS_CALENDAR:
       yield call(goToLogin);
 
       break;

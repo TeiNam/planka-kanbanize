@@ -12,6 +12,8 @@ const PROJECTS = `${Config.BASE_PATH}/projects/:id`;
 const BOARDS = `${Config.BASE_PATH}/boards/:id`;
 const BOARDS_METRICS = `${Config.BASE_PATH}/boards/:id/metrics`;
 const CARDS = `${Config.BASE_PATH}/cards/:id`;
+const CALENDAR = `${Config.BASE_PATH}/calendar`;
+const PROJECTS_CALENDAR = `${Config.BASE_PATH}/projects/:id/calendar`;
 
 export default {
   ROOT,
@@ -21,4 +23,6 @@ export default {
   BOARDS,
   BOARDS_METRICS,
   CARDS,
+  CALENDAR,
+  PROJECTS_CALENDAR,
 };
