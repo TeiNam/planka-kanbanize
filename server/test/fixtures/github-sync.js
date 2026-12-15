@@ -3,6 +3,8 @@
  * sails 가 뜬 뒤에만 쓴다(모델 전역 사용).
  */
 
+const crypto = require('crypto');
+
 const HOUR_MS = 60 * 60 * 1000;
 
 const WRITE_METHODS = ['createIssue', 'updateIssue'];
@@ -112,6 +114,21 @@ const createGithubUser = () =>
     role: User.Roles.ADMIN,
   }).fetch();
 
+// API 키로 인증하는 사용자(로그인의 약관 동의 단계를 거치지 않게). 키 발급 엔드포인트는 관리자 전용이라 해시를 직접 심는다
+const createApiKeyUser = async (label, role = User.Roles.BOARD_USER) => {
+  const prefix = crypto.randomBytes(4).toString('hex');
+  const apiKey = `${prefix}_${crypto.randomBytes(16).toString('hex')}`;
+  const user = await User.create({
+    email: `${label}-${prefix}@test.com`,
+    name: label,
+    role,
+    apiKeyPrefix: prefix,
+    apiKeyHash: sails.helpers.utils.hash(apiKey),
+  }).fetch();
+
+  return { user, apiKey };
+};
+
 const createFixture = async ({
   user,
   withDiscard = true,
@@ -169,6 +186,7 @@ function skipUnlessPostgres() {
 
 module.exports = {
   HOUR_MS,
+  createApiKeyUser,
   createFakeGithub,
   createGithubUser,
   createFixture,

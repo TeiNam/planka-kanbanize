@@ -64,6 +64,11 @@
  *                 nullable: true
  *                 description: Default "from" used for outgoing SMTP emails
  *                 example: no-reply@example.com
+ *               githubSyncToken:
+ *                 type: string
+ *                 nullable: true
+ *                 description: GitHub token for issue sync (fine-grained PAT with Issues read/write and Metadata read). Checked with GitHub, then stored encrypted and never returned; null clears it. Rejected while GITHUB_SYNC_TOKEN is set
+ *                 example: github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz
  *     responses:
  *       200:
  *         description: Configuration updated successfully
@@ -76,7 +81,29 @@
  *               properties:
  *                 item:
  *                   $ref: '#/components/schemas/Config'
+ *       409:
+ *         description: The GitHub sync token is set by the GITHUB_SYNC_TOKEN environment variable
+ *       422:
+ *         description: Invalid GitHub token, rejected by GitHub, or GitHub could not be reached to check it
  */
+
+// GitHub 토큰 모양(classic ghp_…, fine-grained github_pat_…). inputs 규칙으로 걸면 오류에 넣은 값이 되돌아가 코드에서 본다.
+const GITHUB_TOKEN_REGEX = /^[A-Za-z0-9_]{20,255}$/;
+
+const Errors = {
+  INVALID_GITHUB_SYNC_TOKEN: {
+    invalidGithubSyncToken: 'Invalid GitHub token',
+  },
+  GITHUB_SYNC_TOKEN_FROM_ENVIRONMENT: {
+    githubSyncTokenFromEnvironment: 'GitHub token set by environment',
+  },
+  GITHUB_SYNC_TOKEN_REJECTED: {
+    githubSyncTokenRejected: 'GitHub token rejected',
+  },
+  GITHUB_UNAVAILABLE: {
+    githubUnavailable: 'GitHub unavailable',
+  },
+};
 
 module.exports = {
   inputs: {
@@ -122,10 +149,40 @@ module.exports = {
       maxLength: 256,
       allowNull: true,
     },
+    githubSyncToken: {
+      type: 'string',
+      allowNull: true,
+    },
+  },
+
+  exits: {
+    invalidGithubSyncToken: {
+      responseType: 'unprocessableEntity',
+    },
+    githubSyncTokenFromEnvironment: {
+      responseType: 'conflict',
+    },
+    githubSyncTokenRejected: {
+      responseType: 'unprocessableEntity',
+    },
+    githubUnavailable: {
+      responseType: 'unprocessableEntity',
+    },
   },
 
   async fn(inputs) {
     const { currentUser } = this.req;
+
+    if (inputs.githubSyncToken !== undefined) {
+      // 환경변수로 정한 토큰은 화면에서 바꾸거나 지울 수 없다(바꾸려면 환경변수를 고친다)
+      if (sails.config.custom.githubSyncToken) {
+        throw Errors.GITHUB_SYNC_TOKEN_FROM_ENVIRONMENT;
+      }
+
+      if (inputs.githubSyncToken !== null && !GITHUB_TOKEN_REGEX.test(inputs.githubSyncToken)) {
+        throw Errors.INVALID_GITHUB_SYNC_TOKEN;
+      }
+    }
 
     const values = _.pick(inputs, [
       'smtpHost',
@@ -136,13 +193,17 @@ module.exports = {
       'smtpUser',
       'smtpPassword',
       'smtpFrom',
+      'githubSyncToken',
     ]);
 
-    const config = await sails.helpers.config.updateMain.with({
-      values,
-      actorUser: currentUser,
-      request: this.req,
-    });
+    const config = await sails.helpers.config.updateMain
+      .with({
+        values,
+        actorUser: currentUser,
+        request: this.req,
+      })
+      .intercept('githubSyncTokenRejected', () => Errors.GITHUB_SYNC_TOKEN_REJECTED)
+      .intercept('githubUnavailable', () => Errors.GITHUB_UNAVAILABLE);
 
     return {
       item: sails.helpers.config.presentOne(config),

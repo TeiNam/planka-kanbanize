@@ -150,7 +150,7 @@ module.exports = {
       throw isBoardMember ? Errors.NOT_ENOUGH_RIGHTS : Errors.BOARD_NOT_FOUND; // Forbidden
     }
 
-    const token = sails.config.custom.githubSyncToken;
+    const token = await sails.helpers.githubSync.getToken();
 
     if (!token) {
       throw Errors.GITHUB_SYNC_NOT_CONFIGURED;

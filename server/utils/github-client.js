@@ -218,6 +218,8 @@ const createGithubClient = ({ token, proxyUrl, fetchImpl = fetch }) => {
   };
 
   return {
+    // 토큰이 통하는지 본다(호출 한도를 쓰지 않는 엔드포인트). 거절되면 401.
+    checkToken: () => request('GET', '/rate_limit'),
     getRepository: (fullName) => request('GET', `/repos/${toRepositoryPath(fullName)}`),
     getIssue: (fullName, number) =>
       requestIssue('GET', `/repos/${toRepositoryPath(fullName)}/issues/${Number(number)}`),

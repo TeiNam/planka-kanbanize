@@ -4,26 +4,14 @@
  * 로그인(약관 동의 단계) 대신 API 키(X-Api-Key)로 인증하고, GitHub 는 부르지 않는다.
  */
 
-const crypto = require('crypto');
 const request = require('supertest');
 const { expect } = require('chai');
 
-const { createFixture, skipUnlessPostgres } = require('../../fixtures/github-sync');
-
-// 키 발급 엔드포인트는 관리자 전용이라 해시를 직접 심는다
-const createApiKeyUser = async (label) => {
-  const prefix = crypto.randomBytes(4).toString('hex');
-  const apiKey = `${prefix}_${crypto.randomBytes(16).toString('hex')}`;
-  const user = await User.create({
-    email: `github-link-${label}-${prefix}@test.com`,
-    name: `GitHub Link ${label}`,
-    role: User.Roles.BOARD_USER,
-    apiKeyPrefix: prefix,
-    apiKeyHash: sails.helpers.utils.hash(apiKey),
-  }).fetch();
-
-  return { user, apiKey };
-};
+const {
+  createApiKeyUser,
+  createFixture,
+  skipUnlessPostgres,
+} = require('../../fixtures/github-sync');
 
 describe('controllers/boards/github-link', () => {
   let fixture;
@@ -35,9 +23,9 @@ describe('controllers/boards/github-link', () => {
   before(skipUnlessPostgres);
 
   before(async () => {
-    manager = await createApiKeyUser('manager');
-    member = await createApiKeyUser('member');
-    outsider = await createApiKeyUser('outsider');
+    manager = await createApiKeyUser('github-link-manager');
+    member = await createApiKeyUser('github-link-member');
+    outsider = await createApiKeyUser('github-link-outsider');
     fixture = await createFixture({ user: manager.user });
 
     await ProjectManager.create({ projectId: fixture.project.id, userId: manager.user.id });
@@ -49,9 +37,11 @@ describe('controllers/boards/github-link', () => {
     });
   });
 
-  beforeEach(() => {
+  // 토큰은 환경변수와 관리 화면(DB) 두 곳에서 온다
+  beforeEach(async () => {
     savedToken = sails.config.custom.githubSyncToken;
     sails.config.custom.githubSyncToken = undefined;
+    await Config.qm.updateOneMain({ githubSyncToken: null });
   });
 
   afterEach(() => {

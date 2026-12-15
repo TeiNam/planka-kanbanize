@@ -17,6 +17,9 @@ module.exports = {
     user: {
       type: 'ref',
     },
+    isGithubSyncEnabled: {
+      type: 'boolean',
+    },
   },
 
   fn(inputs) {
@@ -27,7 +30,7 @@ module.exports = {
     };
 
     if (inputs.user) {
-      data.isGithubSyncEnabled = !!sails.config.custom.githubSyncToken;
+      data.isGithubSyncEnabled = !!inputs.isGithubSyncEnabled;
     }
 
     if (inputs.user && inputs.user.role === User.Roles.ADMIN) {

@@ -9,15 +9,21 @@ let isRunning = false;
 
 module.exports = {
   async fn() {
-    const token = sails.config.custom.githubSyncToken;
-
-    if (!token || isRunning) {
+    // 겹침 확인은 await 전에 한다(그사이 다음 실행이 끼어들지 않게)
+    if (isRunning) {
       return;
     }
 
     isRunning = true;
 
     try {
+      // 관리 화면에서 바꾼 토큰도 다음 주기부터 쓴다
+      const token = await sails.helpers.githubSync.getToken();
+
+      if (!token) {
+        return;
+      }
+
       const client = createGithubClient({
         token,
         proxyUrl: sails.config.custom.outgoingProxy,

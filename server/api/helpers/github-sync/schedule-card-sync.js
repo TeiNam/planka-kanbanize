@@ -7,6 +7,13 @@ const { createGithubClient } = require('../../../utils/github-client');
 const { isBlockingSyncError } = require('../../../utils/github-sync');
 
 const syncLater = async ({ cardId }) => {
+  // 관리 화면에서 토큰을 바꾸거나 지울 수 있어 보낼 때마다 읽는다
+  const token = await sails.helpers.githubSync.getToken();
+
+  if (!token) {
+    return;
+  }
+
   const card = await Card.qm.getOneById(cardId);
 
   if (!card) {
@@ -31,7 +38,7 @@ const syncLater = async ({ cardId }) => {
     project,
     actorUser: actorUser || undefined,
     client: createGithubClient({
-      token: sails.config.custom.githubSyncToken,
+      token,
       proxyUrl: sails.config.custom.outgoingProxy,
     }),
   });
@@ -48,10 +55,6 @@ module.exports = {
   },
 
   fn(inputs) {
-    if (!sails.config.custom.githubSyncToken) {
-      return;
-    }
-
     setImmediate(async () => {
       try {
         await syncLater(inputs);
