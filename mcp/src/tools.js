@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { filterEndpoints } from './endpoints.js';
-import { PlankaApiError } from './planka-client.js';
+import { MAYBE_APPLIED_HINT, PlankaApiError } from './planka-client.js';
 
 // Planka 위치 간격. 빈 리스트의 첫 카드 자리이고, 겹치는 위치는 서버가 다시 매긴다.
 const POSITION_GAP = 65536;
@@ -158,6 +158,16 @@ const omitUndefined = (values) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 
 export const registerTools = (server, { client, catalog, sleep, now = Date.now, githubWaitMs }) => {
+  // 쓰기 결과(item). 2xx 인데 item 이 없으면(프록시가 본문을 버린 경우 등) 이미 반영됐을 수 있어 다시 보내지 않게 알린다.
+  const requestItem = async (method, path, options) => {
+    const { item } = await client.request(method, path, options);
+
+    if (!item) {
+      throw new Error(`${MAYBE_APPLIED_HINT} ${method} ${path}: the response has no item.`);
+    }
+
+    return item;
+  };
   // 화면과 같은 규칙: 맨 위 카드 위치의 절반, 빈 리스트면 간격 하나
   const getTopPosition = async (listId, excludedCardId, signal) => {
     const { included = {} } = await client.request('GET', `/api/lists/${listId}`, { signal });
@@ -248,7 +258,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
     },
     handle(async ({ listId, name, description, type, waitForGithubIssue: shouldWait }, signal) => {
       const position = await getTopPosition(listId, undefined, signal);
-      const { item: card } = await client.request('POST', `/api/lists/${listId}/cards`, {
+      const card = await requestItem('POST', `/api/lists/${listId}/cards`, {
         body: omitUndefined({ type, name, description, position }),
         signal,
       });
@@ -333,7 +343,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
         );
       }
 
-      const { item } = await client.request('PATCH', `/api/cards/${cardId}`, { body, signal });
+      const item = await requestItem('PATCH', `/api/cards/${cardId}`, { body, signal });
       return { card: presentCard(item) };
     }),
   );
@@ -347,7 +357,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
       annotations: WRITE,
     },
     handle(async ({ cardId, text }, signal) => {
-      const { item } = await client.request('POST', `/api/cards/${cardId}/comments`, {
+      const item = await requestItem('POST', `/api/cards/${cardId}/comments`, {
         body: { text },
         signal,
       });

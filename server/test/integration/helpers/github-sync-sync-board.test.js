@@ -430,6 +430,38 @@ describe('helpers/github-sync/sync-board', () => {
       expect(synced.githubIssue.repository).to.equal('o/r');
     });
 
+    it('저장소 id 를 채울 때 이미 넘어간 조회 시각은 버리고 처음 조회처럼 거슬러 본다(그동안 못 고른 카드의 지난 변경도 받는다)', async () => {
+      const now = Date.now();
+      // 이전 버전이 id 없이 조회 시각만 넘겨 둔 보드
+      const fixture = await createFixture({
+        repositoryId: null,
+        linkedAt: now - 3 * HOUR_MS,
+        syncedAt: now - MINUTE_MS,
+      });
+      const issue = await github.createIssue('o/r', { title: '카드', body: '' });
+      // 같은 저장소(id 1)를 새 이름으로 연결한 다른 보드에서 옮겨 온 카드라 이름으로는 고르지 못했다
+      const card = await createCard(fixture, fixture.task, {
+        githubIssue: {
+          repository: 'o/renamed',
+          repositoryId: '1',
+          number: issue.number,
+          state: 'open',
+          pending: false,
+          contentHash: buildContentHash({ name: '카드', description: null }),
+          updatedAt: new Date(now - 2 * HOUR_MS).toISOString(),
+        },
+      });
+      github.remoteChange(
+        issue.number,
+        { state: 'closed', state_reason: 'completed' },
+        new Date(now - HOUR_MS).toISOString(),
+      );
+
+      await syncBoard(fixture);
+
+      expect((await Card.qm.getOneById(card.id)).listId).to.equal(fixture.closed.id);
+    });
+
     it('저장소 id 를 채우지 못하면(GitHub 응답에 정수 id 가 없음) 조회 시각을 넘기지 않는다(받은 변경을 버리지 않게)', async () => {
       const fixture = await createFixture({ repositoryId: null });
       github.repository = { ...github.repository, id: '1' };

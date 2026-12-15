@@ -4,7 +4,7 @@
 const REQUEST_TIMEOUT_MS = 15000;
 // 연결부터 못 한 오류: 요청이 서버에 닿지 않았다
 const NOT_SENT_ERROR_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
-const MAYBE_APPLIED_HINT = 'The request may have been applied; check before retrying.';
+export const MAYBE_APPLIED_HINT = 'The request may have been applied; check before retrying.';
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
 // 제어문자·공백·백슬래시·쿼리·조각은 경로에 둘 수 없다(쿼리는 별도 객체로 받는다).
 // URL 파서는 끝 공백을 지운 뒤 '..' 를 풀고, 인코딩된 구분자(%2F, %5C)는 경로를 푸는 프록시에서 상위 경로가 된다.
@@ -86,8 +86,8 @@ const parseBody = (text) => {
 
 // 요청 헤더를 되돌려주는 프록시·게이트웨이가 있어도 키가 도구 결과로 새지 않게 한다.
 // 원문의 JSON 이스케이프(\u005f 등)는 키를 숨기므로, 파싱한 값을 다시 직렬화한 글(문자열 값·객체 키가 도구 결과와
-// 같은 꼴로 적힌다)에서 가린다. 파싱은 깊이 제한이 없지만 Node 24 이하의 직렬화는 아주 깊게 중첩된 값에서
-// 스택을 넘긴다(RangeError, 요청 쪽에서 알린다).
+// 같은 꼴로 적힌다)에서 가린다. 파싱은 깊이 제한이 없지만 직렬화는 아주 깊게 중첩된 값에서 스택을
+// 넘길 수 있다(Node 24 이하는 늘, Node 26 도 숫자 키가 있으면. RangeError 는 요청 쪽에서 알린다).
 const redact = (value, secret) => {
   if (!secret || value === undefined || value === null) {
     return value;

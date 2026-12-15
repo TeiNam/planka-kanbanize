@@ -102,7 +102,8 @@ module.exports = {
     const syncError =
       repositoryError ||
       (isActorUnavailable ? Board.GithubSyncErrors.LINKED_USER_UNAVAILABLE : null);
-    // 이전 버전에서 연결한 보드는 저장소 id 가 없어 지금 저장소로 채운다
+    // 이전 버전에서 연결한 보드는 저장소 id 가 없어 지금 저장소로 채운다. 그 버전은 이름으로만 카드를 골라
+    // 이름이 다른 같은 저장소 카드의 변경을 놓친 채 조회 시각을 넘겼을 수 있어, 처음 조회처럼 거슬러 본다.
     const isRepositoryIdMissing =
       !board.githubRepositoryId && !!githubRepository && Number.isInteger(githubRepository.id);
 
@@ -111,7 +112,10 @@ module.exports = {
       syncError !== board.githubSyncError || isRepositoryIdMissing
         ? await saveBoard(board, {
             githubSyncError: syncError,
-            ...(isRepositoryIdMissing && { githubRepositoryId: String(githubRepository.id) }),
+            ...(isRepositoryIdMissing && {
+              githubRepositoryId: String(githubRepository.id),
+              githubSyncedAt: null,
+            }),
           })
         : board;
 
