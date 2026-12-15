@@ -30,14 +30,21 @@ export function* fetchWikiPage(id) {
   yield put(actions.fetchWikiPage(id));
 
   let wikiPage;
+  let included;
   try {
-    ({ item: wikiPage } = yield call(request, api.getWikiPage, id));
+    ({ item: wikiPage, included } = yield call(request, api.getWikiPage, id));
   } catch (error) {
     yield put(actions.fetchWikiPage.failure(id, error));
     return;
   }
 
-  yield put(actions.fetchWikiPage.success(wikiPage));
+  // 연결된 카드는 요청자가 볼 수 있는 것만 오고, 보드를 열지 않아도 그리도록 문서에 붙여 둔다
+  yield put(
+    actions.fetchWikiPage.success(
+      { ...wikiPage, linkedCards: (included && included.cards) || [] },
+      (included && included.attachments) || [],
+    ),
+  );
 }
 
 function* createWith(projectId, method, data) {

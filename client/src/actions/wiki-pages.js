@@ -25,9 +25,9 @@ const fetchWikiPage = (id) => ({
   payload: { id },
 });
 
-fetchWikiPage.success = (wikiPage) => ({
+fetchWikiPage.success = (wikiPage, wikiPageAttachments) => ({
   type: ActionTypes.WIKI_PAGE_FETCH__SUCCESS,
-  payload: { wikiPage },
+  payload: { wikiPage, wikiPageAttachments },
 });
 
 fetchWikiPage.failure = (id, error) => ({

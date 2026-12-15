@@ -134,6 +134,36 @@ describe('WikiPage 모델 리듀서', () => {
     expect(session.WikiPage.withId('w1')).toBeTruthy();
     expect(session.CardWikiPageLink.withId('l1')).toBeTruthy();
   });
+
+  it('문서를 받으면 함께 온 첨부가 그 문서의 첨부 목록이 되고 연결된 카드가 문서에 붙는다', () => {
+    const stale = { id: 'a0', wikiPageId: 'w1', name: 'old.png' };
+    const fresh = { id: 'a1', wikiPageId: 'w1', name: 'spec.pdf' };
+    const other = { id: 'a9', wikiPageId: 'w2', name: 'other.pdf' };
+
+    const session = apply([
+      {
+        type: ActionTypes.WIKI_PAGE_ATTACHMENT_CREATE_HANDLE,
+        payload: { wikiPageAttachment: stale },
+      },
+      {
+        type: ActionTypes.WIKI_PAGE_ATTACHMENT_CREATE_HANDLE,
+        payload: { wikiPageAttachment: other },
+      },
+      {
+        type: ActionTypes.WIKI_PAGE_FETCH__SUCCESS,
+        payload: {
+          wikiPage: { ...page, body: 'hi', linkedCards: [{ id: 'c1', name: 'Card' }] },
+          wikiPageAttachments: [fresh],
+        },
+      },
+    ]);
+
+    expect(session.WikiPageAttachment.filter({ wikiPageId: 'w1' }).toRefArray()).toEqual([
+      expect.objectContaining(fresh),
+    ]);
+    expect(session.WikiPageAttachment.withId('a9')).toBeTruthy();
+    expect(session.WikiPage.withId('w1').ref.linkedCards).toEqual([{ id: 'c1', name: 'Card' }]);
+  });
 });
 
 describe('새로고침·재연결 payload', () => {

@@ -47,6 +47,7 @@ export default class extends BaseModel {
     updatedAt: attr(),
     body: attr(),
     isBodyLoaded: attr({ getDefault: () => false }),
+    linkedCards: attr(), // 문서를 받을 때만 채운다: [{ id, boardId, listId, name }]
     projectId: fk({
       to: 'Project',
       as: 'project',

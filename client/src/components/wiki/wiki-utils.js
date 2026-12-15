@@ -1,0 +1,63 @@
+/*!
+ * Copyright (c) 2024 PLANKA Software GmbH
+ * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
+ */
+
+// 서버와 같은 한도: Markdown 본문 UTF-8 바이트, HTML 파일 바이트
+export const MAX_BODY_BYTES = 900000;
+export const MAX_HTML_FILE_BYTES = 5242880;
+
+const HTML_FILE_NAME_REGEX = /\.html?$/i;
+
+export const isBodyTooLarge = (body) => new TextEncoder().encode(body).length > MAX_BODY_BYTES;
+
+// 올리기 전에 막을 이유가 있으면 문구 키를 돌려준다
+export const getHtmlFileErrorKey = (file) => {
+  if (!HTML_FILE_NAME_REGEX.test(file.name) && file.type !== 'text/html') {
+    return 'common.wikiHtmlFileInvalid';
+  }
+
+  if (file.size > MAX_HTML_FILE_BYTES) {
+    return 'common.wikiHtmlFileTooLarge';
+  }
+
+  return null;
+};
+
+export const countTreeNodes = (nodes) =>
+  nodes.reduce((total, { children }) => total + 1 + countTreeNodes(children), 0);
+
+export const findTreeNode = (nodes, id) => {
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index];
+
+    if (node.page.id === id) {
+      return node;
+    }
+
+    const found = findTreeNode(node.children, id);
+
+    if (found) {
+      return found;
+    }
+  }
+
+  return null;
+};
+
+// 들여쓰기 깊이를 붙여 펼친 목록. excludeId 문서와 그 하위는 뺀다(옮길 곳 후보)
+export const flattenTree = (nodes, excludeId, depth = 0) =>
+  nodes.flatMap(({ page, children }) =>
+    page.id === excludeId ? [] : [{ page, depth }, ...flattenTree(children, excludeId, depth + 1)],
+  );
+
+// HTML 문서 본문을 그대로 파일로 내려받는다
+export const downloadHtmlBody = ({ title, body }) => {
+  const url = URL.createObjectURL(new Blob([body], { type: 'text/html' }));
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = `${title}.html`;
+  link.click();
+  URL.revokeObjectURL(url);
+};

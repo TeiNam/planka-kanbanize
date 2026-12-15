@@ -83,4 +83,25 @@ describe('wiki-pages sagas', () => {
       put(actions.createWikiPage.success(wikiPage)),
     );
   });
+
+  it('fetchWikiPage 는 included 의 첨부와 보이는 카드를 함께 저장한다', () => {
+    const saga = fetchWikiPage('w1');
+
+    expect(saga.next().value).toEqual(put(actions.fetchWikiPage('w1')));
+    expect(saga.next().value).toEqual(call(request, api.getWikiPage, 'w1'));
+
+    const attachment = { id: 'a1', wikiPageId: 'w1' };
+    const card = { id: 'c1', boardId: 'b1', listId: 'l1', name: 'Card' };
+
+    expect(
+      saga.next({
+        item: { id: 'w1', body: 'hi' },
+        included: { attachments: [attachment], cardLinks: [], cards: [card], users: [] },
+      }).value,
+    ).toEqual(
+      put(
+        actions.fetchWikiPage.success({ id: 'w1', body: 'hi', linkedCards: [card] }, [attachment]),
+      ),
+    );
+  });
 });

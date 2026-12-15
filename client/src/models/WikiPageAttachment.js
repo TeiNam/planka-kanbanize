@@ -26,6 +26,16 @@ export default class extends BaseModel {
 
   static reducer({ type, payload }, WikiPageAttachment) {
     switch (type) {
+      // 문서를 받을 때 온 첨부가 그 문서의 전체 목록이다
+      case ActionTypes.WIKI_PAGE_FETCH__SUCCESS:
+        if (payload.wikiPageAttachments) {
+          WikiPageAttachment.filter({ wikiPageId: payload.wikiPage.id }).delete();
+          payload.wikiPageAttachments.forEach((wikiPageAttachment) => {
+            WikiPageAttachment.upsert(wikiPageAttachment);
+          });
+        }
+
+        break;
       case ActionTypes.WIKI_PAGE_ATTACHMENT_CREATE__SUCCESS:
       case ActionTypes.WIKI_PAGE_ATTACHMENT_CREATE_HANDLE:
       case ActionTypes.WIKI_PAGE_ATTACHMENT_UPDATE__SUCCESS:
