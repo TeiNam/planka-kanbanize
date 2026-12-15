@@ -1,5 +1,5 @@
 /**
- * GitHub 동기화 토큰 읽기: 환경변수가 이기고, 없으면 관리 화면에서 넣어 DB 에 암호화해 둔 값을 푼다.
+ * GitHub 동기화 토큰 읽기: 프로젝트마다 프로젝트 설정에서 넣어 DB 에 암호화해 둔 값을 푼다.
  * Postgres 테스트 DB 에서만 돈다(실행법은 helpers/github-sync-sync-card.test.js 머리말).
  */
 
@@ -9,73 +9,97 @@ const { encrypt } = require('../../../utils/secret-box');
 const { skipUnlessPostgres } = require('../../fixtures/github-sync');
 
 const TOKEN = 'github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz';
+const OTHER_TOKEN = 'github_pat_11BBBBBBB0abcdefghijklmnopqrstuvwxyz';
 
 describe('helpers/github-sync/get-token', () => {
-  let savedToken;
+  let seq = 0;
 
   before(skipUnlessPostgres);
 
-  beforeEach(() => {
-    savedToken = sails.config.custom.githubSyncToken;
-    sails.config.custom.githubSyncToken = undefined;
+  const createProject = async () => {
+    seq += 1;
+    return Project.create({ name: `Get Token ${seq}` }).fetch();
+  };
+
+  const storeToken = (project, token, secret = sails.config.session.secret) =>
+    ProjectGithubSyncToken.qm.upsertOne(project.id, encrypt(token, secret));
+
+  const getToken = (project) => sails.helpers.githubSync.getToken.with({ projectId: project.id });
+
+  const captureWarnings = async (fn) => {
+    const warnings = [];
+    const { warn } = sails.log;
+    sails.log.warn = (...args) => warnings.push(args.join(' '));
+
+    try {
+      await fn();
+    } finally {
+      sails.log.warn = warn;
+    }
+
+    return warnings;
+  };
+
+  it('프로젝트마다 자기 토큰을 푼다', async () => {
+    const first = await createProject();
+    const second = await createProject();
+    await storeToken(first, TOKEN);
+    await storeToken(second, OTHER_TOKEN);
+
+    expect(await getToken(first)).to.equal(TOKEN);
+    expect(await getToken(second)).to.equal(OTHER_TOKEN);
   });
 
-  afterEach(async () => {
-    sails.config.custom.githubSyncToken = savedToken;
-    await Config.qm.updateOneMain({ githubSyncToken: null });
+  it('넣은 토큰을 다시 넣으면 바꾼다(행은 하나)', async () => {
+    const project = await createProject();
+    await storeToken(project, TOKEN);
+    await storeToken(project, OTHER_TOKEN);
+
+    expect(await getToken(project)).to.equal(OTHER_TOKEN);
+    expect(await ProjectGithubSyncToken.find({ projectId: project.id })).to.have.lengthOf(1);
   });
 
-  const storeToken = (token, secret = sails.config.session.secret) =>
-    Config.qm.updateOneMain({ githubSyncToken: encrypt(token, secret) });
+  it('토큰이 없는 프로젝트는 null', async () => {
+    const project = await createProject();
 
-  it('환경변수가 있으면 DB 값보다 먼저 쓴다', async () => {
-    sails.config.custom.githubSyncToken = 'env-token';
-    await storeToken(TOKEN);
-
-    expect(await sails.helpers.githubSync.getToken()).to.equal('env-token');
-  });
-
-  it('환경변수가 없으면 DB 에 암호화해 둔 토큰을 푼다', async () => {
-    await storeToken(TOKEN);
-
-    expect(await sails.helpers.githubSync.getToken()).to.equal(TOKEN);
-  });
-
-  it('둘 다 없으면 null', async () => {
-    expect(await sails.helpers.githubSync.getToken()).to.equal(null);
+    expect(await getToken(project)).to.equal(null);
   });
 
   it('SECRET_KEY 가 바뀌어 풀 수 없으면 null 이고, 경고에 값을 남기지 않는다', async () => {
-    await storeToken(TOKEN, 'other-secret');
-    const warnings = [];
-    const { warn } = sails.log;
-    sails.log.warn = (...args) => warnings.push(args.join(' '));
+    const project = await createProject();
+    const stored = await storeToken(project, TOKEN, 'other-secret');
+    let token;
 
-    try {
-      expect(await sails.helpers.githubSync.getToken()).to.equal(null);
-    } finally {
-      sails.log.warn = warn;
-    }
+    const warnings = await captureWarnings(async () => {
+      token = await getToken(project);
+    });
 
+    expect(token).to.equal(null);
     expect(warnings).to.have.lengthOf(1);
     expect(warnings[0]).to.not.include(TOKEN);
-    expect(warnings[0]).to.not.include((await Config.qm.getOneMain()).githubSyncToken);
+    expect(warnings[0]).to.not.include(stored.token);
   });
 
-  it('풀 수 없는 같은 값은 한 번만 경고한다(페이지 로드·카드 변경마다 쌓이지 않게)', async () => {
-    await storeToken(TOKEN, 'other-secret');
-    const warnings = [];
-    const { warn } = sails.log;
-    sails.log.warn = (...args) => warnings.push(args.join(' '));
+  it('풀 수 없는 서로 다른 두 프로젝트 값은 각각 한 번씩만 경고한다', async () => {
+    const first = await createProject();
+    const second = await createProject();
+    await storeToken(first, TOKEN, 'other-secret');
+    await storeToken(second, OTHER_TOKEN, 'other-secret');
 
-    try {
-      await sails.helpers.githubSync.getToken();
-      await sails.helpers.githubSync.getToken();
-      await sails.helpers.githubSync.getToken();
-    } finally {
-      sails.log.warn = warn;
-    }
+    const warnings = await captureWarnings(async () => {
+      for (const project of [first, second, first, second, first, second]) {
+        await getToken(project);
+      }
+    });
 
-    expect(warnings).to.have.lengthOf(1);
+    expect(warnings).to.have.lengthOf(2);
+  });
+
+  it('프로젝트를 지우면 토큰 행도 지워진다', async () => {
+    const project = await createProject();
+    await storeToken(project, TOKEN);
+    await Project.qm.deleteOne({ id: project.id });
+
+    expect(await ProjectGithubSyncToken.qm.getOneByProjectId(project.id)).to.equal(null);
   });
 });

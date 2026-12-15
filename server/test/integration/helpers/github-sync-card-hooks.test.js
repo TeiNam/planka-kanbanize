@@ -124,7 +124,6 @@ describe('helpers/cards → github-sync 훅 연결', () => {
 
 describe('helpers/github-sync/schedule-card-sync', () => {
   let user;
-  let savedToken;
   let savedSyncCard;
   let syncedCardIds;
   let onSync;
@@ -138,9 +137,7 @@ describe('helpers/github-sync/schedule-card-sync', () => {
   beforeEach(() => {
     syncedCardIds = [];
     onSync = () => {};
-    savedToken = sails.config.custom.githubSyncToken;
     savedSyncCard = sails.helpers.githubSync.syncCard;
-    sails.config.custom.githubSyncToken = 'test-token';
     // GitHub 대신 어떤 카드가 동기화되는지만 기록한다
     sails.helpers.githubSync.syncCard = {
       with: async ({ cardId }) => {
@@ -151,7 +148,6 @@ describe('helpers/github-sync/schedule-card-sync', () => {
   });
 
   afterEach(() => {
-    sails.config.custom.githubSyncToken = savedToken;
     sails.helpers.githubSync.syncCard = savedSyncCard;
   });
 

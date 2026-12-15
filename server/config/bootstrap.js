@@ -29,7 +29,7 @@ module.exports.bootstrap = async () => {
     return;
   }
 
-  // 5분마다 연결된 보드를 GitHub 저장소와 맞춘다. 토큰(환경변수 GITHUB_SYNC_TOKEN 또는 관리 화면에서 넣은 값)이 없으면 아무것도 하지 않는다.
+  // 5분마다 연결된 보드를 GitHub 저장소와 맞춘다. 토큰이 없는 프로젝트(프로젝트 설정 → GitHub)의 보드는 건너뛴다.
   cron.schedule('*/5 * * * *', async () => {
     try {
       await sails.helpers.githubSync.syncAll();

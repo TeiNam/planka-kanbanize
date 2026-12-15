@@ -35,20 +35,9 @@ describe('helpers/github-sync/sync-card', () => {
     user = await createGithubUser();
   });
 
-  // 동기화는 토큰이 있는 동안만 GitHub 에 쓴다(환경변수 자리에 테스트 값을 둔다)
-  let savedEnvToken;
-
-  before(() => {
-    savedEnvToken = sails.config.custom.githubSyncToken;
-  });
-
+  // 동기화는 토큰이 있는 동안만 GitHub 에 쓴다(픽스처 프로젝트에 테스트 토큰이 들어 있다)
   beforeEach(() => {
-    sails.config.custom.githubSyncToken = 'test-token';
     github = createFakeGithub();
-  });
-
-  after(() => {
-    sails.config.custom.githubSyncToken = savedEnvToken;
   });
 
   const createFixture = (options) => createGithubFixture({ user, ...options });
@@ -71,7 +60,7 @@ describe('helpers/github-sync/sync-card', () => {
   it('작업을 기다리는 사이 관리자가 토큰을 지웠으면 GitHub 에 보내지 않고, 건너뛰지 않고 알린다(주기 작업이 조회 시각을 넘기지 않게)', async () => {
     const fixture = await createFixture();
     const card = await createCard(fixture, fixture.task);
-    sails.config.custom.githubSyncToken = undefined;
+    github.removeToken();
 
     const error = await sync(fixture, card).catch((e) => e);
 

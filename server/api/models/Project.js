@@ -68,6 +68,11 @@
  *           default: false
  *           description: Whether the project is hidden
  *           example: false
+ *         isGithubSyncTokenSet:
+ *           type: boolean
+ *           default: false
+ *           description: Whether a GitHub sync token is stored for the project (the token itself is never returned)
+ *           example: false
  *         createdAt:
  *           type: string
  *           format: date-time
@@ -155,6 +160,12 @@ module.exports = {
       type: 'boolean',
       defaultsTo: false, // TODO: implement via normalizeValues?
       columnName: 'is_hidden',
+    },
+    // 비밀이 아닌 "토큰 있음" 표시. 토큰(암호문)은 ProjectGithubSyncToken 에만 둔다
+    isGithubSyncTokenSet: {
+      type: 'boolean',
+      defaultsTo: false,
+      columnName: 'is_github_sync_token_set',
     },
     // 캘린더 주간 보기에 보이는 시각 범위 [start, end) — 0 ≤ start < end ≤ 24
     calendarStartHour: {

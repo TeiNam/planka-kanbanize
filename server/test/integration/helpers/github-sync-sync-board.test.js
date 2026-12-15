@@ -32,20 +32,9 @@ describe('helpers/github-sync/sync-board', () => {
     user = await createGithubUser();
   });
 
-  // 동기화는 토큰이 있는 동안만 GitHub 에 쓴다(환경변수 자리에 테스트 값을 둔다)
-  let savedEnvToken;
-
-  before(() => {
-    savedEnvToken = sails.config.custom.githubSyncToken;
-  });
-
+  // 동기화는 토큰이 있는 동안만 GitHub 에 쓴다(픽스처 프로젝트에 테스트 토큰이 들어 있다)
   beforeEach(() => {
-    sails.config.custom.githubSyncToken = 'test-token';
     github = createFakeGithub();
-  });
-
-  after(() => {
-    sails.config.custom.githubSyncToken = savedEnvToken;
   });
 
   const createFixture = (options) => createGithubFixture({ user, ...options });
@@ -96,7 +85,7 @@ describe('helpers/github-sync/sync-board', () => {
     github.createIssue = async (...args) => {
       github.createIssue = createIssue;
       const issue = await createIssue(...args);
-      sails.config.custom.githubSyncToken = undefined;
+      github.removeToken();
       return issue;
     };
 
@@ -709,23 +698,32 @@ describe('helpers/github-sync/sync-board', () => {
   });
 
   describe('sync-all', () => {
-    let savedToken;
+    let savedSyncBoard;
+    let syncedBoardIds;
 
+    // 다른 테스트가 남긴 연결된 보드도 함께 돌므로 실제 동기화(GitHub 호출) 대신 어떤 보드를 돌았는지만 기록한다
     beforeEach(() => {
-      savedToken = sails.config.custom.githubSyncToken;
-      sails.config.custom.githubSyncToken = undefined;
+      syncedBoardIds = [];
+      savedSyncBoard = sails.helpers.githubSync.syncBoard;
+      sails.helpers.githubSync.syncBoard = {
+        with: async ({ board }) => {
+          syncedBoardIds.push(board.id);
+        },
+      };
     });
 
     afterEach(() => {
-      sails.config.custom.githubSyncToken = savedToken;
+      sails.helpers.githubSync.syncBoard = savedSyncBoard;
     });
 
-    it('토큰이 없으면 아무 보드도 처리하지 않는다', async () => {
-      const fixture = await createFixture();
+    it('프로젝트에 토큰이 없으면 그 보드를 처리하지 않는다', async () => {
+      const fixture = await createFixture({ token: null });
+      const withToken = await createFixture();
 
       await sails.helpers.githubSync.syncAll();
 
-      expect((await reloadBoard(fixture)).githubSyncedAt).to.equal(null);
+      expect(syncedBoardIds).to.not.include(fixture.board.id);
+      expect(syncedBoardIds).to.include(withToken.board.id);
     });
   });
 });

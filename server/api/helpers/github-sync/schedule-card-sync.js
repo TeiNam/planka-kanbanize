@@ -6,11 +6,9 @@
 const { createGithubClient } = require('../../../utils/github-client');
 const { isBlockingSyncError } = require('../../../utils/github-sync');
 
-const syncLater = async ({ cardId }) => {
-  if (!(await sails.helpers.githubSync.getToken())) {
-    return;
-  }
+const getProjectToken = (projectId) => sails.helpers.githubSync.getToken.with({ projectId });
 
+const syncLater = async ({ cardId }) => {
   const card = await Card.qm.getOneById(cardId);
 
   if (!card) {
@@ -24,6 +22,11 @@ const syncLater = async ({ cardId }) => {
     return;
   }
 
+  // 보드가 속한 프로젝트의 토큰만 쓴다. 없으면 보내지 않는다
+  if (!(await getProjectToken(board.projectId))) {
+    return;
+  }
+
   const project = await Project.qm.getOneById(board.projectId);
   const actorUser = board.githubLinkedByUserId
     ? await User.qm.getOneById(board.githubLinkedByUserId)
@@ -34,9 +37,9 @@ const syncLater = async ({ cardId }) => {
     board,
     project,
     actorUser: actorUser || undefined,
-    // 앞 작업을 기다리는 사이 관리자가 토큰을 바꾸거나 지울 수 있어 요청마다 지금 토큰을 읽는다(지웠으면 보내지 않는다)
+    // 앞 작업을 기다리는 사이 프로젝트 관리자가 토큰을 바꾸거나 지울 수 있어 요청마다 지금 토큰을 읽는다(지웠으면 보내지 않는다)
     client: createGithubClient({
-      getToken: () => sails.helpers.githubSync.getToken(),
+      getToken: () => getProjectToken(board.projectId),
       proxyUrl: sails.config.custom.outgoingProxy,
     }),
   });

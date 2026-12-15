@@ -20,9 +20,6 @@ module.exports = {
     user: {
       type: 'ref',
     },
-    isGithubSyncEnabled: {
-      type: 'boolean',
-    },
   },
 
   fn(inputs) {
@@ -33,10 +30,6 @@ module.exports = {
       termsLanguages: sails.hooks.terms.getLanguages(),
       version: sails.config.custom.version,
     };
-
-    if (inputs.user) {
-      data.isGithubSyncEnabled = !!inputs.isGithubSyncEnabled;
-    }
 
     if (inputs.user && inputs.user.role === User.Roles.ADMIN) {
       Object.assign(data, {
