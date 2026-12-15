@@ -261,6 +261,7 @@ module.exports.routes = {
   'GET /api/boards/:boardId/metrics/wip-aging': 'metrics/show-wip-aging',
   'GET /api/boards/:boardId/metrics/summary': 'metrics/show-summary',
 
+  'GET /api/holidays': 'calendar/holidays',
   'GET /api/projects/:projectId/holidays': 'calendar/holidays',
 
   'GET /api/boards/:boardId/actions': 'actions/index-in-board',

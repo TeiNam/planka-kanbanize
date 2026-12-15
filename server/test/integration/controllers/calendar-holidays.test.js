@@ -30,6 +30,7 @@ describe('공휴일 조회 API 통합 테스트', () => {
       email: 'calendar-holiday-member@test.com',
       password: 'password123',
       name: 'Calendar Holiday Member',
+      role: User.Roles.BOARD_USER,
     });
 
     project = await Project.create({
@@ -87,6 +88,7 @@ describe('공휴일 조회 API 통합 테스트', () => {
         email: 'calendar-holiday-outsider@test.com',
         password: 'password123',
         name: 'Calendar Holiday Outsider',
+        role: User.Roles.BOARD_USER,
       });
       const outsiderToken = await createSession(outsider);
 
@@ -105,6 +107,56 @@ describe('공휴일 조회 API 통합 테스트', () => {
         .get(`/api/projects/${project.id}/holidays`)
         .query({ year: 2026, month: 6 })
         .expect(401);
+    });
+  });
+
+  // 전체 캘린더처럼 프로젝트가 없는 화면도 공휴일을 받는다. 공휴일은 라이브러리의 공개 정보라 프로젝트 권한과 상관없다.
+  describe('GET /api/holidays', () => {
+    it('프로젝트 없이도 로그인한 사용자는 그 달 공휴일을 받아야 함', async () => {
+      const res = await request(app)
+        .get('/api/holidays')
+        .query({ year: 2026, month: 5 })
+        .set('Authorization', `Bearer ${memberToken}`)
+        .expect(200);
+
+      expect(res.body.items).to.deep.include({ date: '2026-05-05', name: '어린이날' });
+      expect(res.body.items.every(({ date }) => date.startsWith('2026-05-'))).to.equal(true);
+    });
+
+    it('보드 멤버십이 없는 사용자도 받아야 함', async () => {
+      const outsider = await User.qm.createOne({
+        email: 'calendar-holiday-outsider-global@test.com',
+        password: 'password123',
+        name: 'Calendar Holiday Global Outsider',
+        role: User.Roles.BOARD_USER,
+      });
+
+      try {
+        const outsiderToken = await createSession(outsider);
+
+        const res = await request(app)
+          .get('/api/holidays')
+          .query({ year: 2026, month: 5 })
+          .set('Authorization', `Bearer ${outsiderToken}`)
+          .expect(200);
+
+        expect(res.body.items).to.deep.include({ date: '2026-05-05', name: '어린이날' });
+      } finally {
+        await Session.destroy({ userId: outsider.id });
+        await User.destroyOne({ id: outsider.id });
+      }
+    });
+
+    it('인증 없이 요청하면 401을 반환해야 함', async () => {
+      await request(app).get('/api/holidays').query({ year: 2026, month: 5 }).expect(401);
+    });
+
+    it('month 가 1~12 밖이면 400을 반환해야 함', async () => {
+      await request(app)
+        .get('/api/holidays')
+        .query({ year: 2026, month: 13 })
+        .set('Authorization', `Bearer ${memberToken}`)
+        .expect(400);
     });
   });
 });
