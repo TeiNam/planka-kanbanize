@@ -186,4 +186,59 @@ describe('WikiPageMenu', () => {
       expect.objectContaining({ payload: { id: 'w1', data: { file, baseVersion: 5 } } }),
     );
   });
+  it('제목 바꾸기는 편집 권한이 있을 때만 있고, 연 때의 판과 새 제목을 보낸다', () => {
+    renderMenu({ othersPermission: 'read' });
+    expect(screen.queryByText('common.wikiRenamePage')).toBeNull();
+
+    mockDispatch.mockClear();
+    renderMenu({ creatorUserId: 'u1' });
+
+    fireEvent.click(screen.getByText('common.wikiRenamePage'));
+
+    const input = screen.getByLabelText('common.title');
+    expect(input.value).toBe('Doc');
+
+    fireEvent.change(input, { target: { value: '  새 제목  ' } });
+    fireEvent.click(screen.getByText('action.save'));
+
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: { id: 'w1', data: { title: '새 제목', baseVersion: 1 } },
+      }),
+    );
+  });
+
+  it('제목이 비었거나 그대로면 저장하지 않는다', () => {
+    mockDispatch.mockClear();
+    renderMenu({ creatorUserId: 'u1' });
+
+    fireEvent.click(screen.getByText('common.wikiRenamePage'));
+
+    const saveButton = screen.getByText('action.save').closest('button');
+    expect(saveButton.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('common.title'), { target: { value: '   ' } });
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.click(saveButton);
+    expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  it('한글 조합을 끝내는 Enter 로는 저장하지 않고, 조합이 끝난 뒤의 Enter 로 저장한다', () => {
+    mockDispatch.mockClear();
+    renderMenu({ creatorUserId: 'u1' });
+
+    fireEvent.click(screen.getByText('common.wikiRenamePage'));
+
+    const input = screen.getByLabelText('common.title');
+    fireEvent.change(input, { target: { value: '새 제목' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(mockDispatch).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: { id: 'w1', data: { title: '새 제목', baseVersion: 1 } },
+      }),
+    );
+  });
 });

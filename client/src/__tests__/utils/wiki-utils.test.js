@@ -2,9 +2,49 @@
  * 위키 화면 유틸 테스트: 본문 크기 검사(JSON 직렬화 포함), 원본 내려받기
  */
 
-import { downloadHtmlBody, isBodyTooLarge } from '../../components/wiki/wiki-utils';
+import {
+  collectHeadings,
+  downloadHtmlBody,
+  getHtmlFileErrorKey,
+  hasForbiddenFileNameChars,
+  isBodyTooLarge,
+} from '../../components/wiki/wiki-utils';
 
 describe('wiki-utils', () => {
+  it('hasForbiddenFileNameChars blocks # ? % only', () => {
+    ['보고서#1.html', 'a?b.txt', '100%.pdf'].forEach((name) => {
+      expect(hasForbiddenFileNameChars(name)).toBe(true);
+    });
+    ['회의 메모 (최종).txt', 'report-v2_final.html', '[초안] 계획.md'].forEach((name) => {
+      expect(hasForbiddenFileNameChars(name)).toBe(false);
+    });
+  });
+
+  it('getHtmlFileErrorKey rejects forbidden characters before upload', () => {
+    const file = new File(['<p>x</p>'], '보고서#1.html', { type: 'text/html' });
+
+    expect(getHtmlFileErrorKey(file)).toBe('common.wikiFileNameInvalid');
+  });
+
+  it('collectHeadings reads h1-h3 in order with their levels', () => {
+    const container = document.createElement('div');
+    container.innerHTML =
+      // Markdown 렌더러는 제목 안에 같은 글을 담은 숨은 앵커를 넣는다
+      '<h1>개요</h1><p>x</p>' +
+      '<h2 id="api"><a class="yfm-anchor" aria-hidden="true"><span>API 규칙</span></a>API 규칙</h2>' +
+      '<h3>세부</h3><h4>무시</h4><h2>두 번째</h2>';
+
+    const headings = collectHeadings(container);
+
+    expect(headings.map(({ text, level }) => [text, level])).toEqual([
+      ['개요', 1],
+      ['API 규칙', 2],
+      ['세부', 3],
+      ['두 번째', 2],
+    ]);
+    expect(headings[1].element.tagName).toBe('H2');
+  });
+
   it('isBodyTooLarge counts the JSON-serialized size sent over the socket', () => {
     // 줄바꿈은 원문 1바이트, JSON 에서는 \\n 2바이트
     const newlines = '\n'.repeat(450001);

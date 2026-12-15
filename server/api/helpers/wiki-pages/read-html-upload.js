@@ -6,7 +6,7 @@
 const fsPromises = require('fs').promises;
 const { rimraf } = require('rimraf');
 
-const { MAX_HTML_BYTES } = require('../../../utils/wiki-tree');
+const { MAX_HTML_BYTES, hasForbiddenFileNameChars } = require('../../../utils/wiki-tree');
 
 const HTML_FILENAME_REGEX = /\.html?$/i;
 
@@ -21,6 +21,7 @@ module.exports = {
 
   exits: {
     invalidHtmlFile: {},
+    invalidFileName: {},
     bodyTooLarge: {},
   },
 
@@ -36,6 +37,10 @@ module.exports = {
 
       if (!isHtml) {
         throw 'invalidHtmlFile';
+      }
+
+      if (hasForbiddenFileNameChars(file.filename)) {
+        throw 'invalidFileName';
       }
 
       if (file.size > MAX_HTML_BYTES) {

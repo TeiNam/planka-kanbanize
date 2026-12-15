@@ -60,9 +60,11 @@
  *         description: No file was uploaded or upload error
  */
 
+const { rimraf } = require('rimraf');
 const { idInput } = require('../../../utils/inputs');
 const { getAccessiblePage } = require('../../../utils/wiki-access');
 const { canEditWikiPage } = require('../../../utils/wiki-permissions');
+const { hasForbiddenFileNameChars } = require('../../../utils/wiki-tree');
 
 const MAX_NAME_LENGTH = 128;
 
@@ -72,6 +74,9 @@ const Errors = {
   },
   NO_FILE_WAS_UPLOADED: {
     noFileWasUploaded: 'No file was uploaded',
+  },
+  INVALID_FILE_NAME: {
+    invalidFileName: 'Invalid file name',
   },
 };
 
@@ -96,6 +101,9 @@ module.exports = {
       responseType: 'forbidden',
     },
     noFileWasUploaded: {
+      responseType: 'unprocessableEntity',
+    },
+    invalidFileName: {
       responseType: 'unprocessableEntity',
     },
     uploadError: {
@@ -123,7 +131,15 @@ module.exports = {
       throw Errors.NO_FILE_WAS_UPLOADED;
     }
 
-    const data = await sails.helpers.attachments.processUploadedFile(_.last(files));
+    const file = _.last(files);
+
+    // 파일 이름이 내려받기 URL 에 들어가므로 URL 을 깨뜨리는 글자는 받지 않는다
+    if (hasForbiddenFileNameChars(file.filename)) {
+      await rimraf(file.fd);
+      throw Errors.INVALID_FILE_NAME;
+    }
+
+    const data = await sails.helpers.attachments.processUploadedFile(file);
 
     const attachment = await sails.helpers.wikiPageAttachments.createOne.with({
       values: {

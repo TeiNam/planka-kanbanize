@@ -77,6 +77,9 @@ const Errors = {
   INVALID_HTML_FILE: {
     invalidHtmlFile: 'Invalid HTML file',
   },
+  INVALID_FILE_NAME: {
+    invalidFileName: 'Invalid file name',
+  },
   BODY_TOO_LARGE: {
     bodyTooLarge: 'Body too large',
   },
@@ -117,6 +120,9 @@ module.exports = {
     invalidHtmlFile: {
       responseType: 'unprocessableEntity',
     },
+    invalidFileName: {
+      responseType: 'unprocessableEntity',
+    },
     bodyTooLarge: {
       responseType: 'unprocessableEntity',
     },
@@ -154,6 +160,7 @@ module.exports = {
     const body = await sails.helpers.wikiPages.readHtmlUpload
       .with({ file })
       .intercept('invalidHtmlFile', () => Errors.INVALID_HTML_FILE)
+      .intercept('invalidFileName', () => Errors.INVALID_FILE_NAME)
       .intercept('bodyTooLarge', () => Errors.BODY_TOO_LARGE);
 
     const title = (inputs.title === undefined ? defaultTitle : inputs.title).trim();

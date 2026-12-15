@@ -11,11 +11,9 @@ import { Button, Input, Message } from 'semantic-ui-react';
 
 import entryActions from '../../entry-actions';
 import MarkdownEditor from '../common/MarkdownEditor';
-import { isBodyTooLarge } from './wiki-utils';
+import { MAX_TITLE_LENGTH, isBodyTooLarge } from './wiki-utils';
 
 import styles from './WikiPageView.module.scss';
-
-const MAX_TITLE_LENGTH = 256;
 
 // 제목 + Markdown 본문 편집. 편집을 시작한 판(baseVersion)을 들고 있다가 저장 때 싣는다.
 // 문서 판이 baseVersion 과 달라지면(409 뒤 다시 받음, 또는 소켓으로 남이 고침) 내 내용이 그대로

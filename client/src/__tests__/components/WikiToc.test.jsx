@@ -1,0 +1,67 @@
+/*!
+ * WikiToc 단위 테스트: 감싼 Markdown 본문의 제목(h1~h3)으로 목차를 만들고 누르면 그 제목으로 스크롤한다
+ */
+
+/* eslint-disable react/no-danger, react/prop-types */
+
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+
+import WikiToc from '../../components/wiki/WikiToc';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => [(key) => key],
+}));
+
+// 실제 화면처럼 본문을 처음 마운트할 때 바로 그린다(미리 채운 ref 를 넘기지 않는다)
+function Body({ html }) {
+  return <div dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+describe('WikiToc', () => {
+  it('처음 마운트할 때 제목 목록을 단계별로 보여 주고 누르면 그 제목으로 스크롤한다', () => {
+    const scrollIntoView = jest.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    render(
+      <WikiToc body="b1">
+        <Body html="<h1>개요</h1><p>x</p><h2>API 규칙</h2><h3>세부</h3>" />
+      </WikiToc>,
+    );
+
+    expect(screen.getByText('common.wikiToc')).toBeTruthy();
+    const item = screen.getByRole('button', { name: 'API 규칙' });
+    expect(item.getAttribute('data-level')).toBe('2');
+
+    fireEvent.click(item);
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  });
+
+  it('제목이 둘보다 적으면 목차 없이 본문만 그린다', () => {
+    render(
+      <WikiToc body="b1">
+        <Body html="<h2>하나뿐</h2><p>x</p>" />
+      </WikiToc>,
+    );
+
+    expect(screen.queryByText('common.wikiToc')).toBeNull();
+    expect(screen.getByText('하나뿐')).toBeTruthy();
+  });
+
+  it('본문이 바뀌면 목차를 다시 읽는다', () => {
+    const { rerender } = render(
+      <WikiToc body="v1">
+        <Body html="<h2>가</h2><h2>나</h2>" />
+      </WikiToc>,
+    );
+
+    rerender(
+      <WikiToc body="v2">
+        <Body html="<h2>가</h2><h2>나</h2><h2>다</h2>" />
+      </WikiToc>,
+    );
+
+    expect(screen.getByRole('button', { name: '다' })).toBeTruthy();
+  });
+});

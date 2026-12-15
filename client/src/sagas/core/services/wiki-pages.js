@@ -3,12 +3,49 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import { call, put } from 'redux-saga/effects';
+import { call, put, select } from 'redux-saga/effects';
+import toast from 'react-hot-toast';
 
+import { push } from '../../../lib/redux-router';
 import request from '../request';
+import selectors from '../../../selectors';
 import actions from '../../../actions';
 import api from '../../../api';
 import ErrorCodes from '../../../constants/ErrorCodes';
+import Paths from '../../../constants/Paths';
+import ToastTypes from '../../../constants/ToastTypes';
+
+// 서버 오류 메시지 → 화면 안내 문구. 없는 메시지는 일반 안내로
+const FAILURE_MESSAGE_KEYS = {
+  'Invalid file name': 'common.wikiFileNameInvalid',
+  'Invalid HTML file': 'common.wikiHtmlFileInvalid',
+  'Body too large': 'common.wikiBodyTooLarge',
+  'Wiki page changed': 'common.wikiChangedByOthers',
+  'Wiki page has children': 'common.wikiPageHasChildren',
+  'Not enough rights': 'common.wikiNotEnoughRights',
+};
+
+// 위키 작업이 실패하면 이유를 토스트로 알린다. 용량·크기 한도는 카드 첨부와 같은 토스트를 쓴다
+export function* notifyWikiFailure(error) {
+  const message = (error && error.message) || '';
+
+  if (message === 'Storage limit reached') {
+    yield call(toast, { type: ToastTypes.NOT_ENOUGH_STORAGE });
+    return;
+  }
+
+  if (message.startsWith('Upload limit')) {
+    yield call(toast, { type: ToastTypes.FILE_IS_TOO_BIG });
+    return;
+  }
+
+  yield call(toast, {
+    type: ToastTypes.WIKI_ACTION_FAILED,
+    params: {
+      messageKey: FAILURE_MESSAGE_KEYS[message] || 'common.wikiActionFailed',
+    },
+  });
+}
 
 // 낙관적 반영은 없다. 권한·버전 충돌이 흔한 영역이라 서버 응답으로만 상태를 바꾼다.
 
@@ -53,6 +90,7 @@ function* createWith(projectId, method, data) {
     ({ item: wikiPage } = yield call(request, method, projectId, data));
   } catch (error) {
     yield put(actions.createWikiPage.failure(projectId, error));
+    yield call(notifyWikiFailure, error);
     return;
   }
 
@@ -72,15 +110,22 @@ export function* handleWikiPageCreate(wikiPage) {
   yield put(actions.handleWikiPageCreate(wikiPage));
 }
 
-// 수정·HTML 바꾸기·되돌리기 공통: 성공하면 전체 문서로 바꾸고, 409 면 최신 문서를 다시 받는다
-function* updateWith(id, method, ...args) {
+// 수정·HTML 바꾸기·되돌리기 공통: 성공하면 전체 문서로 바꾸고, 409 면 최신 문서를 다시 받는다.
+// 편집기 저장(isConflictShownInline)의 409 는 편집기가 쓰던 글을 지키며 안내하므로 토스트를 띄우지 않는다
+function* updateWith({ id, method, args, isConflictShownInline = false }) {
   let wikiPage;
   try {
     ({ item: wikiPage } = yield call(request, method, ...args));
   } catch (error) {
     yield put(actions.updateWikiPage.failure(id, error));
 
-    if (error && error.code === ErrorCodes.CONFLICT) {
+    const isConflict = !!error && error.code === ErrorCodes.CONFLICT;
+
+    if (!(isConflict && isConflictShownInline)) {
+      yield call(notifyWikiFailure, error);
+    }
+
+    if (isConflict) {
       yield call(fetchWikiPage, id);
     }
 
@@ -91,15 +136,25 @@ function* updateWith(id, method, ...args) {
 }
 
 export function* updateWikiPage(id, data) {
-  yield* updateWith(id, api.updateWikiPage, id, data);
+  // 본문을 보내는 저장만 편집기에서 온다(제목 바꾸기·아카이브·권한은 메뉴에서)
+  yield* updateWith({
+    id,
+    method: api.updateWikiPage,
+    args: [id, data],
+    isConflictShownInline: data.body !== undefined,
+  });
 }
 
 export function* replaceWikiPageHtml(id, data) {
-  yield* updateWith(id, api.replaceWikiPageHtml, id, data);
+  yield* updateWith({ id, method: api.replaceWikiPageHtml, args: [id, data] });
 }
 
 export function* restoreWikiPageRevision(wikiPageId, revisionId, baseVersion) {
-  yield* updateWith(wikiPageId, api.restoreWikiPageRevision, revisionId, { baseVersion });
+  yield* updateWith({
+    id: wikiPageId,
+    method: api.restoreWikiPageRevision,
+    args: [revisionId, { baseVersion }],
+  });
 }
 
 export function* handleWikiPageUpdate(wikiPage) {
@@ -114,10 +169,29 @@ export function* deleteWikiPage(id) {
     ({ item: wikiPage } = yield call(request, api.deleteWikiPage, id));
   } catch (error) {
     yield put(actions.deleteWikiPage.failure(id, error));
+    yield call(notifyWikiFailure, error);
     return;
   }
 
   yield put(actions.deleteWikiPage.success(wikiPage));
+
+  // 보던 문서를 지웠으면 "문서를 찾을 수 없음" 대신 상위 문서(없으면 위키 첫 화면)로 옮긴다.
+  // 지우는 사이 상위가 바뀌었을 수 있어 서버가 돌려준 문서를 쓴다
+  const { wikiPageId } = yield select(selectors.selectPath);
+
+  if (wikiPageId === id) {
+    // router 서비스의 goTo 와 같은 동작. router 를 들이면 core·i18n 까지 끌려와 가볍게 직접 쓴다
+    yield put(
+      push(
+        wikiPage.parentId
+          ? Paths.PROJECTS_WIKI_PAGE.replace(':id', wikiPage.projectId).replace(
+              ':pageId',
+              wikiPage.parentId,
+            )
+          : Paths.PROJECTS_WIKI.replace(':id', wikiPage.projectId),
+      ),
+    );
+  }
 }
 
 export function* handleWikiPageDelete(wikiPage) {
@@ -137,6 +211,7 @@ export function* createWikiPageAttachment(wikiPageId, data) {
     ));
   } catch (error) {
     yield put(actions.createWikiPageAttachment.failure(wikiPageId, error));
+    yield call(notifyWikiFailure, error);
     return;
   }
 
@@ -155,6 +230,7 @@ export function* updateWikiPageAttachment(id, data) {
     ({ item: wikiPageAttachment } = yield call(request, api.updateWikiPageAttachment, id, data));
   } catch (error) {
     yield put(actions.updateWikiPageAttachment.failure(id, error));
+    yield call(notifyWikiFailure, error);
     return;
   }
 
@@ -173,6 +249,7 @@ export function* deleteWikiPageAttachment(id) {
     ({ item: wikiPageAttachment } = yield call(request, api.deleteWikiPageAttachment, id));
   } catch (error) {
     yield put(actions.deleteWikiPageAttachment.failure(id, error));
+    yield call(notifyWikiFailure, error);
     return;
   }
 
@@ -193,6 +270,7 @@ export function* createCardWikiPageLink(cardId, wikiPageId) {
     }));
   } catch (error) {
     yield put(actions.createCardWikiPageLink.failure(cardId, error));
+    yield call(notifyWikiFailure, error);
     return;
   }
 
@@ -211,6 +289,7 @@ export function* deleteCardWikiPageLink(id) {
     ({ item: cardWikiPageLink } = yield call(request, api.deleteCardWikiPageLink, id));
   } catch (error) {
     yield put(actions.deleteCardWikiPageLink.failure(id, error));
+    yield call(notifyWikiFailure, error);
     return;
   }
 

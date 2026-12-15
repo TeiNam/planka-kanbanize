@@ -277,6 +277,34 @@ describe('controllers/wiki-page-html-attachments', () => {
     expect(!file || file.referencesTotal === null).to.equal(true);
   });
 
+  // 파일 이름의 # ? % 는 내려받기 URL 을 깨뜨리므로 올릴 때 막는다
+  ['보고서#1.html', 'a?b.html', '100%.html'].forEach((filename) => {
+    it(`html upload with "${filename}" is rejected with 422 Invalid file name`, async () => {
+      const response = await uploadHtml(author, '<p>x</p>', filename);
+      expect(response.status).to.equal(422);
+      expect(response.body.message).to.equal('Invalid file name');
+    });
+  });
+
+  it('html replace and attachment with forbidden file name are rejected', async () => {
+    const page = await createHtmlPage(author);
+
+    const replaced = await replaceHtml(author, page.id, '<p>y</p>', page.version, '새#판.html');
+    expect(replaced.status).to.equal(422);
+    expect(replaced.body.message).to.equal('Invalid file name');
+
+    const attached = await attach(author, page.id, 'x', '#1-회의록.pdf');
+    expect(attached.status).to.equal(422);
+    expect(attached.body.message).to.equal('Invalid file name');
+    expect(await WikiPageAttachment.qm.getByWikiPageId(page.id)).to.have.length(0);
+  });
+
+  it('korean and spaced file names are still accepted', async () => {
+    const page = await createHtmlPage(author);
+    const item = await createAttachment(author, page.id, 'x', '회의 메모 (최종).txt');
+    expect(item.name.normalize('NFC')).to.equal('회의 메모 (최종).txt'.normalize('NFC'));
+  });
+
   it('project cleanup releases wiki attachment files', async () => {
     const project = await Project.create({ name: 'wiki cleanup' }).fetch();
     const page = await WikiPage.create({

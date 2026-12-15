@@ -7,7 +7,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { Button, Form, Icon, Input } from 'semantic-ui-react';
+import { Button, Form, Icon, Input, Message } from 'semantic-ui-react';
 import { Popup } from '../../lib/custom-ui';
 import { usePopup } from '../../lib/popup';
 
@@ -15,6 +15,7 @@ import selectors from '../../selectors';
 import entryActions from '../../entry-actions';
 import { useSteps } from '../../hooks';
 import ConfirmationStep from '../common/ConfirmationStep';
+import { hasForbiddenFileNameChars } from './wiki-utils';
 
 import styles from './WikiAttachments.module.scss';
 
@@ -35,7 +36,11 @@ const AttachmentEditStep = React.memo(({ attachment, onClose }) => {
     const cleanName = name.trim();
 
     if (cleanName && cleanName !== attachment.name) {
-      dispatch(entryActions.updateWikiPageAttachment(attachment.id, { name: cleanName }));
+      dispatch(
+        entryActions.updateWikiPageAttachment(attachment.id, {
+          name: cleanName,
+        }),
+      );
     }
 
     onClose();
@@ -104,14 +109,26 @@ const WikiAttachments = React.memo(({ pageId, canEdit }) => {
   const dispatch = useDispatch();
   const [t] = useTranslation();
   const fileInputRef = useRef(null);
+  const [hasInvalidFileName, setHasInvalidFileName] = useState(false);
 
   const EditPopup = usePopup(AttachmentEditStep);
 
   const handleFileChange = useCallback(
     ({ target }) => {
-      Array.from(target.files).forEach((file) => {
-        dispatch(entryActions.createWikiPageAttachment(pageId, { file, name: file.name }));
-      });
+      const files = Array.from(target.files);
+      // 파일 이름이 내려받기 URL 에 들어가므로 # ? % 가 든 파일은 올리지 않는다
+      setHasInvalidFileName(files.some((file) => hasForbiddenFileNameChars(file.name)));
+
+      files
+        .filter((file) => !hasForbiddenFileNameChars(file.name))
+        .forEach((file) => {
+          dispatch(
+            entryActions.createWikiPageAttachment(pageId, {
+              file,
+              name: file.name,
+            }),
+          );
+        });
 
       // 같은 파일을 다시 고를 수 있게 비운다
       target.value = ''; // eslint-disable-line no-param-reassign
@@ -175,6 +192,9 @@ const WikiAttachments = React.memo(({ pageId, canEdit }) => {
             <Icon name="plus" />
             {t('common.wikiAddAttachment')}
           </Button>
+          {hasInvalidFileName && (
+            <Message negative size="tiny" content={t('common.wikiFileNameInvalid')} />
+          )}
         </>
       )}
     </section>
