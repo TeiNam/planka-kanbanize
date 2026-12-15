@@ -137,8 +137,8 @@ const Header = React.memo(() => {
           <Menu.Item
             as={Link}
             to={Paths.CALENDAR}
-            aria-label={t('common.calendar')}
-            title={t('common.calendar')}
+            aria-label={t('common.globalCalendar')}
+            title={t('common.globalCalendar')}
             className={classNames(styles.item, styles.itemHoverable)}
           >
             <Icon fitted name="calendar alternate outline" />

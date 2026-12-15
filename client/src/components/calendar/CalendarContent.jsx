@@ -21,6 +21,7 @@ import {
   groupByDateKey,
   getCalendarFetchRange,
 } from '../../utils/calendar';
+import CalendarScopeHeader from './CalendarScopeHeader';
 import CalendarToolbar from './CalendarToolbar';
 import CalendarGrid from './CalendarGrid';
 
@@ -34,8 +35,19 @@ const getYearMonthKey = (year, month) => `${year}-${month + 1}`;
 // 그리드의 앞뒤 하루를 넓힌 기간을 알린다 — 부모는 useCallback 으로 넘겨야 한다.
 // children(필터 칩 등)은 툴바 아래에 놓고, warning 은 공휴일 경고와 같은 모양의 막지 않는 경고다.
 // 둘 다 종이 안에 두어야 화면 높이에 맞춘 그리드가 넘치지 않는다.
+// title 을 넘기면(전체·프로젝트) 툴바 위에 범위 제목 줄과 닫기(closePath 로 대체 이동)를 둔다.
 const CalendarContent = React.memo(
-  ({ calendarEvents, dueDateCards, canCreateEvent, warning, onVisibleRangeChange, children }) => {
+  ({
+    calendarEvents,
+    dueDateCards,
+    canCreateEvent,
+    warning,
+    title,
+    summary,
+    closePath,
+    onVisibleRangeChange,
+    children,
+  }) => {
     const [t, { language }] = useTranslation();
 
     const dispatch = useDispatch();
@@ -172,6 +184,8 @@ const CalendarContent = React.memo(
 
     return (
       <div className={styles.wrapper}>
+        {title && <CalendarScopeHeader title={title} summary={summary} closePath={closePath} />}
+
         <CalendarToolbar
           year={year}
           month={month}
@@ -215,6 +229,9 @@ CalendarContent.propTypes = {
   /* eslint-enable react/forbid-prop-types */
   canCreateEvent: PropTypes.bool,
   warning: PropTypes.string,
+  title: PropTypes.string,
+  summary: PropTypes.string,
+  closePath: PropTypes.string,
   onVisibleRangeChange: PropTypes.func,
   children: PropTypes.node,
 };
@@ -222,6 +239,9 @@ CalendarContent.propTypes = {
 CalendarContent.defaultProps = {
   canCreateEvent: true,
   warning: undefined,
+  title: undefined,
+  summary: undefined,
+  closePath: undefined,
   onVisibleRangeChange: undefined,
   children: null,
 };

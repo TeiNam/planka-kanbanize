@@ -8,6 +8,8 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 import entryActions from '../../entry-actions';
+import Paths from '../../constants/Paths';
+import { push } from '../../lib/redux-router';
 import ProjectCalendar from '../../components/calendar/ProjectCalendar';
 
 let mockState;
@@ -19,8 +21,13 @@ jest.mock('react-redux', () => ({
 }));
 
 jest.mock('react-i18next', () => ({
+  // 보간 값은 키 뒤에 ':' 로 붙여 어떤 값이 넘어갔는지 보이게 한다.
   useTranslation: () => [
-    (key, options) => (options && options.defaultValue) || key,
+    (key, options = {}) => {
+      const { defaultValue, ...values } = options;
+
+      return defaultValue || [key, ...Object.values(values)].join(':');
+    },
     { language: 'en' },
   ],
 }));
@@ -29,6 +36,7 @@ jest.mock('../../selectors', () => ({
   __esModule: true,
   default: {
     selectPath: (state) => state.path,
+    selectCurrentProject: (state) => state.project,
     selectAccessToken: () => 'token',
     selectCalendarBoardsForCurrentProject: (state) => state.boards,
     selectCalendarEventsForCurrentProject: (state) => state.events,
@@ -91,10 +99,11 @@ const DUE_CARDS = [
   },
 ];
 
-const renderCalendar = ({ error = null } = {}) => {
+const renderCalendar = ({ error = null, boards = BOARDS } = {}) => {
   mockState = {
     path: { projectId: 'p1', isCalendarView: true },
-    boards: BOARDS,
+    project: { id: 'p1', name: 'Side project' },
+    boards,
     events: [],
     calendar: { params: null, isFetching: false, error, dueCards: DUE_CARDS },
   };
@@ -159,5 +168,32 @@ describe('ProjectCalendar', () => {
     expect(screen.getByText('common.calendarInformationUnavailable')).toBeTruthy();
     expect(screen.getByText('15')).toBeTruthy();
     expect(screen.getByText('Card in B')).toBeTruthy();
+  });
+
+  it('프로젝트 이름이 든 제목과 보드 수를 보인다', () => {
+    renderCalendar();
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: /common\.projectCalendarTitle:Side project/ }),
+    ).toBeTruthy();
+    expect(screen.getByText('common.calendarBoardCount:2')).toBeTruthy();
+  });
+
+  it('주소로 바로 들어와 닫으면 프로젝트의 첫 보드로 간다', () => {
+    window.history.replaceState(null, '');
+    renderCalendar();
+
+    fireEvent.click(screen.getByRole('button', { name: 'action.closeCalendar' }));
+
+    expect(mockDispatch).toHaveBeenCalledWith(push(Paths.BOARDS.replace(':id', 'b1')));
+  });
+
+  it('보드가 없는 프로젝트에서 닫으면 프로젝트 화면으로 간다', () => {
+    window.history.replaceState(null, '');
+    renderCalendar({ boards: [] });
+
+    fireEvent.click(screen.getByRole('button', { name: 'action.closeCalendar' }));
+
+    expect(mockDispatch).toHaveBeenCalledWith(push(Paths.PROJECTS.replace(':id', 'p1')));
   });
 });

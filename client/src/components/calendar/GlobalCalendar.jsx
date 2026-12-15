@@ -10,6 +10,7 @@ import { Dropdown } from 'semantic-ui-react';
 
 import selectors from '../../selectors';
 import entryActions from '../../entry-actions';
+import Paths from '../../constants/Paths';
 import {
   filterDueCardsInScope,
   loadProjectSelection,
@@ -137,6 +138,9 @@ const GlobalCalendar = React.memo(() => {
       dueDateCards={dueDateCards}
       canCreateEvent={false}
       warning={error ? t('common.calendarInformationUnavailable') : undefined}
+      title={t('common.globalCalendar')}
+      summary={t('common.calendarProjectCount', { count: selectedProjectIds.length })}
+      closePath={Paths.ROOT}
       onVisibleRangeChange={handleVisibleRangeChange}
     >
       <div className={styles.picker}>

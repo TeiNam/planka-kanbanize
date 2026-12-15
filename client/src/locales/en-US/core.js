@@ -106,7 +106,11 @@ export default {
       byDefault: 'By default',
       byDueDate: 'By due date',
       calendar: 'Calendar',
+      calendarBoardCount_one: '{{count}} board',
+      calendarBoardCount_other: '{{count}} boards',
       calendarInformationUnavailable: 'Due dates and events could not be loaded.',
+      calendarProjectCount_one: '{{count}} project',
+      calendarProjectCount_other: '{{count}} projects',
       canBeInvitedToWorkInBoards: 'Can be invited to work in boards.',
       canComment: 'Can comment',
       canCreateOwnProjectsAndBeInvitedToWorkInOthers:
@@ -223,6 +227,7 @@ export default {
       fullKeyIsHiddenForSecurityReasons:
         'The full key is hidden for security reasons. Regenerate it to create a new one.',
       general: 'General',
+      globalCalendar: 'Global calendar',
       github_title: 'GitHub',
       githubConfirmPublic:
         'If the repository is public, I agree that card titles and descriptions of this board become publicly visible',
@@ -387,6 +392,8 @@ export default {
         'Tip: press Ctrl-V (Cmd-V on Mac) to add an attachment from the clipboard.',
       private: 'Private',
       project: 'Project',
+      projectCalendar: 'Project calendar',
+      projectCalendarTitle: '{{project}} calendar',
       projectNotFound_title: 'Project Not Found',
       projectOwner: 'Project owner',
       pullCriteria: 'Pull Criteria',
@@ -539,6 +546,7 @@ export default {
       archiveCards_title: 'Archive Cards',
       assignAsOwner: 'Assign as owner',
       cancel: 'Cancel',
+      closeCalendar: 'Close calendar',
       copy: 'Copy',
       copyCard_title: 'Copy Card',
       createApiKey: 'Create API key',

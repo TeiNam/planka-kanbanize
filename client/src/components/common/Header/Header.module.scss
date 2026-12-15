@@ -39,6 +39,11 @@
     }
   }
 
+  // 오른쪽 아이콘(즐겨찾기·캘린더·알림·편집)은 메뉴 글자보다 크게 둔다
+  .itemHoverable > :global(.icon) {
+    font-size: 18px;
+  }
+
   .itemHoverable:hover {
     cursor: pointer;
     background: rgba(0, 0, 0, 0.32);
@@ -52,7 +57,7 @@
     color: #fff;
     flex: 0 0 auto;
     letter-spacing: 3.5px;
-    line-height: 50px;
+    line-height: 56px;
     padding: 0 16px;
     text-transform: uppercase;
 
@@ -68,7 +73,7 @@
     box-shadow: none;
     color: #fff;
     flex: 1 1 auto;
-    height: 50px;
+    height: 56px;
     margin: 0;
     width: 100%;
   }
@@ -81,12 +86,12 @@
     font-size: 14px;
     font-weight: bold;
     height: 16px;
-    left: 22px;
+    left: 26px;
     line-height: 16px;
     min-width: 16px;
     position: absolute;
     text-align: center;
-    top: 8px;
+    top: 10px;
   }
 
   .title {
