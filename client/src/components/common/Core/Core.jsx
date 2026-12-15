@@ -3,7 +3,7 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { useTranslation, Trans } from 'react-i18next';
 import { Loader } from 'semantic-ui-react';
@@ -37,7 +37,7 @@ const Core = React.memo(() => {
 
   const [t] = useTranslation();
 
-  const defaultTitleRef = useRef(document.title);
+  const instanceName = useSelector(selectors.selectInstanceName);
 
   const handleRefreshPageClick = useCallback(() => {
     window.location.reload(true);
@@ -53,8 +53,8 @@ const Core = React.memo(() => {
       titleParts.push(project.name);
     }
 
-    document.title = titleParts.length === 0 ? defaultTitleRef.current : titleParts.join(' | ');
-  }, [project, board]);
+    document.title = titleParts.length === 0 ? instanceName : titleParts.join(' | ');
+  }, [project, board, instanceName]);
 
   let modalNode = null;
   if (modal) {

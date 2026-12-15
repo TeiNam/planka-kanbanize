@@ -71,7 +71,7 @@ const UserActionsStep = React.memo(({ onClose }) => {
         <Menu secondary vertical className={styles.menu}>
           <Menu.Item className={styles.menuItem} onClick={handleSettingsClick}>
             <Icon name="user circle" className={styles.menuItemIcon} />
-            {t('common.settings', {
+            {t('common.mySettings', {
               context: 'title',
             })}
           </Menu.Item>
@@ -79,7 +79,7 @@ const UserActionsStep = React.memo(({ onClose }) => {
             <>
               <Menu.Item className={styles.menuItem} onClick={handleAdministrationClick}>
                 <Icon name="setting" className={styles.menuItemIcon} />
-                {t('common.administration', {
+                {t('common.serverAdministration', {
                   context: 'title',
                 })}
               </Menu.Item>

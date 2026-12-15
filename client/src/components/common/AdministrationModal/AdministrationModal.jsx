@@ -13,6 +13,7 @@ import selectors from '../../../selectors';
 import entryActions from '../../../entry-actions';
 import { useClosableModal } from '../../../hooks';
 import UsersPane from './UsersPane';
+import GeneralPane from './GeneralPane';
 import SmtpPane from './SmtpPane';
 import GithubPane from './GithubPane';
 import WebhooksPane from './WebhooksPane';
@@ -57,6 +58,12 @@ const AdministrationModal = React.memo(() => {
       context: 'title',
     }),
     render: () => <GithubPane />,
+  });
+  panes.push({
+    menuItem: t('common.general', {
+      context: 'title',
+    }),
+    render: () => <GeneralPane />,
   });
   panes.push({
     menuItem: t('common.webhooks', {

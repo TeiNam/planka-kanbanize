@@ -11,6 +11,9 @@ module.exports = {
       type: 'ref',
       required: true,
     },
+    config: {
+      type: 'ref',
+    },
     oidc: {
       type: 'ref',
     },
@@ -24,6 +27,8 @@ module.exports = {
 
   fn(inputs) {
     const data = {
+      // 로그인 화면도 쓰는 공개 값
+      instanceName: inputs.config ? inputs.config.instanceName : null,
       oidc: inputs.oidc,
       termsLanguages: sails.hooks.terms.getLanguages(),
       version: sails.config.custom.version,

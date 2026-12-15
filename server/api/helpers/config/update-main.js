@@ -70,9 +70,11 @@ module.exports = {
 
     await Config.qm.updateOneMain(values);
 
+    const isInstanceNameChanged = otherValues.instanceName !== undefined;
+
     const [configRelatedUserIds, allUserIds] = await Promise.all([
       sails.helpers.users.getAllActiveIds(User.Roles.ADMIN),
-      isGithubSyncTokenChanged
+      isGithubSyncTokenChanged || isInstanceNameChanged
         ? sails.helpers.users.getAllActiveIds(Object.values(User.Roles))
         : [],
     ]);
@@ -94,11 +96,17 @@ module.exports = {
     });
 
     // 바꾼 토큰은 재시작 없이 바로 쓴다. 바꿀 때마다 지금 켜짐·꺼짐을 모든 사용자 화면(카드의 이슈 표시·보드 연결)에 알린다.
+    // 표시 이름도 모든 사용자 화면(로고·탭 제목)에 바로 알린다. 바뀐 것만 보낸다.
+    const bootstrapChanges = {
+      ...(isGithubSyncTokenChanged && {
+        isGithubSyncEnabled: presentedConfig.isGithubSyncTokenSet,
+      }),
+      ...(isInstanceNameChanged && { instanceName: config.instanceName }),
+    };
+
     allUserIds.forEach((userId) => {
       sails.sockets.broadcast(`user:${userId}`, 'bootstrapUpdate', {
-        item: {
-          isGithubSyncEnabled: presentedConfig.isGithubSyncTokenSet,
-        },
+        item: bootstrapChanges,
       });
     });
 

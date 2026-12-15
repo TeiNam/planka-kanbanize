@@ -27,6 +27,7 @@ const POPUP_PROPS = {
 
 const Header = React.memo(() => {
   const user = useSelector(selectors.selectCurrentUser);
+  const instanceName = useSelector(selectors.selectInstanceName);
   const project = useSelector(selectors.selectCurrentProject);
   const board = useSelector(selectors.selectCurrentBoard);
   const notificationIds = useSelector(selectors.selectNotificationIdsForCurrentUser);
@@ -98,7 +99,7 @@ const Header = React.memo(() => {
     <div className={styles.wrapper}>
       {!project && (
         <Link to={Paths.ROOT} className={classNames(styles.logo, styles.title)}>
-          PLANKA
+          {instanceName}
         </Link>
       )}
       <Menu inverted size="large" className={styles.menu}>

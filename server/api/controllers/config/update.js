@@ -19,6 +19,12 @@
  *           schema:
  *             type: object
  *             properties:
+ *               instanceName:
+ *                 type: string
+ *                 maxLength: 32
+ *                 nullable: true
+ *                 description: Name shown in the top-left logo, on the login screen and in the browser tab. Surrounding spaces are trimmed; null or blank clears it (PLANKA is shown)
+ *                 example: My Team
  *               smtpHost:
  *                 type: string
  *                 maxLength: 256
@@ -112,6 +118,11 @@ const Errors = {
 
 module.exports = {
   inputs: {
+    instanceName: {
+      type: 'string',
+      maxLength: 32,
+      allowNull: true,
+    },
     smtpHost: {
       type: 'string',
       isNotEmptyString: true,
@@ -202,7 +213,8 @@ module.exports = {
       }
     }
 
-    const values = _.pick(inputs, [
+    const pickedValues = _.pick(inputs, [
+      'instanceName',
       'smtpHost',
       'smtpPort',
       'smtpName',
@@ -213,6 +225,11 @@ module.exports = {
       'smtpFrom',
       'githubSyncToken',
     ]);
+
+    // 공백만 넣은 이름은 지운 것으로 본다
+    const values = _.isString(pickedValues.instanceName)
+      ? { ...pickedValues, instanceName: pickedValues.instanceName.trim() || null }
+      : pickedValues;
 
     const config = await sails.helpers.config.updateMain
       .with({

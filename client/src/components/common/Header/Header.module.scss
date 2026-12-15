@@ -55,10 +55,16 @@
 
   .logo {
     color: #fff;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     letter-spacing: 3.5px;
     line-height: 56px;
+    // 관리자가 정한 긴 이름이 좁은 화면에서 오른쪽 메뉴를 밀어내지 않게 줄여 말줄임한다
+    max-width: 50%;
+    min-width: 0;
+    overflow: hidden;
     padding: 0 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     text-transform: uppercase;
 
     &:before {
