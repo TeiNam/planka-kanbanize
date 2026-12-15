@@ -105,7 +105,9 @@ export default {
       byDefault: '기본값',
       byDueDate: '마감일순',
       calendar: '캘린더',
+      calendarBoardCount_other: '보드 {{count}}개',
       calendarInformationUnavailable: '마감일과 일정을 불러오지 못했습니다.',
+      calendarProjectCount_other: '프로젝트 {{count}}개',
       canBeInvitedToWorkInBoards: '보드에서 작업하도록 초대받을 수 있음.',
       canComment: '댓글 작성 가능',
       canCreateOwnProjectsAndBeInvitedToWorkInOthers:
@@ -222,6 +224,7 @@ export default {
       fullKeyIsHiddenForSecurityReasons:
         '보안상의 이유로 전체 키가 숨겨져 있습니다. 새 키를 만들려면 재생성하십시오.',
       general: '일반',
+      globalCalendar: '전체 캘린더',
       github_title: 'GitHub',
       githubConfirmPublic:
         '공개 저장소라면 이 보드의 카드 제목과 설명이 누구에게나 공개되는 데 동의합니다',
@@ -385,6 +388,8 @@ export default {
         '팁: Ctrl-V (Mac에서는 Cmd-V)를 눌러 클립보드에서 첨부 파일을 추가하세요.',
       private: '비공개',
       project: '프로젝트',
+      projectCalendar: '프로젝트 캘린더',
+      projectCalendarTitle: '{{project}} 캘린더',
       projectNotFound_title: '프로젝트를 찾을 수 없음',
       projectOwner: '프로젝트 소유자',
       pullCriteria: 'Pull 기준',
@@ -546,6 +551,7 @@ export default {
       archiveCards_title: '카드들 보관',
       assignAsOwner: '소유자로 지정',
       cancel: '취소',
+      closeCalendar: '캘린더 닫기',
       copy: '복사',
       copyCard_title: '카드 복사',
       createApiKey: 'API 키 생성',

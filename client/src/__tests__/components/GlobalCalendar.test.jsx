@@ -9,6 +9,8 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 import entryActions from '../../entry-actions';
+import Paths from '../../constants/Paths';
+import { push } from '../../lib/redux-router';
 import { CalendarEventKinds } from '../../constants/Enums';
 import GlobalCalendar from '../../components/calendar/GlobalCalendar';
 
@@ -21,8 +23,13 @@ jest.mock('react-redux', () => ({
 }));
 
 jest.mock('react-i18next', () => ({
+  // 보간 값은 키 뒤에 ':' 로 붙여 어떤 값이 넘어갔는지 보이게 한다.
   useTranslation: () => [
-    (key, options) => (options && options.defaultValue) || key,
+    (key, options = {}) => {
+      const { defaultValue, ...values } = options;
+
+      return defaultValue || [key, ...Object.values(values)].join(':');
+    },
     { language: 'en' },
   ],
 }));
@@ -177,5 +184,21 @@ describe('GlobalCalendar', () => {
     renderCalendar();
 
     expect(screen.getByText('15').parentElement.getAttribute('role')).toBeNull();
+  });
+
+  it('전체 캘린더라는 제목과 고른 프로젝트 수를 보인다', () => {
+    renderCalendar();
+
+    expect(screen.getByRole('heading', { level: 1, name: /common\.globalCalendar/ })).toBeTruthy();
+    expect(screen.getByText('common.calendarProjectCount:2')).toBeTruthy();
+  });
+
+  it('주소로 바로 들어와 닫으면 홈으로 간다', () => {
+    window.history.replaceState(null, '');
+    renderCalendar();
+
+    fireEvent.click(screen.getByRole('button', { name: 'action.closeCalendar' }));
+
+    expect(mockDispatch).toHaveBeenCalledWith(push(Paths.ROOT));
   });
 });

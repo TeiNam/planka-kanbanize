@@ -81,7 +81,7 @@ const Boards = React.memo(() => {
             >
               <span className={itemStyles.name}>
                 <Icon name="calendar alternate outline" />
-                {t('common.calendar')}
+                {t('common.projectCalendar')}
               </span>
             </Link>
           </div>

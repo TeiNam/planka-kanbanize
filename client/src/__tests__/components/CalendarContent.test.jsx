@@ -8,13 +8,15 @@ import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 
 import api from '../../api';
+import { back, push } from '../../lib/redux-router';
 import CalendarContent from '../../components/calendar/CalendarContent';
 
 let mockState;
+const mockDispatch = jest.fn();
 
 jest.mock('react-redux', () => ({
   useSelector: (selector) => selector(mockState),
-  useDispatch: () => jest.fn(),
+  useDispatch: () => mockDispatch,
 }));
 
 jest.mock('react-i18next', () => ({
@@ -121,5 +123,45 @@ describe('CalendarContent', () => {
 
     expect(api.fetchHolidays).toHaveBeenCalledTimes(1);
     expect(api.fetchHolidays.mock.calls[0][0]).toEqual({ year: 2026, month: 12 });
+  });
+
+  describe('제목 줄과 닫기', () => {
+    beforeEach(() => {
+      mockDispatch.mockClear();
+      window.history.replaceState(null, '');
+    });
+
+    it('제목을 받으면 어느 캘린더인지 제목과 범위 요약을 보인다', () => {
+      renderContent({ title: 'Global calendar', summary: '3 projects', closePath: '/' });
+
+      expect(screen.getByRole('heading', { level: 1, name: /Global calendar/ })).toBeTruthy();
+      expect(screen.getByText('3 projects')).toBeTruthy();
+    });
+
+    it('제목이 없으면(보드 캘린더) 제목 줄도 닫기 버튼도 없다', () => {
+      renderContent();
+
+      expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'action.closeCalendar' })).toBeNull();
+    });
+
+    it('앱 안에서 들어왔으면 닫기는 직전 화면으로 돌아간다', () => {
+      // history v5 가 앱 안에서 쌓은 위치 번호(idx)를 남긴다 — 0 보다 크면 돌아갈 앱 화면이 있다.
+      window.history.replaceState({ idx: 2 }, '');
+      renderContent({ title: 'Global calendar', closePath: '/fallback' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'action.closeCalendar' }));
+
+      expect(mockDispatch).toHaveBeenCalledWith(back());
+    });
+
+    it('주소로 바로 들어왔으면 닫기는 정해 둔 화면으로 간다', () => {
+      window.history.replaceState({ idx: 0 }, '');
+      renderContent({ title: 'Global calendar', closePath: '/fallback' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'action.closeCalendar' }));
+
+      expect(mockDispatch).toHaveBeenCalledWith(push('/fallback'));
+    });
   });
 });

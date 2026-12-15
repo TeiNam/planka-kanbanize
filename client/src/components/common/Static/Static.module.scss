@@ -37,28 +37,28 @@
 
   .wrapper {
     height: 100%;
-    margin-top: 116px;
+    margin-top: 122px;
   }
 
   // --board-offset-top: 고정 헤더 아래 보드 영역 시작점. 화면을 꽉 채우는 뷰(캘린더)가 높이 계산에 쓴다.
   .wrapperBoard {
-    --board-offset-top: 174px;
+    --board-offset-top: 180px;
     margin-top: var(--board-offset-top);
   }
 
   .wrapperBoardWithFavorites {
-    --board-offset-top: 264px;
+    --board-offset-top: 270px;
     margin-top: var(--board-offset-top);
   }
 
   // 전체 캘린더 — 머리말 아래(홈 동작 줄 없음)에 종이 둘레와 같은 20px 를 띄운다.
   .wrapperCalendar {
-    --board-offset-top: 70px;
+    --board-offset-top: 76px;
     margin-top: var(--board-offset-top);
   }
 
   .wrapperCalendarWithFavorites {
-    --board-offset-top: 160px;
+    --board-offset-top: 166px;
     margin-top: var(--board-offset-top);
   }
 
@@ -72,12 +72,12 @@
 
   // 보드 없는 프로젝트 화면(프로젝트 캘린더 포함) — 보드 탭 줄까지가 고정 헤더다.
   .wrapperProject {
-    --board-offset-top: 98px;
+    --board-offset-top: 104px;
     margin-top: var(--board-offset-top);
   }
 
   .wrapperProjectWithFavorites {
-    --board-offset-top: 188px;
+    --board-offset-top: 194px;
     margin-top: var(--board-offset-top);
   }
 
@@ -90,6 +90,6 @@
   }
 
   .wrapperWithFavorites {
-    margin-top: 206px;
+    margin-top: 212px;
   }
 }
