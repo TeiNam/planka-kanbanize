@@ -77,14 +77,24 @@ module.exports = {
       await ProjectGithubSyncToken.qm.deleteOneByProjectId(project.id);
     }
 
-    const isGithubSyncTokenSet = !!token;
+    // GitHub 확인 동안 다른 PUT·DELETE 가 끝났을 수 있어, 쥐고 있던 프로젝트 대신 지금 행과 프로젝트를 다시 읽는다
+    const [storedToken, currentProject] = await Promise.all([
+      ProjectGithubSyncToken.qm.getOneByProjectId(project.id),
+      Project.qm.getOneById(project.id),
+    ]);
 
-    if (project.isGithubSyncTokenSet === isGithubSyncTokenSet) {
+    if (!currentProject) {
       return project;
     }
 
+    const isGithubSyncTokenSet = !!storedToken;
+
+    if (currentProject.isGithubSyncTokenSet === isGithubSyncTokenSet) {
+      return currentProject;
+    }
+
     return sails.helpers.projects.updateOne.with({
-      record: project,
+      record: currentProject,
       values: { isGithubSyncTokenSet },
       actorUser: inputs.actorUser,
       request: inputs.request,

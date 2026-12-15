@@ -257,7 +257,7 @@ export default {
       githubSyncErrorRepositoryReplaced:
         'Sync is paused because a different repository now uses the linked name. Check the repository and link again.',
       githubSyncErrorUnauthorized:
-        'Sync is paused because GitHub rejected the token. An administrator must replace it in the GitHub tab of Administration (or GITHUB_SYNC_TOKEN on the server if it is set there).',
+        'Sync is paused because GitHub rejected the token. A project manager must replace it in Project settings > GitHub.',
       githubSyncNotConfigured:
         'This project has no GitHub token. Add one in Project settings → GitHub.',
       githubSyncPending: 'Waiting to apply GitHub state',

@@ -285,7 +285,7 @@ export const registerTools = (server, { client, catalog, sleep, now = Date.now, 
           return {
             card: presentCard(card),
             githubIssue: null,
-            note: `GitHub sync is paused for this board (githubSyncError: ${board.githubSyncError}), so this card has no GitHub issue yet. A Planka admin must resolve the error (see planka_get_board).`,
+            note: `GitHub sync is paused for this board (githubSyncError: ${board.githubSyncError}), so this card has no GitHub issue yet. A Planka project manager must resolve the error, e.g. replace a rejected token in Project settings > GitHub (see planka_get_board).`,
           };
         }
 

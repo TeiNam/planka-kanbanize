@@ -26,7 +26,7 @@ export default (state = initialState, { type, payload }) => {
     case ActionTypes.MODAL_CLOSE:
       return initialState;
     // 지금 기다리는 요청의 결과만 받는다. 창을 닫았거나(처음 상태) 그 뒤 다시 보낸 요청이 있으면 늦게 온 앞 요청의
-    // 결과는 버린다(설정 자체는 core 리듀서가 성공 응답으로 바꾼다)
+    // 결과는 버린다(설정 자체는 Project 모델이 성공 응답으로 바꾼다)
     case ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__SUCCESS:
       return payload.requestId === state.requestId ? initialState : state;
     case ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__FAILURE:

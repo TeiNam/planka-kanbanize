@@ -254,7 +254,7 @@ export default {
       githubSyncErrorRepositoryReplaced:
         '연결한 저장소가 아닌 다른 저장소가 같은 이름을 쓰고 있어 동기화를 멈췄습니다. 저장소를 확인하고 다시 연결하세요.',
       githubSyncErrorUnauthorized:
-        'GitHub 토큰이 거절되어 동기화를 멈췄습니다. 관리자가 관리 화면의 GitHub 탭에서 토큰을 바꿔야 합니다(환경변수로 정했다면 서버의 GITHUB_SYNC_TOKEN).',
+        'GitHub 토큰이 거절되어 동기화를 멈췄습니다. 프로젝트 매니저가 프로젝트 설정 → GitHub에서 토큰을 바꿔야 합니다.',
       githubSyncNotConfigured:
         '이 프로젝트에 GitHub 토큰이 없습니다. 프로젝트 설정 → GitHub에서 넣어 주세요.',
       githubSyncPending: 'GitHub 상태 반영 대기 중',

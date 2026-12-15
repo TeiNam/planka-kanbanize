@@ -230,6 +230,25 @@ describe('controllers/projects github sync token', () => {
     ).to.equal(OTHER_TOKEN);
   });
 
+  it('GitHub 확인 동안 다른 요청이 표시를 바꿨어도 저장 뒤 표시는 실제 토큰 행과 같다', async () => {
+    // PUT 이 GitHub 확인을 기다리는 사이 DELETE 가 끝나 DB 표시는 false 인데, PUT 이 쥔 프로젝트는 true 인 상황
+    const staleProject = {
+      ...(await Project.qm.getOneById(fixture.project.id)),
+      isGithubSyncTokenSet: true,
+    };
+
+    const saved = await sails.helpers.projects.updateGithubSyncToken.with({
+      project: staleProject,
+      token: TOKEN,
+      actorUser: manager.user,
+    });
+    const reloaded = await Project.qm.getOneById(fixture.project.id);
+
+    expect(await readStoredToken()).to.not.equal(null);
+    expect(reloaded.isGithubSyncTokenSet).to.equal(true);
+    expect(saved.isGithubSyncTokenSet).to.equal(true);
+  });
+
   it('서버 전체 GitHub 설정은 없다(bootstrap·config 에 GitHub 값이 없다)', async () => {
     const bootstrap = await get(manager, '/api/bootstrap');
 
