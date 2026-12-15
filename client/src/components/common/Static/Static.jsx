@@ -3,7 +3,7 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useRef } from 'react';
+import React, { lazy, Suspense, useRef } from 'react';
 import classNames from 'classnames';
 import { useSelector } from 'react-redux';
 import { useTranslation, Trans } from 'react-i18next';
@@ -20,8 +20,10 @@ import AddBoardStep from '../../boards/AddBoardStep';
 
 import styles from './Static.module.scss';
 
+const ProjectCalendar = lazy(() => import('../../calendar/ProjectCalendar'));
+
 const Static = React.memo(() => {
-  const { cardId, projectId } = useSelector(selectors.selectPath);
+  const { cardId, projectId, isCalendarView } = useSelector(selectors.selectPath);
   const board = useSelector(selectors.selectCurrentBoard);
   const isFetching = useSelector(selectors.selectIsContentFetching);
   const isFavoritesActive = useSelector(selectors.selectIsFavoritesActiveForCurrentUser);
@@ -58,6 +60,17 @@ const Static = React.memo(() => {
   } else if (projectId === null) {
     wrapperClassNames = [isFavoritesActive && styles.wrapperWithFavorites, styles.wrapperFlex];
     contentNode = <GhostError message="common.projectNotFound" />;
+  } else if (isCalendarView) {
+    wrapperClassNames = [
+      isFavoritesActive ? styles.wrapperProjectWithFavorites : styles.wrapperProject,
+      styles.wrapperFlex,
+    ];
+
+    contentNode = (
+      <Suspense fallback={<Loader active inline="centered" />}>
+        <ProjectCalendar />
+      </Suspense>
+    );
   } else if (board === undefined) {
     wrapperClassNames = [
       isFavoritesActive ? styles.wrapperProjectWithFavorites : styles.wrapperProject,

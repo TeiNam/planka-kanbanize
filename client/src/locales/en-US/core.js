@@ -106,6 +106,7 @@ export default {
       byDefault: 'By default',
       byDueDate: 'By due date',
       calendar: 'Calendar',
+      calendarInformationUnavailable: 'Due dates and events could not be loaded.',
       canBeInvitedToWorkInBoards: 'Can be invited to work in boards.',
       canComment: 'Can comment',
       canCreateOwnProjectsAndBeInvitedToWorkInOthers:

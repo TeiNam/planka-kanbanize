@@ -59,12 +59,15 @@
     position: relative;
   }
 
+  // 보드 없는 프로젝트 화면(프로젝트 캘린더 포함) — 보드 탭 줄까지가 고정 헤더다.
   .wrapperProject {
-    margin-top: 98px;
+    --board-offset-top: 98px;
+    margin-top: var(--board-offset-top);
   }
 
   .wrapperProjectWithFavorites {
-    margin-top: 188px;
+    --board-offset-top: 188px;
+    margin-top: var(--board-offset-top);
   }
 
   .wrapperTransitioning {

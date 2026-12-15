@@ -33,8 +33,10 @@ const getYearMonthKey = (year, month) => `${year}-${month + 1}`;
 // 세 캘린더(보드·프로젝트·전체)가 함께 쓰는 달력 화면. 일정·마감일과 만들기 허용 여부는 props 로
 // 받는다. onVisibleRangeChange 는 처음 그릴 때와 달이 바뀔 때(그리고 콜백이 바뀔 때) 보이는
 // 그리드의 앞뒤 하루를 넓힌 기간을 알린다 — 부모는 useCallback 으로 넘겨야 한다.
+// children(필터 칩 등)은 툴바 아래에 놓고, warning 은 공휴일 경고와 같은 모양의 막지 않는 경고다.
+// 둘 다 종이 안에 두어야 화면 높이에 맞춘 그리드가 넘치지 않는다.
 const CalendarContent = React.memo(
-  ({ calendarEvents, dueDateCards, canCreateEvent, onVisibleRangeChange }) => {
+  ({ calendarEvents, dueDateCards, canCreateEvent, warning, onVisibleRangeChange, children }) => {
     const [t, { language }] = useTranslation();
 
     const dispatch = useDispatch();
@@ -178,6 +180,10 @@ const CalendarContent = React.memo(
           onToday={handleToday}
         />
 
+        {children}
+
+        {warning && <Message warning className={styles.holidayNotice} content={warning} />}
+
         {holidayError && (
           <Message
             warning
@@ -208,12 +214,16 @@ CalendarContent.propTypes = {
   dueDateCards: PropTypes.array.isRequired,
   /* eslint-enable react/forbid-prop-types */
   canCreateEvent: PropTypes.bool,
+  warning: PropTypes.string,
   onVisibleRangeChange: PropTypes.func,
+  children: PropTypes.node,
 };
 
 CalendarContent.defaultProps = {
   canCreateEvent: true,
+  warning: undefined,
   onVisibleRangeChange: undefined,
+  children: null,
 };
 
 export default CalendarContent;

@@ -105,6 +105,7 @@ export default {
       byDefault: '기본값',
       byDueDate: '마감일순',
       calendar: '캘린더',
+      calendarInformationUnavailable: '마감일과 일정을 불러오지 못했습니다.',
       canBeInvitedToWorkInBoards: '보드에서 작업하도록 초대받을 수 있음.',
       canComment: '댓글 작성 가능',
       canCreateOwnProjectsAndBeInvitedToWorkInOthers:
