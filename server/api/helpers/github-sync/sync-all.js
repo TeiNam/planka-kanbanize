@@ -17,15 +17,13 @@ module.exports = {
     isRunning = true;
 
     try {
-      // 관리 화면에서 바꾼 토큰도 다음 주기부터 쓴다
-      const token = await sails.helpers.githubSync.getToken();
-
-      if (!token) {
+      if (!(await sails.helpers.githubSync.getToken())) {
         return;
       }
 
+      // 요청마다 지금 토큰을 읽는다. 주기 도중 관리자가 바꾸면 남은 요청은 새 토큰으로 보내고, 지우면 보내지 않는다.
       const client = createGithubClient({
-        token,
+        getToken: () => sails.helpers.githubSync.getToken(),
         proxyUrl: sails.config.custom.outgoingProxy,
       });
       const boards = await Board.qm.getAllGithubLinked();
@@ -36,6 +34,12 @@ module.exports = {
           // eslint-disable-next-line no-await-in-loop
           await sails.helpers.githubSync.syncBoard.with({ board, client });
         } catch (error) {
+          // 토큰을 지웠으면 남은 보드도 보내지 못하니 이번 주기를 접는다(실패가 아니다)
+          if (error.isTokenRemoved) {
+            sails.log.info('[github-sync] 주기 도중 토큰이 지워져 남은 보드를 건너뜀');
+            return;
+          }
+
           sails.log.error(
             `[github-sync] 보드 ${board.id} (${board.githubRepository}) 동기화 실패: ${error.message}`,
           );

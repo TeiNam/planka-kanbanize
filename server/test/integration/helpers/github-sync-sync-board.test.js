@@ -5,7 +5,7 @@
 
 const { expect } = require('chai');
 
-const { GithubApiError } = require('../../../utils/github-client');
+const { GithubApiError, createTokenRemovedError } = require('../../../utils/github-client');
 const {
   SINCE_OVERLAP_MS,
   buildContentHash,
@@ -92,10 +92,12 @@ describe('helpers/github-sync/sync-board', () => {
       await createCard(fixture, fixture.task, { name: '둘째 카드' }),
     ];
     const { createIssue } = github;
+    // 첫 카드의 이슈를 만든 직후 관리자가 지운다
     github.createIssue = async (...args) => {
       github.createIssue = createIssue;
+      const issue = await createIssue(...args);
       sails.config.custom.githubSyncToken = undefined;
-      return createIssue(...args);
+      return issue;
     };
 
     const result = await syncBoard(fixture);
@@ -104,6 +106,35 @@ describe('helpers/github-sync/sync-board', () => {
     expect(result.isCompleted).to.equal(false);
     expect(github.methods().filter((method) => method === 'createIssue')).to.have.lengthOf(1);
     expect(synced.filter(({ githubIssue }) => !githubIssue)).to.have.lengthOf(1);
+    expect((await reloadBoard(fixture)).githubSyncedAt.getTime()).to.equal(syncedAt);
+  });
+
+  it('카드 작업이 토큰 지워짐으로 멈추면 남은 카드는 하지 않고, 실패로 남기지 않으며, 조회 시각도 넘기지 않는다', async () => {
+    const syncedAt = Date.now() - 10 * MINUTE_MS;
+    const fixture = await createFixture({ syncedAt });
+    await createCard(fixture, fixture.task, { name: '첫 카드' });
+    await createCard(fixture, fixture.task, { name: '둘째 카드' });
+    let attempts = 0;
+    // 지웠다가 곧바로 새 토큰을 넣은 경우: 이 요청만 지워진 때에 걸린다
+    github.createIssue = async () => {
+      attempts += 1;
+      throw createTokenRemovedError('POST', '/repos/o/r/issues');
+    };
+    const errors = [];
+    const { error: logError } = sails.log;
+    sails.log.error = (...args) => errors.push(args.join(' '));
+
+    let result;
+
+    try {
+      result = await syncBoard(fixture);
+    } finally {
+      sails.log.error = logError;
+    }
+
+    expect(result.isCompleted).to.equal(false);
+    expect(attempts).to.equal(1);
+    expect(errors).to.deep.equal([]);
     expect((await reloadBoard(fixture)).githubSyncedAt.getTime()).to.equal(syncedAt);
   });
 

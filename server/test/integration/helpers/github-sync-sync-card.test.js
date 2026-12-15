@@ -68,14 +68,16 @@ describe('helpers/github-sync/sync-card', () => {
       ...inputs,
     });
 
-  it('작업을 기다리는 사이 관리자가 토큰을 지웠으면 GitHub 에 쓰지 않는다(지운 뒤에는 보내지 않는다)', async () => {
+  it('작업을 기다리는 사이 관리자가 토큰을 지웠으면 GitHub 에 보내지 않고, 건너뛰지 않고 알린다(주기 작업이 조회 시각을 넘기지 않게)', async () => {
     const fixture = await createFixture();
     const card = await createCard(fixture, fixture.task);
     sails.config.custom.githubSyncToken = undefined;
 
-    await sync(fixture, card);
+    const error = await sync(fixture, card).catch((e) => e);
 
-    expect(github.writes()).to.deep.equal([]);
+    expect(error.isTokenRemoved).to.equal(true);
+    expect(github.calls).to.deep.equal([]);
+    expect((await Card.qm.getOneById(card.id)).githubIssue).to.not.exist;
   });
 
   // 사람이 옮긴 것처럼 리스트만 바꾼다(블로커 검사 없이)

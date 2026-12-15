@@ -67,7 +67,7 @@
  *               githubSyncToken:
  *                 type: string
  *                 nullable: true
- *                 description: GitHub token for issue sync (fine-grained PAT with Issues read/write and Metadata read). Checked with GitHub, then stored encrypted and never returned; null clears it. Rejected while GITHUB_SYNC_TOKEN is set, and in production while SECRET_KEY is the published example value
+ *                 description: GitHub token for issue sync (fine-grained PAT with Issues read/write and Metadata read). Checked with GitHub, then stored encrypted and never returned; null clears it (also while GITHUB_SYNC_TOKEN is set, so the stored value does not come back when the variable is removed). Setting it is rejected while GITHUB_SYNC_TOKEN is set, and in production while SECRET_KEY is the published example value
  *                 example: github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz
  *     responses:
  *       200:
@@ -82,7 +82,7 @@
  *                 item:
  *                   $ref: '#/components/schemas/Config'
  *       409:
- *         description: The GitHub sync token is set by the GITHUB_SYNC_TOKEN environment variable, or SECRET_KEY is the published example value in production (the stored token could be decrypted from a database backup)
+ *         description: A GitHub sync token was sent while the GITHUB_SYNC_TOKEN environment variable is set, or SECRET_KEY is the published example value in production (the stored token could be decrypted from a database backup)
  *       422:
  *         description: Invalid GitHub token, rejected by GitHub, or GitHub could not be reached to check it
  */
@@ -182,8 +182,9 @@ module.exports = {
     const { currentUser } = this.req;
 
     if (inputs.githubSyncToken !== undefined) {
-      // 환경변수로 정한 토큰은 화면에서 바꾸거나 지울 수 없다(바꾸려면 환경변수를 고친다)
-      if (sails.config.custom.githubSyncToken) {
+      // 환경변수로 정한 토큰은 화면에서 바꿀 수 없다(바꾸려면 환경변수를 고친다). 화면에서 저장해 둔 값은 지울 수 있다
+      // (남겨 두면 환경변수를 뺐을 때 그 값이 되살아난다).
+      if (inputs.githubSyncToken !== null && sails.config.custom.githubSyncToken) {
         throw Errors.GITHUB_SYNC_TOKEN_FROM_ENVIRONMENT;
       }
 

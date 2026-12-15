@@ -61,4 +61,21 @@ describe('helpers/github-sync/get-token', () => {
     expect(warnings[0]).to.not.include(TOKEN);
     expect(warnings[0]).to.not.include((await Config.qm.getOneMain()).githubSyncToken);
   });
+
+  it('풀 수 없는 같은 값은 한 번만 경고한다(페이지 로드·카드 변경마다 쌓이지 않게)', async () => {
+    await storeToken(TOKEN, 'other-secret');
+    const warnings = [];
+    const { warn } = sails.log;
+    sails.log.warn = (...args) => warnings.push(args.join(' '));
+
+    try {
+      await sails.helpers.githubSync.getToken();
+      await sails.helpers.githubSync.getToken();
+      await sails.helpers.githubSync.getToken();
+    } finally {
+      sails.log.warn = warn;
+    }
+
+    expect(warnings).to.have.lengthOf(1);
+  });
 });

@@ -637,6 +637,9 @@ describe('registerTools', () => {
       ...(await callWrites({})),
       ...(await callWrites({ item: {} })),
       ...(await callWrites({ item: { id: ' ' } })),
+      // Planka id 는 숫자 문자열이다. 문자열이 아닌 값(false·0)도 id 가 없는 것으로 본다
+      ...(await callWrites({ item: { id: false } })),
+      ...(await callWrites({ item: { id: 0 } })),
     ];
 
     results.forEach(({ isError, text }) => {

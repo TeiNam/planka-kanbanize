@@ -263,7 +263,11 @@ export default {
       githubSyncTokenNotSet: 'No token is set. GitHub sync stays off until you add one.',
       githubSyncTokenRejected: 'GitHub rejected the token. Check the token and its permissions',
       githubSyncTokenSet: 'A token is set. Enter a new one to replace it.',
+      githubSyncTokenStoredUnderEnvironment:
+        'A token saved here is also stored. It is used if the environment variable is removed, so remove it if you no longer need it.',
       githubSyncTokenUnchecked: 'Could not reach GitHub to check the token. Try again later',
+      githubSyncTokenUndecryptable:
+        'The stored token cannot be decrypted, so GitHub sync is off. SECRET_KEY may have changed. Enter a new token or remove it.',
       gradients: 'Gradients',
       grid: 'Grid',
       hideCompletedTasks: 'Hide completed tasks',

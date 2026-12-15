@@ -50,12 +50,42 @@ const GithubPane = React.memo(() => {
     dispatch(entryActions.updateGithubSyncToken(null));
   }, [dispatch]);
 
+  const errorMessage = error && <Message error visible content={t(getErrorKey(error))} />;
+
+  // 저장해 둔 값은 환경변수가 이기거나 풀 수 없어도 지울 수 있다
+  const removeButton = config.isGithubSyncTokenStored && (
+    <Button
+      negative
+      type="button"
+      disabled={isSubmitting}
+      content={t('action.githubRemoveSyncToken')}
+      onClick={handleRemove}
+    />
+  );
+
   if (config.isGithubSyncTokenFromEnvironment) {
     return (
       <Tab.Pane attached={false} className={styles.wrapper}>
         <Message info visible content={t('common.githubSyncTokenFromEnvironment')} />
+        {config.isGithubSyncTokenStored && (
+          <>
+            <p className={styles.description}>
+              {t('common.githubSyncTokenStoredUnderEnvironment')}
+            </p>
+            {errorMessage}
+            <div className={styles.controls}>{removeButton}</div>
+          </>
+        )}
       </Tab.Pane>
     );
+  }
+
+  let statusKey = 'common.githubSyncTokenNotSet';
+
+  if (config.isGithubSyncTokenSet) {
+    statusKey = 'common.githubSyncTokenSet';
+  } else if (config.isGithubSyncTokenStored) {
+    statusKey = 'common.githubSyncTokenUndecryptable';
   }
 
   return (
@@ -63,13 +93,7 @@ const GithubPane = React.memo(() => {
       <Form onSubmit={handleSubmit}>
         <p className={styles.description}>{t('common.githubSyncTokenDescription')}</p>
         <div className={styles.text}>{t('common.githubSyncToken')}</div>
-        <div className={styles.status}>
-          {t(
-            config.isGithubSyncTokenSet
-              ? 'common.githubSyncTokenSet'
-              : 'common.githubSyncTokenNotSet',
-          )}
-        </div>
+        <div className={styles.status}>{t(statusKey)}</div>
         {/* 저장된 비밀번호를 자동으로 채워 GitHub 로 보내지 않게 new-password 로 둔다 */}
         <Input.Password
           fluid
@@ -80,7 +104,7 @@ const GithubPane = React.memo(() => {
           className={styles.field}
           onChange={handleTokenChange}
         />
-        {error && <Message error visible content={t(getErrorKey(error))} />}
+        {errorMessage}
         <div className={styles.controls}>
           <Button
             positive
@@ -88,15 +112,7 @@ const GithubPane = React.memo(() => {
             disabled={!cleanToken || isSubmitting}
             content={t('action.save')}
           />
-          {config.isGithubSyncTokenSet && (
-            <Button
-              negative
-              type="button"
-              disabled={isSubmitting}
-              content={t('action.githubRemoveSyncToken')}
-              onClick={handleRemove}
-            />
-          )}
+          {removeButton}
         </div>
       </Form>
     </Tab.Pane>

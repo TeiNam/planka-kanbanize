@@ -24,6 +24,11 @@ module.exports.bootstrap = async () => {
 
   sails.log.info('[cron] 일별 스냅샷 스케줄러 등록 완료 (매일 00:00, 서버 로컬 타임존)');
 
+  // 테스트에서는 등록하지 않는다(5분 경계에 걸리면 테스트가 넣은 토큰으로 실제 GitHub 를 부르고 테스트 보드를 바꾼다)
+  if (sails.config.environment === 'test') {
+    return;
+  }
+
   // 5분마다 연결된 보드를 GitHub 저장소와 맞춘다. 토큰(환경변수 GITHUB_SYNC_TOKEN 또는 관리 화면에서 넣은 값)이 없으면 아무것도 하지 않는다.
   cron.schedule('*/5 * * * *', async () => {
     try {

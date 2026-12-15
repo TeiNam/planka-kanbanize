@@ -69,6 +69,10 @@
  *           type: boolean
  *           description: Whether the GitHub sync token comes from the GITHUB_SYNC_TOKEN environment variable (then it cannot be changed here)
  *           example: false
+ *         isGithubSyncTokenStored:
+ *           type: boolean
+ *           description: Whether a GitHub sync token is saved (encrypted) in the database, even if the environment variable wins or it can no longer be decrypted, so it can be removed
+ *           example: true
  *         createdAt:
  *           type: string
  *           format: date-time

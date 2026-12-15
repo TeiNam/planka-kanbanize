@@ -261,8 +261,12 @@ export default {
       githubSyncTokenNotSet: '토큰이 없습니다. 넣기 전까지 GitHub 동기화는 꺼져 있습니다.',
       githubSyncTokenRejected: 'GitHub가 토큰을 거절했습니다. 토큰과 권한을 확인하세요',
       githubSyncTokenSet: '토큰이 설정되어 있습니다. 새 토큰을 넣으면 바뀝니다.',
+      githubSyncTokenStoredUnderEnvironment:
+        '여기서 저장해 둔 토큰도 있습니다. 환경변수를 빼면 그 토큰을 쓰니, 쓰지 않을 거면 지우세요.',
       githubSyncTokenUnchecked:
         'GitHub에 연결하지 못해 토큰을 확인하지 못했습니다. 잠시 뒤 다시 시도하세요',
+      githubSyncTokenUndecryptable:
+        '저장된 토큰을 풀 수 없어 GitHub 동기화가 꺼져 있습니다. SECRET_KEY가 바뀌었을 수 있습니다. 새 토큰을 넣거나 지우세요.',
       gradients: '그라데이션',
       grid: '격자',
       hideCompletedTasks: '완료된 작업 숨기기',

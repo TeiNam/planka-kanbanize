@@ -39,4 +39,18 @@ describe('githubSyncTokenForm 리듀서', () => {
     ).toEqual(INITIAL);
     expect(reducer(failed, { type: ActionTypes.MODAL_CLOSE, payload: {} })).toEqual(INITIAL);
   });
+
+  it('창을 닫은 뒤 늦게 온 실패는 다음에 열 때 남기지 않는다', () => {
+    const closed = reducer(
+      { isSubmitting: true, error: null },
+      { type: ActionTypes.MODAL_CLOSE, payload: {} },
+    );
+
+    const state = reducer(closed, {
+      type: ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__FAILURE,
+      payload: { error: { message: 'GitHub token rejected' } },
+    });
+
+    expect(state).toEqual(INITIAL);
+  });
 });

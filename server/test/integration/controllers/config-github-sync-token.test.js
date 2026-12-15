@@ -90,6 +90,7 @@ describe('controllers/config github sync token', () => {
     expect(response.body.item).to.include({
       isGithubSyncTokenSet: true,
       isGithubSyncTokenFromEnvironment: false,
+      isGithubSyncTokenStored: true,
     });
     expect(response.body.item).to.not.have.property('githubSyncToken');
     expect(JSON.stringify(response.body)).to.not.include(TOKEN);
@@ -166,23 +167,47 @@ describe('controllers/config github sync token', () => {
     expect(await readStoredToken()).to.equal(null);
   });
 
-  it('환경변수로 토큰을 정했으면 화면에서 바꾸거나 지우지 못하고, 환경변수 값도 보이지 않는다', async () => {
+  it('환경변수로 토큰을 정했으면 화면에서 바꾸지 못하고, 환경변수 값도 보이지 않는다', async () => {
     sails.config.custom.githubSyncToken = ENV_TOKEN;
 
     const replaced = await patchConfig(admin, { githubSyncToken: TOKEN });
-    const cleared = await patchConfig(admin, { githubSyncToken: null });
     const shown = await getConfig(admin);
 
     expect(replaced.status).to.equal(409);
     expect(replaced.body.message).to.equal('GitHub token set by environment');
-    expect(cleared.status).to.equal(409);
     expect(githubCalls).to.deep.equal([]);
     expect(await readStoredToken()).to.equal(null);
     expect(shown.body.item).to.include({
       isGithubSyncTokenSet: true,
       isGithubSyncTokenFromEnvironment: true,
+      isGithubSyncTokenStored: false,
     });
     expect(JSON.stringify(shown.body)).to.not.include(ENV_TOKEN);
+  });
+
+  it('환경변수가 있어도 화면에서 저장해 둔 토큰은 있다고 알리고 지울 수 있다(환경변수를 빼면 되살아나지 않게)', async () => {
+    await Config.qm.updateOneMain({
+      githubSyncToken: encrypt(TOKEN, sails.config.session.secret),
+    });
+    sails.config.custom.githubSyncToken = ENV_TOKEN;
+
+    const shown = await getConfig(admin);
+    const cleared = await patchConfig(admin, { githubSyncToken: null });
+
+    expect(shown.body.item).to.include({
+      isGithubSyncTokenSet: true,
+      isGithubSyncTokenFromEnvironment: true,
+      isGithubSyncTokenStored: true,
+    });
+    expect(cleared.status).to.equal(200);
+    expect(cleared.body.item).to.include({
+      isGithubSyncTokenSet: true,
+      isGithubSyncTokenFromEnvironment: true,
+      isGithubSyncTokenStored: false,
+    });
+    expect(await readStoredToken()).to.equal(null);
+    expect(githubCalls).to.deep.equal([]);
+    expect(JSON.stringify([shown.body, cleared.body])).to.not.include(ENV_TOKEN);
   });
 
   it('지우면(null) GitHub 를 부르지 않고 지운다', async () => {
@@ -193,17 +218,23 @@ describe('controllers/config github sync token', () => {
     const response = await patchConfig(admin, { githubSyncToken: null });
 
     expect(response.status).to.equal(200);
-    expect(response.body.item).to.include({ isGithubSyncTokenSet: false });
+    expect(response.body.item).to.include({
+      isGithubSyncTokenSet: false,
+      isGithubSyncTokenStored: false,
+    });
     expect(await readStoredToken()).to.equal(null);
     expect(githubCalls).to.deep.equal([]);
   });
 
-  it('SECRET_KEY 가 바뀌어 풀 수 없는 토큰은 설정되지 않은 것으로 보인다(다시 넣게)', async () => {
+  it('SECRET_KEY 가 바뀌어 풀 수 없는 토큰은 설정되지 않은 것으로 보이되, 저장된 값이 있다고 알려 지울 수 있게 한다', async () => {
     await Config.qm.updateOneMain({ githubSyncToken: encrypt(TOKEN, 'other-secret') });
 
     const response = await getConfig(admin);
 
-    expect(response.body.item).to.include({ isGithubSyncTokenSet: false });
+    expect(response.body.item).to.include({
+      isGithubSyncTokenSet: false,
+      isGithubSyncTokenStored: true,
+    });
   });
 
   it('관리자가 아니면 토큰을 바꾸지 못한다', async () => {

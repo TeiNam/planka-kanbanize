@@ -23,6 +23,11 @@ export default (state = initialState, { type, payload }) => {
     case ActionTypes.MODAL_CLOSE:
       return initialState;
     case ActionTypes.GITHUB_SYNC_TOKEN_UPDATE__FAILURE:
+      // 창을 닫아(처음 상태로) 기다리지 않던 실패는 다음에 열 때 남기지 않는다
+      if (!state.isSubmitting) {
+        return state;
+      }
+
       return {
         isSubmitting: false,
         error: payload.error,

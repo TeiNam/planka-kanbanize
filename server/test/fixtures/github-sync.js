@@ -5,6 +5,8 @@
 
 const crypto = require('crypto');
 
+const { createTokenRemovedError } = require('../../utils/github-client');
+
 const HOUR_MS = 60 * 60 * 1000;
 
 const WRITE_METHODS = ['createIssue', 'updateIssue'];
@@ -19,6 +21,12 @@ const createFakeGithub = () => {
     return new Date(clock).toISOString();
   };
   const snapshot = (number) => ({ number, ...issues.get(number) });
+  // 주기 작업·카드 훅의 진짜 클라이언트처럼 요청마다 지금 토큰을 보고, 지워졌으면 보내지 않는다(기록도 하지 않는다)
+  const send = async (method) => {
+    if (!(await sails.helpers.githubSync.getToken())) {
+      throw createTokenRemovedError('FAKE', method);
+    }
+  };
 
   const github = {
     calls: [],
@@ -32,6 +40,7 @@ const createFakeGithub = () => {
     repository: { id: 1, full_name: 'o/r', private: true, archived: false, has_issues: true },
     repositoryError: null,
     async getRepository(repository) {
+      await send('getRepository');
       github.calls.push({ method: 'getRepository', repository });
 
       if (github.repositoryError) {
@@ -41,6 +50,7 @@ const createFakeGithub = () => {
       return github.repository;
     },
     async createIssue(repository, { title, body }) {
+      await send('createIssue');
       github.calls.push({ method: 'createIssue', repository, title, body });
       const number = nextNumber;
       nextNumber += 1;
@@ -56,10 +66,12 @@ const createFakeGithub = () => {
       return snapshot(number);
     },
     async getIssue(repository, number) {
+      await send('getIssue');
       github.calls.push({ method: 'getIssue', repository, number });
       return snapshot(number);
     },
     async updateIssue(repository, number, fields) {
+      await send('updateIssue');
       github.calls.push({ method: 'updateIssue', repository, number, fields });
 
       if (github.error) {
@@ -72,6 +84,7 @@ const createFakeGithub = () => {
       return snapshot(number);
     },
     async listIssuesSince(repository, since) {
+      await send('listIssuesSince');
       github.calls.push({ method: 'listIssuesSince', repository, since });
 
       if (github.listError) {

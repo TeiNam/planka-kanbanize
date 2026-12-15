@@ -5,6 +5,9 @@
 
 const { decrypt } = require('../../../utils/secret-box');
 
+// 풀 수 없는 같은 값은 한 번만 경고한다(페이지 로드·카드 변경마다 불려 같은 경고가 쌓이지 않게)
+let warnedUndecryptableToken = null;
+
 module.exports = {
   async fn() {
     if (sails.config.custom.githubSyncToken) {
@@ -19,7 +22,8 @@ module.exports = {
 
     const token = decrypt(config.githubSyncToken, sails.config.session.secret);
 
-    if (!token) {
+    if (!token && config.githubSyncToken !== warnedUndecryptableToken) {
+      warnedUndecryptableToken = config.githubSyncToken;
       sails.log.warn(
         '[github-sync] 저장된 GitHub 토큰을 풀지 못함(SECRET_KEY 가 바뀌었을 수 있음). 관리 화면에서 다시 넣어야 동기화한다',
       );
