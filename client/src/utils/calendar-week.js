@@ -54,6 +54,18 @@ const DAYS_PER_WEEK = 7;
 // 끌기는 15분 단위로 맞춘다
 export const SNAP_MINUTES = 15;
 
+// 주간 시간 칸 1시간의 높이(px)와, 짧은 일정도 제목이 읽히게 차지하는 최소 길이(분)
+export const HOUR_HEIGHT_PX = 48;
+export const MIN_BLOCK_MINUTES = 30;
+
+/**
+ * 분 길이를 시간 칸 높이(px)로 바꾼다.
+ *
+ * @param {number} minutes
+ * @returns {number}
+ */
+export const minutesToPx = (minutes) => (minutes * HOUR_HEIGHT_PX) / MINUTES_PER_HOUR;
+
 const parseDateKey = (dateKey) => Date.parse(`${dateKey}T00:00:00.000Z`);
 
 const toDateKey = (time) => new Date(time).toISOString().slice(0, 10);
