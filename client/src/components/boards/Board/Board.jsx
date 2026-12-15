@@ -74,7 +74,7 @@ const Board = React.memo(() => {
   } else if (isCalendarView) {
     mainNode = (
       <Suspense fallback={<Loader active inline="centered" />}>
-        <CalendarContent projectId={board.projectId} />
+        <CalendarContent />
       </Suspense>
     );
   } else {

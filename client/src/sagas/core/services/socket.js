@@ -46,6 +46,7 @@ export function* handleSocketReconnect() {
   let customFieldValues;
   let notifications;
   let notificationServices;
+  let calendarEvents;
 
   try {
     ({ item: bootstrap } = yield call(request, api.getBootstrap));
@@ -75,6 +76,7 @@ export function* handleSocketReconnect() {
       customFieldValues,
       notifications,
       notificationServices,
+      calendarEvents,
     } = yield call(requests.fetchCore));
   } catch {
     return;
@@ -107,6 +109,8 @@ export function* handleSocketReconnect() {
       customFieldValues,
       notifications,
       notificationServices,
+      // 일정 리듀서가 다시 연결 때 일정을 비우고 이것으로 다시 채운다(안 넘기면 보드 캘린더 일정이 사라진다)
+      calendarEvents,
     ),
   );
 

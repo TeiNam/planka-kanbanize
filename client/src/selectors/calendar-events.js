@@ -63,8 +63,12 @@ export const selectCalendarEventsForCurrentProject = createSelector(
   },
 );
 
+// 전체·프로젝트 캘린더의 기간 조회 상태 { params, isFetching, error, dueCards }
+export const selectCalendarFetchState = ({ ui: { calendar } }) => calendar;
+
 export default {
   makeSelectCalendarEventsByProjectId,
   selectCalendarEventsByProjectId,
   selectCalendarEventsForCurrentProject,
+  selectCalendarFetchState,
 };

@@ -48,6 +48,14 @@ const handleCalendarEventDelete = (calendarEvent) => ({
   },
 });
 
+// params: { projectIds: string[](비어 있지 않음), startDate, endDate } — 보이는 그리드 앞뒤 하루씩 넓힌 기간
+const fetchCalendar = (params) => ({
+  type: EntryActionTypes.CALENDAR_FETCH,
+  payload: {
+    params,
+  },
+});
+
 export default {
   createCalendarEventInCurrentProject,
   handleCalendarEventCreate,
@@ -55,4 +63,5 @@ export default {
   handleCalendarEventUpdate,
   deleteCalendarEvent,
   handleCalendarEventDelete,
+  fetchCalendar,
 };

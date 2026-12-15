@@ -82,6 +82,56 @@ export function* handleCalendarEventDelete(calendarEvent) {
   yield put(actions.handleCalendarEventDelete(calendarEvent));
 }
 
+// projectIds 는 서버 idsInput 한도(100개)까지만 싣는다. 넘으면 빼고 받아 화면이 고른 범위로 거른다.
+const MAX_CALENDAR_PROJECT_IDS = 100;
+
+// 캘린더 기간 조회 요청 번호. 달을 빠르게 넘길 때 늦게 온 앞 응답이 새 결과를 덮지 않게 최신 요청의 결과만 넘긴다.
+let lastCalendarRequestId = 0;
+
+// params: { projectIds: string[](비어 있지 않음), startDate, endDate }
+export function* fetchCalendar(params) {
+  lastCalendarRequestId += 1;
+  const requestId = lastCalendarRequestId;
+
+  yield put(actions.fetchCalendar(params));
+
+  const data = {
+    ...(params.projectIds.length <= MAX_CALENDAR_PROJECT_IDS && {
+      projectIds: params.projectIds.join(','),
+    }),
+    startDate: params.startDate,
+    endDate: params.endDate,
+  };
+
+  let items;
+  let included;
+  try {
+    ({ items, included } = yield call(request, api.getCalendar, data));
+  } catch (error) {
+    if (requestId === lastCalendarRequestId) {
+      yield put(actions.fetchCalendar.failure(error));
+    }
+
+    return;
+  }
+
+  if (requestId !== lastCalendarRequestId) {
+    return;
+  }
+
+  yield put(actions.fetchCalendar.success(items, included));
+}
+
+// 다시 연결되면 일정 리듀서가 일정을 비우고 보드가 없는 캘린더 화면에는 다시 채울 것이 없으므로, 마지막 조건으로 다시 받는다
+export function* refetchCalendar() {
+  const { isCalendarView } = yield select(selectors.selectPath);
+  const { params } = yield select(selectors.selectCalendarFetchState);
+
+  if (isCalendarView && params) {
+    yield call(fetchCalendar, params);
+  }
+}
+
 export default {
   createCalendarEvent,
   createCalendarEventInCurrentProject,
@@ -90,4 +140,6 @@ export default {
   handleCalendarEventUpdate,
   deleteCalendarEvent,
   handleCalendarEventDelete,
+  fetchCalendar,
+  refetchCalendar,
 };

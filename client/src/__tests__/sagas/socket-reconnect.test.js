@@ -44,4 +44,18 @@ describe('handleSocketReconnect saga', () => {
     expect(handled.payload.action.type).toBe(ActionTypes.SOCKET_RECONNECT_HANDLE);
     expect(handled.payload.action.payload.config).toEqual(config);
   });
+
+  it('다시 읽은 일정도 넘긴다(일정 리듀서가 다시 연결 때 일정을 비우므로, 안 넘기면 보드 캘린더 일정이 사라진다)', () => {
+    const saga = handleSocketReconnect();
+    saga.next();
+    saga.next({ boardId: 'b1' });
+    saga.next('1');
+    saga.next();
+    saga.next({ item: {} });
+
+    const calendarEvents = [{ id: 'ce1', projectId: 'p1', name: 'Review' }];
+    const handled = saga.next({ user: { id: '1' }, calendarEvents }).value;
+
+    expect(handled.payload.action.payload.calendarEvents).toEqual(calendarEvents);
+  });
 });

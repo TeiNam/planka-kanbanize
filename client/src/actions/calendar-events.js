@@ -94,6 +94,29 @@ const handleCalendarEventDelete = (calendarEvent) => ({
   },
 });
 
+// 전체·프로젝트 캘린더의 기간 조회. params: { projectIds: string[], startDate, endDate }
+const fetchCalendar = (params) => ({
+  type: ActionTypes.CALENDAR_FETCH,
+  payload: {
+    params,
+  },
+});
+
+fetchCalendar.success = (items, included) => ({
+  type: ActionTypes.CALENDAR_FETCH__SUCCESS,
+  payload: {
+    items,
+    included,
+  },
+});
+
+fetchCalendar.failure = (error) => ({
+  type: ActionTypes.CALENDAR_FETCH__FAILURE,
+  payload: {
+    error,
+  },
+});
+
 export default {
   createCalendarEvent,
   handleCalendarEventCreate,
@@ -101,4 +124,5 @@ export default {
   handleCalendarEventUpdate,
   deleteCalendarEvent,
   handleCalendarEventDelete,
+  fetchCalendar,
 };

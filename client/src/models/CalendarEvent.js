@@ -64,6 +64,13 @@ export default class extends BaseModel {
         }
 
         break;
+      // 전체·프로젝트 캘린더의 기간 조회 — 소켓 반영과 수정·삭제 팝업이 보드 화면과 같은 ORM 일정을 쓰게 한다
+      case ActionTypes.CALENDAR_FETCH__SUCCESS:
+        payload.included.calendarEvents.forEach((calendarEvent) => {
+          CalendarEvent.upsert(calendarEvent);
+        });
+
+        break;
       case ActionTypes.CALENDAR_EVENT_CREATE:
       case ActionTypes.CALENDAR_EVENT_CREATE_HANDLE:
       case ActionTypes.CALENDAR_EVENT_UPDATE__SUCCESS:

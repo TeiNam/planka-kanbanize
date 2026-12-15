@@ -4,7 +4,6 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Message } from 'semantic-ui-react';
@@ -29,7 +28,7 @@ import styles from './CalendarContent.module.scss';
 // 연/월(0-indexed)로 캐시 키 생성 (예: 2026-5 → "2026-6")
 const getYearMonthKey = (year, month) => `${year}-${month + 1}`;
 
-const CalendarContent = React.memo(({ projectId }) => {
+const CalendarContent = React.memo(() => {
   const [t, { language }] = useTranslation();
 
   const dispatch = useDispatch();
@@ -69,7 +68,7 @@ const CalendarContent = React.memo(({ projectId }) => {
 
     // 서버 규약상 month 는 1~12 (컴포넌트 상태는 0-indexed 이므로 +1).
     api
-      .fetchHolidays(projectId, { year, month: month + 1 }, headers)
+      .fetchHolidays({ year, month: month + 1 }, headers)
       .then((response) => {
         // 늦게 도착한 stale 응답은 무시한다 (월이 이미 바뀐 경우).
         if (isCancelled || requestToken !== requestTokenRef.current) {
@@ -93,7 +92,7 @@ const CalendarContent = React.memo(({ projectId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [projectId, year, month, accessToken]);
+  }, [year, month, accessToken]);
 
   // 네비게이션 핸들러 (R2.4): 이전/다음/오늘
   const handlePrevMonth = useCallback(() => {
@@ -187,9 +186,5 @@ const CalendarContent = React.memo(({ projectId }) => {
     </div>
   );
 });
-
-CalendarContent.propTypes = {
-  projectId: PropTypes.string.isRequired,
-};
 
 export default CalendarContent;
