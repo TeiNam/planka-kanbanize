@@ -156,6 +156,19 @@ module.exports = {
       defaultsTo: false, // TODO: implement via normalizeValues?
       columnName: 'is_hidden',
     },
+    // 캘린더 주간 보기에 보이는 시각 범위 [start, end) — 0 ≤ start < end ≤ 24
+    calendarStartHour: {
+      type: 'number',
+      isInteger: true,
+      defaultsTo: 6,
+      columnName: 'calendar_start_hour',
+    },
+    calendarEndHour: {
+      type: 'number',
+      isInteger: true,
+      defaultsTo: 23,
+      columnName: 'calendar_end_hour',
+    },
 
     //  ╔═╗╔╦╗╔╗ ╔═╗╔╦╗╔═╗
     //  ║╣ ║║║╠╩╗║╣  ║║╚═╗
