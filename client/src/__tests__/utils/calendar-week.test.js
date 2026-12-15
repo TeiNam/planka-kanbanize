@@ -165,3 +165,75 @@ describe('겹침 배치와 끌기 맞춤', () => {
     expect(week.snapMinutes(608)).toBe(615);
   });
 });
+
+describe('끌어 옮기기·늘이기', () => {
+  // eslint-disable-next-line global-require
+  const week = require('../../utils/calendar-week');
+
+  const range = { startHour: 6, endHour: 23 };
+  const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
+
+  it('날짜와 시각을 함께 옮기고 길이는 그대로 둔다', () => {
+    expect(
+      week.moveTimedEvent(
+        { startAt: at(16, 10), endAt: at(16, 11) },
+        { dayDelta: 1, minuteDelta: 45 },
+        range,
+      ),
+    ).toEqual({ startAt: at(17, 10, 45), endAt: at(17, 11, 45) });
+  });
+
+  it('옮긴 시각은 15분 단위로 맞춘다', () => {
+    expect(
+      week.moveTimedEvent(
+        { startAt: at(16, 10), endAt: at(16, 11) },
+        { dayDelta: 0, minuteDelta: 37 },
+        range,
+      ),
+    ).toEqual({ startAt: at(16, 10, 30), endAt: at(16, 11, 30) });
+  });
+
+  it('범위 끝을 넘기면 끝에 붙인다', () => {
+    expect(
+      week.moveTimedEvent(
+        { startAt: at(16, 22), endAt: at(16, 23) },
+        { dayDelta: 0, minuteDelta: 60 },
+        range,
+      ),
+    ).toEqual({ startAt: at(16, 22), endAt: at(16, 23) });
+  });
+
+  it('범위 시작보다 앞으로 옮기면 시작에 붙인다', () => {
+    expect(
+      week.moveTimedEvent(
+        { startAt: at(16, 7), endAt: at(16, 8) },
+        { dayDelta: 0, minuteDelta: -180 },
+        range,
+      ),
+    ).toEqual({ startAt: at(16, 6), endAt: at(16, 7) });
+  });
+
+  it('범위보다 긴 일정은 옮길 수 없다', () => {
+    expect(
+      week.moveTimedEvent(
+        { startAt: at(16, 9), endAt: at(16, 20) },
+        { dayDelta: 0, minuteDelta: 15 },
+        { startHour: 9, endHour: 19 },
+      ),
+    ).toBeNull();
+  });
+
+  it('줄이면 최소 15분에서 멈춘다', () => {
+    expect(week.resizeTimedEvent({ startAt: at(16, 10), endAt: at(16, 11) }, -60, range)).toEqual({
+      startAt: at(16, 10),
+      endAt: at(16, 10, 15),
+    });
+  });
+
+  it('늘이면 범위 끝에서 멈춘다', () => {
+    expect(week.resizeTimedEvent({ startAt: at(16, 10), endAt: at(16, 11) }, 1000, range)).toEqual({
+      startAt: at(16, 10),
+      endAt: at(16, 23),
+    });
+  });
+});

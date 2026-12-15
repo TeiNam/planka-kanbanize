@@ -17,6 +17,12 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => [(key) => key, { language: 'en' }],
 }));
 
+const mockDispatch = jest.fn();
+
+jest.mock('react-redux', () => ({
+  useDispatch: () => mockDispatch,
+}));
+
 jest.mock('../../lib/popup', () => {
   // eslint-disable-next-line global-require
   const ReactModule = require('react');
@@ -61,6 +67,16 @@ jest.mock('../../lib/popup', () => {
     usePopup: () => FakePopup,
   };
 });
+
+// jsdom 에는 PointerEvent 가 없어 fireEvent 가 좌표·pointerId 를 버린다 — MouseEvent 로 흉내 낸다
+if (!window.PointerEvent) {
+  window.PointerEvent = class PointerEvent extends MouseEvent {
+    constructor(type, params = {}) {
+      super(type, params);
+      this.pointerId = params.pointerId;
+    }
+  };
+}
 
 // 2026-12-13(일) ~ 2026-12-19(토)
 const DAYS = getWeekDays('2026-12-15');
@@ -256,5 +272,130 @@ describe('CalendarWeekGrid', () => {
     const { queryByTestId } = renderGrid({ timeRange: { startHour: 13, endHour: 19 } });
 
     expect(queryByTestId('now-line')).toBeNull();
+  });
+
+  describe('끌기', () => {
+    const COLUMN_WIDTH_PX = 100;
+    let rectSpy;
+
+    beforeEach(() => {
+      mockDispatch.mockClear();
+      rectSpy = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: COLUMN_WIDTH_PX,
+        height: 48,
+        top: 0,
+        left: 0,
+        right: COLUMN_WIDTH_PX,
+        bottom: 48,
+      });
+    });
+
+    afterEach(() => {
+      rectSpy.mockRestore();
+    });
+
+    const blockOf = (getByText, name) => getByText(name).closest('[data-testid="timed-block"]');
+
+    const drag = (element, { dx = 0, dy = 0 }) => {
+      fireEvent.pointerDown(element, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(element, { pointerId: 1, clientX: 10 + dx, clientY: 10 + dy });
+      fireEvent.pointerUp(element, { pointerId: 1, clientX: 10 + dx, clientY: 10 + dy });
+    };
+
+    it('블록을 끌면 그만큼 옮긴 시각으로 한 번 저장한다', () => {
+      const { getByText } = renderGrid({
+        calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+      });
+
+      drag(blockOf(getByText, '디자인 리뷰'), { dx: COLUMN_WIDTH_PX, dy: 72 });
+
+      expect(mockDispatch).toHaveBeenCalledTimes(1);
+      expect(mockDispatch.mock.calls[0][0].payload).toEqual({
+        id: 'e1',
+        data: { startAt: localIso(17, 11, 30), endAt: localIso(17, 12, 30) },
+      });
+    });
+
+    it('조금만 움직이고 놓으면 끌기가 아니라 수정 팝업', () => {
+      const { getByText, getByTestId } = renderGrid({
+        calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+      });
+
+      drag(blockOf(getByText, '디자인 리뷰'), { dy: 2 });
+      fireEvent.click(getByText('디자인 리뷰'));
+
+      expect(mockDispatch).not.toHaveBeenCalled();
+      expect(getByTestId('event-popup').textContent).toBe('edit:e1');
+    });
+
+    it('끌고 놓은 뒤의 클릭은 수정 팝업을 열지 않는다', () => {
+      const { getByText, queryByTestId } = renderGrid({
+        calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+      });
+
+      drag(blockOf(getByText, '디자인 리뷰'), { dy: 48 });
+      fireEvent.click(getByText('디자인 리뷰'));
+
+      expect(queryByTestId('event-popup')).toBeNull();
+    });
+
+    it('Esc 로 끌기를 취소한다', () => {
+      const { getByText } = renderGrid({
+        calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+      });
+
+      const block = blockOf(getByText, '디자인 리뷰');
+
+      fireEvent.pointerDown(block, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(block, { pointerId: 1, clientX: 10, clientY: 58 });
+      fireEvent.keyDown(window, { key: 'Escape' });
+      fireEvent.pointerUp(block, { pointerId: 1, clientX: 10, clientY: 58 });
+
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it('끄는 동안 바뀔 시각을 보여 준다', () => {
+      const { getByText, getByTestId } = renderGrid({
+        calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+      });
+
+      const block = blockOf(getByText, '디자인 리뷰');
+
+      fireEvent.pointerDown(block, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(block, { pointerId: 1, clientX: 10, clientY: 58 });
+
+      expect(getByTestId('drag-preview-time').textContent).toMatch(/11:00.*12:00/);
+    });
+
+    it('수정할 수 없거나 잘려 보이는 일정은 끌 수 없다', () => {
+      const { getByText } = renderGrid({
+        calendarEvents: [
+          timedEvent('e1', '읽기 전용', 16, 10, 11, { isEditable: false }),
+          timedEvent('e2', '이른 시작', 17, 7, 11),
+        ],
+      });
+
+      drag(blockOf(getByText, '읽기 전용'), { dy: 48 });
+      drag(blockOf(getByText, '이른 시작'), { dy: 48 });
+
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it('아래 손잡이로 늘이면 범위 끝에서 멈춘다', () => {
+      const { getByText } = renderGrid({
+        calendarEvents: [timedEvent('e1', '디자인 리뷰', 16, 10, 11)],
+      });
+
+      const handle = blockOf(getByText, '디자인 리뷰').querySelector('[data-resize-handle]');
+
+      expect(handle.getAttribute('aria-hidden')).toBe('true');
+
+      drag(handle, { dy: 48 * 20 });
+
+      expect(mockDispatch.mock.calls[0][0].payload).toEqual({
+        id: 'e1',
+        data: { startAt: localIso(16, 10), endAt: localIso(16, 19) },
+      });
+    });
   });
 });

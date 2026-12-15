@@ -202,3 +202,75 @@ export const layoutDaySegments = (items) => {
  * @returns {number}
  */
 export const snapMinutes = (minutes, step = SNAP_MINUTES) => Math.round(minutes / step) * step;
+
+const clampNumber = (value, min, max) => Math.min(Math.max(value, min), max);
+
+/**
+ * 시간 일정을 dayDelta 일, minuteDelta 분(15분 단위로 맞춤) 옮긴다. 길이는 그대로 두고,
+ * 옮긴 날의 표시 범위를 벗어나면 범위 안쪽 끝에 붙인다. 범위보다 긴 일정은 옮길 수 없다(null).
+ *
+ * @param {{ startAt: string, endAt: string }} event
+ * @param {{ dayDelta: number, minuteDelta: number }} delta
+ * @param {{ startHour: number, endHour: number }} range
+ * @returns {{ startAt: string, endAt: string } | null}
+ */
+export const moveTimedEvent = ({ startAt, endAt }, { dayDelta, minuteDelta }, range) => {
+  const start = new Date(startAt);
+  const durationMs = new Date(endAt).getTime() - start.getTime();
+  const durationMinutes = durationMs / MS_PER_MINUTE;
+
+  const rangeStartMinute = range.startHour * MINUTES_PER_HOUR;
+  const rangeEndMinute = range.endHour * MINUTES_PER_HOUR;
+
+  if (durationMinutes > rangeEndMinute - rangeStartMinute) {
+    return null;
+  }
+
+  const startMinute = start.getHours() * MINUTES_PER_HOUR + start.getMinutes();
+  const nextStartMinute = clampNumber(
+    startMinute + snapMinutes(minuteDelta),
+    rangeStartMinute,
+    rangeEndMinute - durationMinutes,
+  );
+
+  // 현지 날짜로 하루씩 옮긴다(서머타임에도 날짜가 밀리지 않게). 분이 60을 넘으면 Date 가 시로 올린다
+  const nextStart = new Date(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate() + dayDelta,
+    0,
+    nextStartMinute,
+  );
+
+  return {
+    startAt: nextStart.toISOString(),
+    endAt: new Date(nextStart.getTime() + durationMs).toISOString(),
+  };
+};
+
+/**
+ * 시간 일정의 끝을 minuteDelta 분(15분 단위로 맞춤) 옮긴다. 최소 15분, 시작한 날 표시 범위 끝에서 멈춘다.
+ *
+ * @param {{ startAt: string, endAt: string }} event
+ * @param {number} minuteDelta
+ * @param {{ startHour: number, endHour: number }} range
+ * @returns {{ startAt: string, endAt: string }}
+ */
+export const resizeTimedEvent = ({ startAt, endAt }, minuteDelta, range) => {
+  const start = new Date(startAt);
+  const minEnd = start.getTime() + SNAP_MINUTES * MS_PER_MINUTE;
+  const rangeEnd = new Date(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate(),
+    range.endHour,
+  ).getTime();
+
+  const nextEnd = clampNumber(
+    new Date(endAt).getTime() + snapMinutes(minuteDelta) * MS_PER_MINUTE,
+    minEnd,
+    Math.max(rangeEnd, minEnd),
+  );
+
+  return { startAt: start.toISOString(), endAt: new Date(nextEnd).toISOString() };
+};

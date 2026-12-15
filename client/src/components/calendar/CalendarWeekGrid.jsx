@@ -191,7 +191,7 @@ const CalendarWeekGrid = React.memo(
                 dayIndex={dayIndex}
                 hours={hours}
                 timedItems={timedItemsByDateKey[cell.date] || []}
-                startHour={startHour}
+                timeRange={timeRange}
                 nowTop={cell.date === todayKey ? nowTop : null}
                 activeHourIndex={activeHourIndex}
                 language={language}

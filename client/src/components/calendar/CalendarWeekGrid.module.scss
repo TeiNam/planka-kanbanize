@@ -148,6 +148,41 @@ $gutter-width: 56px;
     }
   }
 
+  // 끌 수 있는 블록: 터치로 끌 때 화면이 대신 스크롤되지 않게 한다
+  .blockDraggable {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  // 끄는 동안의 미리보기: 반투명, 다른 블록 위
+  .blockDragging {
+    cursor: grabbing;
+    opacity: 0.75;
+    z-index: 3;
+  }
+
+  .dragTime {
+    background: var(--color-ink);
+    bottom: 2px;
+    color: var(--color-paper);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 0 4px;
+    pointer-events: none;
+    position: absolute;
+    right: 3px;
+  }
+
+  // 아래 끝 늘이기 손잡이
+  .resizeHandle {
+    bottom: 0;
+    cursor: ns-resize;
+    height: 6px;
+    left: 0;
+    position: absolute;
+    right: 0;
+  }
+
   // 현재 시각 선: 오늘 열에만, 칸과 블록 위에
   .nowLine {
     border-top: 2px solid var(--color-danger);

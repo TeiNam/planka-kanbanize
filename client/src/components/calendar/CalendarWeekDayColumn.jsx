@@ -90,7 +90,7 @@ const CalendarWeekDayColumn = React.memo(
     dayIndex,
     hours,
     timedItems,
-    startHour,
+    timeRange,
     nowTop,
     activeHourIndex,
     language,
@@ -138,7 +138,8 @@ const CalendarWeekDayColumn = React.memo(
             event={event}
             segment={segment}
             layout={layout.get(event.id)}
-            startHour={startHour}
+            dayIndex={dayIndex}
+            timeRange={timeRange}
             language={language}
           />
         ))}
@@ -158,7 +159,10 @@ CalendarWeekDayColumn.propTypes = {
   hours: PropTypes.arrayOf(PropTypes.number).isRequired,
   /* eslint-disable-next-line react/forbid-prop-types */
   timedItems: PropTypes.array.isRequired,
-  startHour: PropTypes.number.isRequired,
+  timeRange: PropTypes.shape({
+    startHour: PropTypes.number.isRequired,
+    endHour: PropTypes.number.isRequired,
+  }).isRequired,
   nowTop: PropTypes.number,
   activeHourIndex: PropTypes.number.isRequired,
   language: PropTypes.string.isRequired,
