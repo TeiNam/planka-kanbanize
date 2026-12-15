@@ -19,6 +19,8 @@ export default class extends BaseModel {
     backgroundType: attr(),
     backgroundGradient: attr(),
     isHidden: attr(),
+    calendarStartHour: attr(),
+    calendarEndHour: attr(),
     isFavorite: attr({
       getDefault: () => false,
     }),
