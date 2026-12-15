@@ -33,7 +33,7 @@ describe('ui.calendar reducer', () => {
     });
   });
 
-  it('성공하면 카드마다 included.boards 로 projectId 를 붙여 필요한 필드만 둔다', () => {
+  it('성공하면 카드마다 included.boards 로 projectId·보드 이름을 붙여 필요한 필드만 둔다', () => {
     const items = [
       {
         id: 'c1',
@@ -64,6 +64,7 @@ describe('ui.calendar reducer', () => {
         name: 'Release',
         dueDate: '2026-12-24T00:00:00.000Z',
         boardId: 'b2',
+        boardName: 'Board',
         projectId: 'p2',
       },
     ]);

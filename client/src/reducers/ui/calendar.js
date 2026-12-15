@@ -11,21 +11,20 @@ const initialState = {
   params: null, // 마지막 조회 조건 — 소켓이 다시 연결되면 이것으로 다시 받는다
   isFetching: false,
   error: null,
-  dueCards: [], // { id, name, dueDate, boardId, projectId }
+  dueCards: [], // { id, name, dueDate, boardId, boardName, projectId }
 };
 
+// 보드 이름은 전체 캘린더의 "프로젝트 / 보드" 표식에 쓴다. 응답의 included.boards 를 그대로 믿지 않고 없으면 비워 둔다.
 const toDueCards = (cards, boards) => {
-  const projectIdByBoardId = boards.reduce(
-    (result, { id, projectId }) => ({ ...result, [id]: projectId }),
-    {},
-  );
+  const boardById = Object.fromEntries(boards.map((board) => [board.id, board]));
 
   return cards.map(({ id, name, dueDate, boardId }) => ({
     id,
     name,
     dueDate,
     boardId,
-    projectId: projectIdByBoardId[boardId],
+    boardName: boardById[boardId]?.name,
+    projectId: boardById[boardId]?.projectId,
   }));
 };
 

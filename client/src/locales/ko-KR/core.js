@@ -411,6 +411,7 @@ export default {
       selectOrder_title: '순서 선택',
       selectPermissions_title: '권한 선택',
       selectProject: '프로젝트 선택',
+      selectProjectsToShow: '보여 줄 프로젝트를 고르세요',
       selectRole_title: '역할 선택',
       selectType_title: '유형 선택',
       sequentialDisplayOfCards: '카드의 순차적 표시.',

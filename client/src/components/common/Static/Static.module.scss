@@ -51,6 +51,17 @@
     margin-top: var(--board-offset-top);
   }
 
+  // 전체 캘린더 — 머리말 아래(홈 동작 줄 없음)에 종이 둘레와 같은 20px 를 띄운다.
+  .wrapperCalendar {
+    --board-offset-top: 70px;
+    margin-top: var(--board-offset-top);
+  }
+
+  .wrapperCalendarWithFavorites {
+    --board-offset-top: 160px;
+    margin-top: var(--board-offset-top);
+  }
+
   .wrapperFlex {
     display: flex;
   }

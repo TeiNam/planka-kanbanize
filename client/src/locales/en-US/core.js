@@ -414,6 +414,7 @@ export default {
       selectOrder_title: 'Select Order',
       selectPermissions_title: 'Select Permissions',
       selectProject: 'Select project',
+      selectProjectsToShow: 'Select projects to show',
       selectRole_title: 'Select Role',
       selectType_title: 'Select Type',
       sequentialDisplayOfCards: 'Sequential display of cards.',

@@ -21,6 +21,7 @@ import AddBoardStep from '../../boards/AddBoardStep';
 import styles from './Static.module.scss';
 
 const ProjectCalendar = lazy(() => import('../../calendar/ProjectCalendar'));
+const GlobalCalendar = lazy(() => import('../../calendar/GlobalCalendar'));
 
 const Static = React.memo(() => {
   const { cardId, projectId, isCalendarView } = useSelector(selectors.selectPath);
@@ -48,6 +49,17 @@ const Static = React.memo(() => {
   if (isFetching) {
     wrapperClassNames = [styles.wrapperLoader];
     contentNode = <Loader active size="huge" />;
+  } else if (projectId === undefined && isCalendarView) {
+    wrapperClassNames = [
+      isFavoritesActive ? styles.wrapperCalendarWithFavorites : styles.wrapperCalendar,
+      styles.wrapperFlex,
+    ];
+
+    contentNode = (
+      <Suspense fallback={<Loader active inline="centered" />}>
+        <GlobalCalendar />
+      </Suspense>
+    );
   } else if (projectId === undefined) {
     wrapperClassNames = [isFavoritesActive && styles.wrapperWithFavorites, styles.wrapperVertical];
     contentNode = <Home />;
