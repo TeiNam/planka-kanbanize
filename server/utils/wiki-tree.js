@@ -5,6 +5,7 @@
 const POSITION_GAP = 65536;
 const MAX_TITLE_LENGTH = 256;
 const MAX_BODY_BYTES = 900000;
+const MAX_HTML_BYTES = 5242880; // 5 MiB
 
 // 새 문서·옮긴 문서가 놓일 자리: 같은 부모 형제 최대값 + 간격(없으면 간격)
 const getNextPosition = (pages, parentId) => {
@@ -37,6 +38,7 @@ module.exports = {
   POSITION_GAP,
   MAX_TITLE_LENGTH,
   MAX_BODY_BYTES,
+  MAX_HTML_BYTES,
   getNextPosition,
   isSelfOrDescendant,
   isBodyTooLarge,

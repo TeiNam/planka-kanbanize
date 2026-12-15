@@ -84,12 +84,15 @@ module.exports = {
     const userIds = _.uniq(
       [page.creatorUserId, lastRevision && lastRevision.userId].filter(Boolean),
     );
+    const attachments = await WikiPageAttachment.qm.getByWikiPageId(page.id);
     const users = await User.qm.getByIds(userIds);
 
     return {
       item: sails.helpers.wikiPages.presentOne(page),
       included: {
-        attachments: [], // Task 3
+        attachments: attachments.map((attachment) =>
+          sails.helpers.wikiPageAttachments.presentOne(attachment),
+        ),
         cardLinks: [], // Task 4
         cards: [], // Task 4
         users: sails.helpers.users.presentMany(users, currentUser),

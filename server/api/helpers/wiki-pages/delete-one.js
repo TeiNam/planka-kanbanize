@@ -29,7 +29,15 @@ module.exports = {
       throw 'hasChildren';
     }
 
-    // 첨부 파일 정리는 Task 3 에서 wikiPageAttachments.deleteOne 으로 이어 붙인다. 연결·판은 cascade
+    // 첨부는 파일 참조를 먼저 정리한다. 연결·판은 cascade
+    const attachments = await WikiPageAttachment.qm.getByWikiPageId(record.id);
+
+    await Promise.all(
+      attachments.map((attachment) =>
+        sails.helpers.wikiPageAttachments.deleteOne.with({ record: attachment }),
+      ),
+    );
+
     const page = await WikiPage.qm.deleteOne(record.id);
 
     if (page) {

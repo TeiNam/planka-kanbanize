@@ -22,4 +22,20 @@ const getAccessiblePage = async (id, user) => {
   return { page, project, isManager };
 };
 
-module.exports = { getAccessiblePage };
+// 첨부와 그 문서·접근 정보. 없거나 멤버가 아니면 attachmentNotFound
+const getAccessibleAttachment = async (id, user) => {
+  const attachment = await WikiPageAttachment.qm.getOneById(id);
+
+  if (!attachment) {
+    throw { attachmentNotFound: 'Attachment not found' };
+  }
+
+  try {
+    const access = await getAccessiblePage(attachment.wikiPageId, user);
+    return { attachment, ...access };
+  } catch (error) {
+    throw error.wikiPageNotFound ? { attachmentNotFound: 'Attachment not found' } : error;
+  }
+};
+
+module.exports = { getAccessiblePage, getAccessibleAttachment };

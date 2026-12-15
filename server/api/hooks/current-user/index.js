@@ -57,6 +57,38 @@ module.exports = function defineCurrentUserHook(sails) {
     return User.qm.getOneActiveByApiKeyHash(apiKeyHash);
   };
 
+  // 파일 내려받기 경로는 쿠키(또는 API 키)로 인증한다
+  const attachmentsRouteHandler = {
+    async fn(req, res, next) {
+      const { accessToken, httpOnlyToken } = req.cookies;
+
+      if (accessToken) {
+        const sessionAndUser = await getSessionAndUserByAccessToken(accessToken, httpOnlyToken);
+
+        if (sessionAndUser) {
+          const { session, user } = sessionAndUser;
+
+          Object.assign(req, {
+            currentSession: session,
+            currentUser: user,
+          });
+        }
+      } else {
+        const { [API_KEY_HEADER_NAME]: apiKey } = req.headers;
+
+        if (apiKey) {
+          const user = await getUserByApiKey(apiKey);
+
+          if (user) {
+            req.currentUser = user;
+          }
+        }
+      }
+
+      return next();
+    },
+  };
+
   return {
     /**
      * Runs when this Sails app loads/lifts.
@@ -124,39 +156,8 @@ module.exports = function defineCurrentUserHook(sails) {
             return next();
           },
         },
-        '/attachments/*': {
-          async fn(req, res, next) {
-            const { accessToken, httpOnlyToken } = req.cookies;
-
-            if (accessToken) {
-              const sessionAndUser = await getSessionAndUserByAccessToken(
-                accessToken,
-                httpOnlyToken,
-              );
-
-              if (sessionAndUser) {
-                const { session, user } = sessionAndUser;
-
-                Object.assign(req, {
-                  currentSession: session,
-                  currentUser: user,
-                });
-              }
-            } else {
-              const { [API_KEY_HEADER_NAME]: apiKey } = req.headers;
-
-              if (apiKey) {
-                const user = await getUserByApiKey(apiKey);
-
-                if (user) {
-                  req.currentUser = user;
-                }
-              }
-            }
-
-            return next();
-          },
-        },
+        '/attachments/*': attachmentsRouteHandler,
+        '/wiki-page-attachments/*': attachmentsRouteHandler,
       },
     },
   };

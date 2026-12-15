@@ -152,11 +152,17 @@ describe('helpers/wiki-pages/get-access', () => {
         body: '<p>x</p>',
         userId: user.id,
       });
+      // qm.createOne 은 UploadedFile 참조를 늘리므로 실제 행이 있어야 한다
+      const uploadedFile = await UploadedFile.create({
+        type: UploadedFile.Types.ATTACHMENT,
+        mimeType: null,
+        size: 1,
+      }).fetch();
       const attachment = await WikiPageAttachment.qm.createOne({
         wikiPageId: child.id,
         creatorUserId: user.id,
         name: 'a.png',
-        data: { filename: 'a.png' },
+        data: { uploadedFileId: uploadedFile.id, filename: 'a.png' },
       });
       const link = await CardWikiPageLink.qm.createOne({
         cardId: card.id,
