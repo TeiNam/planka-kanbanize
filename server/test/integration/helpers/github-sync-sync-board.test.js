@@ -99,6 +99,43 @@ describe('helpers/github-sync/sync-board', () => {
     );
   });
 
+  it('다시 연결한 뒤 첫 조회는 이름이 바뀐 같은 저장소(id 같음) 카드가 마지막으로 본 시각까지도 거슬러 본다', async () => {
+    const fixture = await createFixture();
+    const card = await createLinkedCard(fixture, fixture.task);
+    const storedAt = new Date(Date.now() - 3 * HOUR_MS).toISOString();
+    // 같은 저장소를 옛 이름으로 연결했던 다른 보드에서 옮겨 온 카드
+    await Card.qm.updateOne(card.id, {
+      githubIssue: { ...card.githubIssue, repository: 'o/renamed', updatedAt: storedAt },
+    });
+    github.remoteChange(
+      card.githubIssue.number,
+      { state: 'closed', state_reason: 'completed' },
+      new Date(Date.now() - 2 * HOUR_MS).toISOString(),
+    );
+
+    await syncBoard(fixture);
+
+    expect(listCall().since).to.equal(
+      new Date(Date.parse(storedAt) - SINCE_OVERLAP_MS).toISOString(),
+    );
+    expect((await Card.qm.getOneById(card.id)).listId).to.equal(fixture.closed.id);
+  });
+
+  it('저장소 id 가 있는 보드는 오류만 바뀌어 저장할 때 조회 시각을 지우지 않는다', async () => {
+    const syncedAt = Date.now() - 10 * MINUTE_MS;
+    // 지난 주기에 연결 사용자 문제를 남겼고, 이번 주기에는 풀려 오류를 지운다
+    const fixture = await createFixture({
+      linkedAt: Date.now() - 3 * HOUR_MS,
+      syncedAt,
+      syncError: 'linkedUserUnavailable',
+    });
+
+    await syncBoard(fixture);
+
+    expect((await reloadBoard(fixture)).githubSyncError).to.equal(null);
+    expect(listCall().since).to.equal(new Date(syncedAt - SINCE_OVERLAP_MS).toISOString());
+  });
+
   it('목록 조회가 실패하면 githubSyncedAt을 바꾸지 않는다', async () => {
     const fixture = await createFixture();
     github.listError = new Error('network');

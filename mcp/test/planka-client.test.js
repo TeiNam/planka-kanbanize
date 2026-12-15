@@ -32,7 +32,7 @@ const createRecorder = (response) => {
   return { calls, fetchImpl };
 };
 
-// JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘길 수 있다(Node 24 이하는 늘, Node 26 도 숫자 키가 있으면)
+// JSON.stringify 는 아주 깊게 중첩된 값에서 스택을 넘길 수 있다(Node 24 이하는 늘, Node 25 이후도 값 모양에 따라)
 const canStringify = (text) => {
   try {
     JSON.stringify(JSON.parse(text));
@@ -373,7 +373,7 @@ describe('createPlankaClient', () => {
 
   it('읽지 못할 만큼 깊은 응답: 반영됐을 수 있다는 안내는 쓰기 2xx 에만 붙는다(읽기·거절된 쓰기에는 없음)', async (t) => {
     const depth = 20000;
-    // 숫자 키가 있으면 Node 26 도 빠른 직렬화를 쓰지 않아 이 분기를 탄다
+    // 숫자 키가 있으면 Node 25 이후도 빠른 직렬화를 쓰지 않아 이 분기를 탄다
     const text = `{"1":${'['.repeat(depth)}${']'.repeat(depth)}}`;
 
     if (canStringify(text)) {
