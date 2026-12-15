@@ -21,6 +21,8 @@ export default (state = initialState, { type, payload }) => {
         isSubmitting: true,
         error: null,
       };
+    // 창을 열거나 닫으면 처음 상태로 둔다(뒤로가기는 MODAL_CLOSE 없이 창을 닫으므로 여는 쪽에서도 비운다)
+    case ActionTypes.MODAL_OPEN:
     case ActionTypes.MODAL_CLOSE:
       return initialState;
     // 지금 기다리는 요청의 결과만 받는다. 창을 닫았거나(처음 상태) 그 뒤 다시 보낸 요청이 있으면 늦게 온 앞 요청의
