@@ -10,13 +10,14 @@ import requests from '../requests';
 import selectors from '../../../selectors';
 import actions from '../../../actions';
 import api from '../../../api';
+import { fetchWikiPage, fetchWikiPages } from './wiki-pages';
 
 export function* handleSocketDisconnect() {
   yield put(actions.handleSocketDisconnect());
 }
 
 export function* handleSocketReconnect() {
-  const { boardId } = yield select(selectors.selectPath);
+  const { boardId, projectId, isWikiView, wikiPageId } = yield select(selectors.selectPath);
   const currentUserId = yield select(selectors.selectCurrentUserId);
 
   yield put(actions.handleSocketReconnect.fetchCore(currentUserId, boardId));
@@ -124,6 +125,15 @@ export function* handleSocketReconnect() {
 
   if (!isAvailableForCurrentUser) {
     yield put(actions.closeModal());
+  }
+
+  // 위키 화면이면 끊긴 사이 바뀐 목록과 열린 문서를 다시 받는다(소켓 이벤트를 놓쳤을 수 있다)
+  if (isWikiView) {
+    yield call(fetchWikiPages, projectId);
+
+    if (wikiPageId) {
+      yield call(fetchWikiPage, wikiPageId);
+    }
   }
 }
 

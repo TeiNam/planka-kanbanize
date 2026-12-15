@@ -7,7 +7,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, Menu } from 'semantic-ui-react';
+import { Button, Icon, Menu, Message } from 'semantic-ui-react';
 import { Popup } from '../../lib/custom-ui';
 
 import selectors from '../../selectors';
@@ -39,11 +39,18 @@ const ReplaceHtmlStep = React.memo(({ page, onBack, onClose }) => {
   const dispatch = useDispatch();
   const [t] = useTranslation();
   const [file, setFile] = useState(null);
+  // 팝업을 연 때의 판. 파일을 고르는 사이 남이 새 판을 올렸으면 모르고 덮어쓰지 않게 이 판을 보낸다
+  const [baseVersion] = useState(page.version);
+  const isConflict = page.version !== baseVersion;
 
   const handleSubmit = useCallback(() => {
-    dispatch(entryActions.replaceWikiPageHtml(page.id, { file, baseVersion: page.version }));
+    if (isConflict) {
+      return;
+    }
+
+    dispatch(entryActions.replaceWikiPageHtml(page.id, { file, baseVersion }));
     onClose();
-  }, [page.id, page.version, file, dispatch, onClose]);
+  }, [page.id, baseVersion, isConflict, file, dispatch, onClose]);
 
   return (
     <>
@@ -53,8 +60,14 @@ const ReplaceHtmlStep = React.memo(({ page, onBack, onClose }) => {
         })}
       </Popup.Header>
       <Popup.Content>
+        {isConflict && <Message warning role="alert" content={t('common.wikiEditConflict')} />}
         <WikiHtmlFileField onChange={setFile} />
-        <Button positive disabled={!file} content={t('action.save')} onClick={handleSubmit} />
+        <Button
+          positive
+          disabled={!file || isConflict}
+          content={t('action.save')}
+          onClick={handleSubmit}
+        />
       </Popup.Content>
     </>
   );

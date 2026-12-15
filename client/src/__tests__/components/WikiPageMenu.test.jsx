@@ -6,7 +6,7 @@
 /* eslint-disable react/prop-types */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import WikiPageMenu from '../../components/wiki/WikiPageMenu';
 
@@ -108,5 +108,82 @@ describe('WikiPageMenu', () => {
     renderMenu({ creatorUserId: 'u1' });
 
     expectItems(['common.wikiReplaceHtml', 'common.wikiDownloadOriginal'], false);
+  });
+
+  it('HTML 바꾸기는 팝업을 연 때의 판을 보내고, 그사이 새 판이 오면 막고 안내한다', () => {
+    const page = {
+      id: 'w1',
+      projectId: 'p1',
+      type: 'html',
+      title: 'Report',
+      othersPermission: 'edit',
+      creatorUserId: 'u1',
+      isArchived: false,
+      version: 1,
+    };
+    mockState = {
+      page,
+      userId: 'u1',
+      isManager: false,
+      tree: { active: [{ page, children: [] }], archived: [] },
+    };
+    mockDispatch.mockClear();
+
+    const { rerender } = render(
+      <WikiPageMenu pageId="w1" onRevisionsOpen={jest.fn()} onClose={jest.fn()} />,
+    );
+
+    fireEvent.click(screen.getByText('common.wikiReplaceHtml'));
+
+    const file = new File(['<p>x</p>'], 'r.html', { type: 'text/html' });
+    fireEvent.change(screen.getByLabelText('common.wikiHtmlFile'), { target: { files: [file] } });
+
+    // 파일을 고른 뒤 다른 사람이 새 판을 올렸다(소켓)
+    mockState = { ...mockState, page: { ...page, version: 2 } };
+    rerender(<WikiPageMenu pageId="w1" onRevisionsOpen={jest.fn()} onClose={jest.fn()} />);
+
+    expect(screen.getByText('common.wikiEditConflict')).toBeTruthy();
+
+    const saveButton = screen.getByText('action.save').closest('button');
+
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.click(saveButton);
+    expect(mockDispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({ data: expect.objectContaining({ baseVersion: 2 }) }),
+      }),
+    );
+  });
+
+  it('HTML 바꾸기 저장은 팝업을 연 때의 baseVersion 을 싣는다', () => {
+    const page = {
+      id: 'w1',
+      projectId: 'p1',
+      type: 'html',
+      title: 'Report',
+      othersPermission: 'edit',
+      creatorUserId: 'u1',
+      isArchived: false,
+      version: 5,
+    };
+    mockState = {
+      page,
+      userId: 'u1',
+      isManager: false,
+      tree: { active: [{ page, children: [] }], archived: [] },
+    };
+    mockDispatch.mockClear();
+
+    render(<WikiPageMenu pageId="w1" onRevisionsOpen={jest.fn()} onClose={jest.fn()} />);
+
+    fireEvent.click(screen.getByText('common.wikiReplaceHtml'));
+
+    const file = new File(['<p>x</p>'], 'r.html', { type: 'text/html' });
+    fireEvent.change(screen.getByLabelText('common.wikiHtmlFile'), { target: { files: [file] } });
+    fireEvent.click(screen.getByText('action.save'));
+
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { id: 'w1', data: { file, baseVersion: 5 } } }),
+    );
   });
 });

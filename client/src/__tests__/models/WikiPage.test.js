@@ -72,6 +72,61 @@ describe('WikiPage 모델 리듀서', () => {
     expect(ref.version).toBe(2);
   });
 
+  it('late detail response with an older version does not overwrite the newer page', () => {
+    const session = apply([
+      {
+        type: ActionTypes.WIKI_PAGE_FETCH__SUCCESS,
+        payload: { wikiPage: { ...page, version: 2, title: 'New', body: 'new' } },
+      },
+      {
+        type: ActionTypes.WIKI_PAGE_FETCH__SUCCESS,
+        payload: { wikiPage: { ...page, version: 1, title: 'Old', body: 'old' } },
+      },
+    ]);
+
+    expect(session.WikiPage.withId('w1').ref).toMatchObject({
+      version: 2,
+      title: 'New',
+      body: 'new',
+      isBodyLoaded: true,
+    });
+  });
+
+  it('WIKI_PAGES_FETCH__SUCCESS removes pages of that project missing from the list', () => {
+    const gone = { ...page, id: 'w2' };
+    const otherProject = { ...page, id: 'w3', projectId: 'p2' };
+    const session = apply([
+      {
+        type: ActionTypes.WIKI_PAGES_FETCH__SUCCESS,
+        payload: { projectId: 'p1', wikiPages: [page, gone] },
+      },
+      {
+        type: ActionTypes.WIKI_PAGES_FETCH__SUCCESS,
+        payload: { projectId: 'p2', wikiPages: [otherProject] },
+      },
+      {
+        type: ActionTypes.WIKI_PAGE_ATTACHMENT_CREATE_HANDLE,
+        payload: { wikiPageAttachment: { id: 'a2', wikiPageId: 'w2', name: 'f' } },
+      },
+      {
+        type: ActionTypes.CARD_WIKI_PAGE_LINK_CREATE_HANDLE,
+        payload: { cardWikiPageLink: { id: 'l2', cardId: 'c1', wikiPageId: 'w2' } },
+      },
+      {
+        type: ActionTypes.WIKI_PAGES_FETCH__SUCCESS,
+        payload: { projectId: 'p1', wikiPages: [page] },
+      },
+    ]);
+
+    expect(
+      session.WikiPage.all()
+        .toRefArray()
+        .map(({ id }) => id),
+    ).toEqual(['w1', 'w3']);
+    expect(session.WikiPageAttachment.withId('a2')).toBeNull();
+    expect(session.CardWikiPageLink.withId('l2')).toBeNull();
+  });
+
   it('BOARD_FETCH__SUCCESS stores cardWikiPageLinks and wikiPages', () => {
     const session = apply([
       {

@@ -24,22 +24,32 @@ const WikiPageEditor = React.memo(({ page, onClose }) => {
   const dispatch = useDispatch();
   const [t] = useTranslation();
 
-  const [baseVersion] = useState(page.version);
+  const [baseVersion, setBaseVersion] = useState(page.version);
   const [title, setTitle] = useState(page.title);
   const [body, setBody] = useState(page.body || '');
+  // 마지막으로 보낸 { title, body }. 새 판이 이것과 같으면 내 저장으로 본다
+  const [sent, setSent] = useState(null);
 
   const cleanTitle = title.trim();
   const isTooLarge = isBodyTooLarge(body);
   const isVersionChanged = page.version !== baseVersion;
   const isMine = page.isBodyLoaded && page.title === cleanTitle && page.body === body;
-  const isConflict = isVersionChanged && !isMine;
+  const isSentSaved =
+    !!sent && page.isBodyLoaded && page.title === sent.title && page.body === sent.body;
+  const isConflict = isVersionChanged && !isMine && !isSentSaved;
 
-  // 내 저장이 새 판으로 돌아왔으면 읽기 화면으로
+  // 내 저장이 새 판으로 돌아왔으면 읽기 화면으로. 그 뒤 더 입력했으면 새 판을 기준으로 이어서 편집
   useEffect(() => {
-    if (isVersionChanged && isMine) {
-      onClose();
+    if (!isVersionChanged) {
+      return;
     }
-  }, [isVersionChanged, isMine, onClose]);
+
+    if (isMine) {
+      onClose();
+    } else if (isSentSaved) {
+      setBaseVersion(page.version);
+    }
+  }, [isVersionChanged, isMine, isSentSaved, page.version, onClose]);
 
   const handleTitleChange = useCallback((_, { value }) => {
     setTitle(value);
@@ -58,6 +68,7 @@ const WikiPageEditor = React.memo(({ page, onClose }) => {
       return;
     }
 
+    setSent({ title: cleanTitle, body });
     dispatch(entryActions.updateWikiPage(page.id, { title: cleanTitle, body, baseVersion }));
   }, [
     page.id,

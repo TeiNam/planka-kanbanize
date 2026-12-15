@@ -3,7 +3,7 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon } from 'semantic-ui-react';
@@ -50,9 +50,13 @@ const ProjectWiki = React.memo(() => {
     }
   }, [projectId, wikiPageId, firstPageId, dispatch]);
 
-  // 본문이 없으면 받는다: 처음 열 때, 그리고 판이 바뀌어 모델이 본문을 지웠을 때
+  // 문서를 열 때마다 상세를 받는다(캐시된 본문은 먼저 보여 주고 연결된 카드 등은 응답으로 갱신).
+  // 열린 사이 판이 바뀌어 모델이 본문을 지웠을 때도 다시 받는다
+  const fetchedPageIdRef = useRef(null);
+
   useEffect(() => {
-    if (wikiPageId && !isBodyLoaded) {
+    if (wikiPageId && (fetchedPageIdRef.current !== wikiPageId || !isBodyLoaded)) {
+      fetchedPageIdRef.current = wikiPageId;
       dispatch(entryActions.fetchWikiPage(wikiPageId));
     }
   }, [wikiPageId, isBodyLoaded, dispatch]);

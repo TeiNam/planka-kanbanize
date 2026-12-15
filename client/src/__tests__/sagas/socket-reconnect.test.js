@@ -10,6 +10,7 @@ import api from '../../api';
 import request from '../../sagas/core/request';
 import requests from '../../sagas/core/requests';
 import { handleSocketReconnect } from '../../sagas/core/services/socket';
+import { fetchWikiPage, fetchWikiPages } from '../../sagas/core/services/wiki-pages';
 
 jest.mock('../../api', () => ({
   __esModule: true,
@@ -75,5 +76,20 @@ describe('handleSocketReconnect saga - 위키', () => {
 
     expect(handled.payload.action.payload.cardWikiPageLinks).toEqual(cardWikiPageLinks);
     expect(handled.payload.action.payload.wikiPages).toEqual(wikiPages);
+  });
+
+  it('위키 화면에서 다시 연결하면 목록과 열린 문서를 다시 받는다', () => {
+    const saga = handleSocketReconnect();
+    saga.next();
+    saga.next({ projectId: 'p1', isWikiView: true, wikiPageId: 'w1' });
+    saga.next('1');
+    saga.next();
+    saga.next({ item: {} });
+    saga.next({ user: { id: '1' } }); // SOCKET_RECONNECT_HANDLE
+    saga.next(); // 모달 확인
+
+    expect(saga.next(true).value).toEqual(call(fetchWikiPages, 'p1'));
+    expect(saga.next().value).toEqual(call(fetchWikiPage, 'w1'));
+    expect(saga.next().done).toBe(true);
   });
 });

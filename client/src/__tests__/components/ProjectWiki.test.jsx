@@ -62,7 +62,7 @@ jest.mock('../../selectors', () => ({
     selectIsProjectWithIdExternalAccessibleForCurrentUser: () => false,
     makeSelectWikiTreeByProjectId: () => (state) => state.tree,
     selectWikiPageById: (state, id) => state.pages[id] || null,
-    makeSelectAttachmentsByWikiPageId: () => () => [],
+    makeSelectAttachmentsByWikiPageId: () => (state) => state.attachments || [],
   },
 }));
 
@@ -207,7 +207,7 @@ describe('ProjectWiki', () => {
     );
   });
 
-  it('본문이 없는 문서를 고르면 fetchWikiPage 를 디스패치한다', () => {
+  it('문서를 열 때마다 본문이 캐시돼 있어도 fetchWikiPage 를 디스패치한다', () => {
     const a = makePage({ id: 'a', title: 'Overview', body: 'hello', isBodyLoaded: true });
     const b = makePage({ id: 'b', title: 'Second' });
 
@@ -223,9 +223,12 @@ describe('ProjectWiki', () => {
       pages: { a, b },
     });
 
-    expect(mockDispatch).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: EntryActionTypes.WIKI_PAGE_FETCH }),
-    );
+    // 캐시된 본문을 먼저 보여 주고, 연결된 카드 등은 응답으로 갱신한다
+    expect(screen.getByTestId('markdown').textContent).toBe('hello');
+    expect(mockDispatch).toHaveBeenCalledWith({
+      type: EntryActionTypes.WIKI_PAGE_FETCH,
+      payload: { id: 'a' },
+    });
     expect(screen.getByText('Second').closest('a').getAttribute('href')).toBe(
       '/projects/p1/wiki/b',
     );
@@ -236,6 +239,20 @@ describe('ProjectWiki', () => {
       type: EntryActionTypes.WIKI_PAGE_FETCH,
       payload: { id: 'b' },
     });
+
+    // 다시 a 로 돌아오면(본문은 캐시) 또 받는다
+    mockDispatch.mockClear();
+    setState({ path: { projectId: 'p1', isWikiView: true, wikiPageId: 'a' } });
+
+    expect(mockDispatch).toHaveBeenCalledWith({
+      type: EntryActionTypes.WIKI_PAGE_FETCH,
+      payload: { id: 'a' },
+    });
+    expect(
+      mockDispatch.mock.calls.filter(
+        ([action]) => action.type === EntryActionTypes.WIKI_PAGE_FETCH,
+      ),
+    ).toHaveLength(1);
   });
 
   it('편집 저장은 updateWikiPage(id, { title, body, baseVersion }) 이고 충돌하면 내용을 지키고 안내한다', () => {
@@ -296,6 +313,54 @@ describe('ProjectWiki', () => {
 
     expect(screen.queryByTestId('markdown-editor')).toBeNull();
     expect(screen.getByTestId('markdown').textContent).toBe('world');
+  });
+
+  it('저장 응답 전에 더 입력해도 내 저장은 충돌이 아니고 다음 저장은 새 판을 기준으로 한다', () => {
+    const a = makePage({
+      id: 'a',
+      title: 'Overview',
+      body: 'hello',
+      isBodyLoaded: true,
+      version: 3,
+    });
+
+    renderWiki({
+      path: { projectId: 'p1', isWikiView: true, wikiPageId: 'a' },
+      tree: { active: [{ page: a, children: [] }], archived: [] },
+      pages: { a },
+    });
+
+    fireEvent.click(screen.getByText('action.edit'));
+    fireEvent.change(screen.getByTestId('markdown-editor'), { target: { value: 'world' } });
+    fireEvent.click(screen.getByText('action.save'));
+    // 응답이 오기 전에 더 쓴다
+    fireEvent.change(screen.getByTestId('markdown-editor'), { target: { value: 'world!' } });
+
+    setState({ pages: { a: { ...a, version: 4, body: 'world' } } });
+
+    expect(screen.queryByText('common.wikiEditConflict')).toBeNull();
+    expect(screen.getByTestId('markdown-editor').value).toBe('world!');
+    expect(screen.getByText('action.save').closest('button').disabled).toBe(false);
+
+    fireEvent.click(screen.getByText('action.save'));
+
+    expect(mockDispatch).toHaveBeenLastCalledWith({
+      type: EntryActionTypes.WIKI_PAGE_UPDATE,
+      payload: { id: 'a', data: { title: 'Overview', body: 'world!', baseVersion: 4 } },
+    });
+  });
+
+  it('첨부 편집 버튼의 aria-label 은 있는 문구 키를 쓴다', () => {
+    const a = makePage({ id: 'a', title: 'Overview', body: '', isBodyLoaded: true });
+
+    renderWiki({
+      path: { projectId: 'p1', isWikiView: true, wikiPageId: 'a' },
+      tree: { active: [{ page: a, children: [] }], archived: [] },
+      pages: { a },
+      attachments: [{ id: 'x1', wikiPageId: 'a', name: 'spec.pdf', data: { url: '/x' } }],
+    });
+
+    expect(screen.getByLabelText('common.editAttachment:title')).toBeTruthy();
   });
 
   it('너무 긴 본문은 저장 버튼을 막는다', () => {

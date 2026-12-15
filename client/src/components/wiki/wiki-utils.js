@@ -9,7 +9,15 @@ export const MAX_HTML_FILE_BYTES = 5242880;
 
 const HTML_FILE_NAME_REGEX = /\.html?$/i;
 
-export const isBodyTooLarge = (body) => new TextEncoder().encode(body).length > MAX_BODY_BYTES;
+const getByteLength = (text) => new TextEncoder().encode(text).length;
+
+// 감싸는 따옴표 두 개는 빼고 센다(서버 한도와 같은 본문이 막히지 않게)
+const JSON_QUOTES_BYTES = 2;
+
+// 저장은 소켓(JSON)으로 가므로 줄바꿈·따옴표가 이스케이프된 크기도 본다
+export const isBodyTooLarge = (body) =>
+  getByteLength(body) > MAX_BODY_BYTES ||
+  getByteLength(JSON.stringify(body)) - JSON_QUOTES_BYTES > MAX_BODY_BYTES;
 
 // 올리기 전에 막을 이유가 있으면 문구 키를 돌려준다
 export const getHtmlFileErrorKey = (file) => {
@@ -59,5 +67,6 @@ export const downloadHtmlBody = ({ title, body }) => {
   link.href = url;
   link.download = `${title}.html`;
   link.click();
-  URL.revokeObjectURL(url);
+  // 바로 해제하면 일부 브라우저에서 내려받기가 시작되기 전에 URL 이 사라진다
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 };

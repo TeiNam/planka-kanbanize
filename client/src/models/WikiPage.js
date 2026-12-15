@@ -9,7 +9,14 @@ import BaseModel from './BaseModel';
 import ActionTypes from '../constants/ActionTypes';
 
 // 본문 없는 요약을 반영한다. 판이 바뀌었으면 읽어 둔 본문은 낡았으므로 지운다.
+// 늦게 도착한 옛 판(응답 순서 뒤바뀜)은 무시한다
 const upsertWikiPage = (WikiPage, wikiPage) => {
+  const current = WikiPage.withId(wikiPage.id);
+
+  if (current && wikiPage.version < current.version) {
+    return;
+  }
+
   if (wikiPage.body !== undefined) {
     WikiPage.upsert({ ...wikiPage, isBodyLoaded: true });
     return;
@@ -27,6 +34,25 @@ const upsertWikiPage = (WikiPage, wikiPage) => {
 
 const upsertWikiPages = (WikiPage, wikiPages) => {
   (wikiPages || []).forEach((wikiPage) => upsertWikiPage(WikiPage, wikiPage));
+};
+
+// 문서 삭제 리듀서와 같은 정리: 딸린 첨부·카드 연결도 지운다
+const deleteWithRelated = (wikiPageModel) => {
+  wikiPageModel.attachments.delete();
+  wikiPageModel.cardLinks.delete();
+  wikiPageModel.delete();
+};
+
+// 목록 응답이 그 프로젝트의 전체 문서다. 응답에 없는 문서(끊긴 사이 지워짐 등)는 지운다
+const replaceProjectWikiPages = (WikiPage, projectId, wikiPages) => {
+  const ids = new Set(wikiPages.map(({ id }) => id));
+
+  WikiPage.filter({ projectId })
+    .toModelArray()
+    .filter((wikiPageModel) => !ids.has(wikiPageModel.id))
+    .forEach(deleteWithRelated);
+
+  upsertWikiPages(WikiPage, wikiPages);
 };
 
 export default class extends BaseModel {
@@ -61,8 +87,11 @@ export default class extends BaseModel {
       case ActionTypes.CORE_INITIALIZE:
       case ActionTypes.BOARD_FETCH__SUCCESS:
       case ActionTypes.SOCKET_RECONNECT_HANDLE:
-      case ActionTypes.WIKI_PAGES_FETCH__SUCCESS:
         upsertWikiPages(WikiPage, payload.wikiPages);
+
+        break;
+      case ActionTypes.WIKI_PAGES_FETCH__SUCCESS:
+        replaceProjectWikiPages(WikiPage, payload.projectId, payload.wikiPages);
 
         break;
       case ActionTypes.CARD_WIKI_PAGE_LINK_CREATE_HANDLE:
