@@ -8,6 +8,10 @@ import reducer from '../../reducers/ui/github-sync-token-form';
 
 const INITIAL = { requestId: null, isSubmitting: false, error: null };
 const MODAL_CLOSE = { type: ActionTypes.MODAL_CLOSE, payload: {} };
+const MODAL_OPEN = {
+  type: ActionTypes.MODAL_OPEN,
+  payload: { type: 'ADMINISTRATION', params: {} },
+};
 
 const submit = (state, requestId) => reducer(state, actions.updateGithubSyncToken(requestId));
 
@@ -58,5 +62,18 @@ describe('githubSyncTokenForm 리듀서', () => {
     expect(reducer(resubmitted, actions.updateGithubSyncToken.success({}, 'a'))).toEqual(
       resubmitted,
     );
+  });
+
+  // 브라우저 뒤로가기는 MODAL_CLOSE 없이 모달을 닫는다(라우터 이동이 modal 을 비운다)
+  it('뒤로가기로 닫혔다가 다시 열면 처음 상태이고, 늦게 온 앞 저장의 결과는 남지 않는다', () => {
+    const reopened = reducer(submit(INITIAL, 'a'), MODAL_OPEN);
+
+    expect(reopened).toEqual(INITIAL);
+    expect(
+      reducer(
+        reopened,
+        actions.updateGithubSyncToken.failure({ message: 'GitHub token rejected' }, 'a'),
+      ),
+    ).toEqual(INITIAL);
   });
 });

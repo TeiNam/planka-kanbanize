@@ -8,7 +8,6 @@ import { call, put } from 'redux-saga/effects';
 import request from '../request';
 import actions from '../../../actions';
 import api from '../../../api';
-import { createLocalId } from '../../../utils/local-id';
 
 export function* updateConfig(data) {
   yield put(actions.updateConfig(data));
@@ -44,8 +43,13 @@ export function* testSmtpConfig() {
 }
 
 // 서버가 GitHub 에 확인한 뒤에야 저장하므로 낙관적으로 바꾸지 않는다. 토큰은 요청에만 싣는다.
+// 토큰 저장 요청 번호. 창을 닫았다 다시 연 뒤 늦게 온 앞 요청의 결과를 가려내는 데만 쓰고,
+// 시계가 뒤로 가도 겹치지 않게 시각 대신 센다.
+let lastGithubSyncTokenRequestId = 0;
+
 export function* updateGithubSyncToken(token) {
-  const requestId = yield call(createLocalId);
+  lastGithubSyncTokenRequestId += 1;
+  const requestId = lastGithubSyncTokenRequestId;
 
   yield put(actions.updateGithubSyncToken(requestId));
 
