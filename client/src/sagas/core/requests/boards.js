@@ -24,6 +24,8 @@ export function* fetchBoardByCurrentPath() {
   let lists;
   let cards;
   let calendarEvents;
+  let cardWikiPageLinks;
+  let wikiPages;
   let cardMemberships1;
   let cardMemberships2;
   let cardLabels1;
@@ -73,6 +75,8 @@ export function* fetchBoardByCurrentPath() {
           lists,
           cards,
           calendarEvents,
+          cardWikiPageLinks,
+          wikiPages,
           users: users2,
           cardMemberships: cardMemberships2,
           cardLabels: cardLabels2,
@@ -95,6 +99,8 @@ export function* fetchBoardByCurrentPath() {
     lists,
     cards,
     calendarEvents,
+    cardWikiPageLinks,
+    wikiPages,
     project: projects[0],
     users: mergeRecords(users1, users2),
     cardMemberships: mergeRecords(cardMemberships1, cardMemberships2),

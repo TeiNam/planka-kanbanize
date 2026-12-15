@@ -31,6 +31,8 @@ const initializeCore = (
   notifications,
   notificationServices,
   calendarEvents,
+  cardWikiPageLinks,
+  wikiPages,
 ) => ({
   type: ActionTypes.CORE_INITIALIZE,
   payload: {
@@ -59,6 +61,8 @@ const initializeCore = (
     notifications,
     notificationServices,
     calendarEvents,
+    cardWikiPageLinks,
+    wikiPages,
   },
 });
 

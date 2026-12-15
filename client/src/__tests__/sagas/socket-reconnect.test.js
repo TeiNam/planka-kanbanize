@@ -59,3 +59,21 @@ describe('handleSocketReconnect saga', () => {
     expect(handled.payload.action.payload.calendarEvents).toEqual(calendarEvents);
   });
 });
+
+describe('handleSocketReconnect saga - 위키', () => {
+  it('다시 읽은 카드 위키 연결과 문서도 넘긴다(카드 연결 리듀서가 다시 연결 때 비우므로)', () => {
+    const saga = handleSocketReconnect();
+    saga.next();
+    saga.next({ boardId: 'b1' });
+    saga.next('1');
+    saga.next();
+    saga.next({ item: {} });
+
+    const cardWikiPageLinks = [{ id: 'l1', cardId: 'c1', wikiPageId: 'w1' }];
+    const wikiPages = [{ id: 'w1', projectId: 'p1' }];
+    const handled = saga.next({ user: { id: '1' }, cardWikiPageLinks, wikiPages }).value;
+
+    expect(handled.payload.action.payload.cardWikiPageLinks).toEqual(cardWikiPageLinks);
+    expect(handled.payload.action.payload.wikiPages).toEqual(wikiPages);
+  });
+});

@@ -62,6 +62,8 @@ export function* fetchCore() {
   let customFields2;
   let customFieldValues;
   let calendarEvents;
+  let cardWikiPageLinks;
+  let wikiPages;
 
   try {
     ({
@@ -77,6 +79,8 @@ export function* fetchCore() {
       customFieldGroups,
       customFieldValues,
       calendarEvents,
+      cardWikiPageLinks,
+      wikiPages,
       users: users3,
       projects: projects2,
       boardMemberships: boardMemberships2,
@@ -129,6 +133,8 @@ export function* fetchCore() {
     customFieldValues,
     notifications,
     calendarEvents,
+    cardWikiPageLinks,
+    wikiPages,
     users: mergeRecords(users1, users2, users3, users4),
     projects: mergeRecords(projects1, projects2),
     boardMemberships: mergeRecords(boardMemberships1, boardMemberships2),

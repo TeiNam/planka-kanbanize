@@ -135,3 +135,27 @@ describe('WikiPage 모델 리듀서', () => {
     expect(session.CardWikiPageLink.withId('l1')).toBeTruthy();
   });
 });
+
+describe('새로고침·재연결 payload', () => {
+  const included = { wikiPages: [page], cardWikiPageLinks: [link] };
+
+  it('CORE_INITIALIZE payload 의 위키 문서와 카드 연결을 저장한다', () => {
+    const session = apply([{ type: ActionTypes.CORE_INITIALIZE, payload: included }]);
+
+    expect(session.WikiPage.all().count()).toBe(1);
+    expect(session.CardWikiPageLink.all().toRefArray()).toEqual([link]);
+  });
+
+  it('SOCKET_RECONNECT_HANDLE 은 카드 연결을 비우지 않고 payload 로 바꾼다', () => {
+    const session = apply([
+      {
+        type: ActionTypes.CARD_WIKI_PAGE_LINK_CREATE_HANDLE,
+        payload: { cardWikiPageLink: { id: 'old', cardId: 'c9', wikiPageId: 'w1' } },
+      },
+      { type: ActionTypes.SOCKET_RECONNECT_HANDLE, payload: included },
+    ]);
+
+    expect(session.CardWikiPageLink.all().toRefArray()).toEqual([link]);
+    expect(session.WikiPage.withId('w1')).toBeTruthy();
+  });
+});
