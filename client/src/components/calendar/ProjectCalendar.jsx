@@ -11,6 +11,7 @@ import selectors from '../../selectors';
 import entryActions from '../../entry-actions';
 import Paths from '../../constants/Paths';
 import { filterDueCardsInScope } from '../../utils/calendar-scope';
+import { getProjectTimeRange } from '../../utils/calendar-week';
 import CalendarContent from './CalendarContent';
 import CalendarFilterChips from './CalendarFilterChips';
 
@@ -82,6 +83,7 @@ const ProjectCalendar = React.memo(() => {
       }
       summary={t('common.calendarBoardCount', { count: boards.length })}
       closePath={closePath}
+      timeRange={getProjectTimeRange(project)}
       onVisibleRangeChange={handleVisibleRangeChange}
     >
       <CalendarFilterChips items={boards} activeIds={activeBoardIds} onToggle={handleBoardToggle} />

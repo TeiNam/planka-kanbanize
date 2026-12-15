@@ -37,6 +37,7 @@ jest.mock('react-i18next', () => ({
 jest.mock('../../selectors', () => ({
   __esModule: true,
   default: {
+    selectCurrentUser: () => ({ defaultCalendarView: 'month' }),
     selectAccessToken: () => 'token',
     selectCurrentUserId: () => 'u1',
     selectCalendarProjectsForCurrentUser: (state) => state.projects,
