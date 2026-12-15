@@ -77,7 +77,7 @@ module.exports = {
 
   async fn(inputs) {
     const { currentUser } = this.req;
-    const { page } = await getAccessiblePage(inputs.id, currentUser);
+    const { page, isManager } = await getAccessiblePage(inputs.id, currentUser);
 
     // 작성자와 마지막 판 작성자
     const lastRevision = await WikiPageRevision.qm.getLatestByWikiPageId(page.id);
@@ -87,14 +87,29 @@ module.exports = {
     const attachments = await WikiPageAttachment.qm.getByWikiPageId(page.id);
     const users = await User.qm.getByIds(userIds);
 
+    // 요청자가 볼 수 있는 보드의 카드와 그 연결만
+    const links = await CardWikiPageLink.qm.getByWikiPageId(page.id);
+    const allCards = await Card.qm.getByIds(_.uniq(links.map((link) => link.cardId)));
+    const memberships = isManager
+      ? []
+      : await BoardMembership.qm.getByBoardIdsAndUserId(
+          _.uniq(allCards.map((card) => card.boardId)),
+          currentUser.id,
+        );
+    const visibleBoardIds = new Set(memberships.map((membership) => membership.boardId));
+    const cards = allCards.filter((card) => isManager || visibleBoardIds.has(card.boardId));
+    const visibleCardIds = new Set(cards.map((card) => card.id));
+
     return {
       item: sails.helpers.wikiPages.presentOne(page),
       included: {
         attachments: attachments.map((attachment) =>
           sails.helpers.wikiPageAttachments.presentOne(attachment),
         ),
-        cardLinks: [], // Task 4
-        cards: [], // Task 4
+        cardLinks: links
+          .filter((link) => visibleCardIds.has(link.cardId))
+          .map((link) => sails.helpers.cardWikiPageLinks.presentOne(link)),
+        cards: cards.map((card) => _.pick(card, ['id', 'boardId', 'listId', 'name'])),
         users: sails.helpers.users.presentMany(users, currentUser),
       },
     };

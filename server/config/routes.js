@@ -230,6 +230,8 @@ module.exports.routes = {
   'DELETE /api/blockers/:id': 'blockers/delete',
   'POST /api/blockers/:blockerId/linked-cards': 'blocker-linked-cards/create',
   'DELETE /api/blocker-linked-cards/:id': 'blocker-linked-cards/delete',
+  'POST /api/cards/:cardId/wiki-page-links': 'card-wiki-page-links/create',
+  'DELETE /api/card-wiki-page-links/:id': 'card-wiki-page-links/delete',
 
   'POST /api/cards/:cardId/card-relationships': 'card-relationships/create',
   'DELETE /api/card-relationships/:id': 'card-relationships/delete',
