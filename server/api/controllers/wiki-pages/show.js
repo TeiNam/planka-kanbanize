@@ -80,7 +80,7 @@ module.exports = {
     const { page } = await getAccessiblePage(inputs.id, currentUser);
 
     // 작성자와 마지막 판 작성자
-    const [lastRevision] = await WikiPageRevision.qm.getByWikiPageId(page.id);
+    const lastRevision = await WikiPageRevision.qm.getLatestByWikiPageId(page.id);
     const userIds = _.uniq(
       [page.creatorUserId, lastRevision && lastRevision.userId].filter(Boolean),
     );

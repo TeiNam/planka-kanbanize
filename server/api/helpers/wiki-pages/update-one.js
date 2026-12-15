@@ -110,7 +110,12 @@ module.exports = {
         throw 'versionConflict';
       }
     } else if (!_.isEmpty(changes)) {
-      page = await WikiPage.qm.updateOne({ id: record.id }, changes);
+      // 오래된 baseVersion 으로 온 저장은 내용이 같아 보여도 받지 않고, 내용(title·body)은 절대 쓰지 않는다
+      if (baseVersion !== undefined && baseVersion !== record.version) {
+        throw 'versionConflict';
+      }
+
+      page = await WikiPage.qm.updateOne({ id: record.id }, _.omit(changes, ['title', 'body']));
 
       if (!page) {
         throw 'versionConflict';

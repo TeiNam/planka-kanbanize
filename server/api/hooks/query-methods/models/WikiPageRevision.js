@@ -5,7 +5,17 @@
 
 /* Query methods */
 
-const getByWikiPageId = (wikiPageId) => WikiPageRevision.find({ wikiPageId }).sort('version DESC');
+// 본문 없이 최신 순 목록
+const getByWikiPageId = (wikiPageId) =>
+  WikiPageRevision.find({ where: { wikiPageId }, omit: ['body'] }).sort('version DESC');
+
+const getLatestByWikiPageId = async (wikiPageId) => {
+  const [revision] = await WikiPageRevision.find({ where: { wikiPageId }, omit: ['body'] })
+    .sort('version DESC')
+    .limit(1);
+
+  return revision || null;
+};
 
 const getOneById = async (id) => (await WikiPageRevision.findOne({ id })) || null;
 
@@ -18,6 +28,7 @@ const createOne = (values, db) => {
 
 module.exports = {
   getByWikiPageId,
+  getLatestByWikiPageId,
   getOneById,
   createOne,
 };

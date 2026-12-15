@@ -5,7 +5,9 @@
 
 /* Query methods */
 
-const getByProjectId = (projectId) => WikiPage.find({ projectId }).sort('id');
+// 트리·목록용: 본문(HTML 은 최대 5 MiB)을 읽지 않는다
+const getByProjectId = (projectId) =>
+  WikiPage.find({ where: { projectId }, omit: ['body'] }).sort('id');
 
 const getOneById = async (id) => (await WikiPage.findOne({ id })) || null;
 

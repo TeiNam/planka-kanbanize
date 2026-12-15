@@ -398,4 +398,60 @@ describe('controllers/wiki-pages', () => {
     expect(new Set(events.map(({ room }) => room))).to.include(`user:${other.user.id}`);
     expect(new Set(events.map(({ room }) => room))).to.not.include(`user:${outsider.user.id}`);
   });
+
+  it('list queries return no body', async () => {
+    const id = await createdBy(author, { body: '본문' });
+
+    const pages = await WikiPage.qm.getByProjectId(fixture.project.id);
+    const revisions = await WikiPageRevision.qm.getByWikiPageId(id);
+    const latest = await WikiPageRevision.qm.getLatestByWikiPageId(id);
+
+    expect(pages.length).to.be.greaterThan(0);
+    pages.forEach((page) => expect(page).to.not.have.property('body'));
+    revisions.forEach((revision) => expect(revision).to.not.have.property('body'));
+    expect(latest).to.not.have.property('body');
+    expect(latest.version).to.equal(1);
+    expect((await WikiPage.qm.getOneById(id)).body).to.equal('본문');
+  });
+
+  it('stale baseVersion with unchanged-looking content does not revert a concurrent save', async () => {
+    const id = await createdBy(author, { title: '원본', body: 'v1' });
+    await patch(other, id, { body: 'A', baseVersion: 1 });
+
+    // 오래된 baseVersion 으로 원래 title·body 와 isArchived 를 보낸다 -> 409, 본문은 A 그대로
+    const response = await patch(author, id, {
+      title: '원본',
+      body: 'v1',
+      baseVersion: 1,
+      isArchived: true,
+    });
+    const page = await WikiPage.qm.getOneById(id);
+
+    expect(response.status).to.equal(409);
+    expect(page).to.include({ body: 'A', version: 2, isArchived: false });
+  });
+
+  it('non member admin on an owned project gets 404', async () => {
+    const ownerManager = await ProjectManager.create({
+      projectId: otherFixture.project.id,
+      userId: manager.user.id,
+    }).fetch();
+    await Project.update({ id: otherFixture.project.id }).set({
+      ownerProjectManagerId: ownerManager.id,
+    });
+    const page = await WikiPage.qm.createOne({
+      projectId: otherFixture.project.id,
+      type: 'markdown',
+      title: '소유 프로젝트',
+      body: '',
+      version: 1,
+      position: 65536,
+    });
+
+    expect(
+      (await api('get', admin, `/api/projects/${otherFixture.project.id}/wiki-pages`)).status,
+    ).to.equal(404);
+    expect((await api('get', admin, `/api/wiki-pages/${page.id}`)).status).to.equal(404);
+    expect((await api('get', manager, `/api/wiki-pages/${page.id}`)).status).to.equal(200);
+  });
 });
