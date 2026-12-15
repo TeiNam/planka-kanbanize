@@ -1,7 +1,6 @@
 :global(#app) {
   .cell {
     background: var(--color-paper);
-    cursor: pointer;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -11,8 +10,13 @@
     padding: 6px 6px 4px;
     transition: background-color var(--duration-hover) var(--ease-out);
 
-    &:hover {
-      background: var(--color-paper-muted);
+    // 일정을 만들 수 있는 칸(버튼)만 누를 수 있다는 신호를 준다
+    &[role='button'] {
+      cursor: pointer;
+
+      &:hover {
+        background: var(--color-paper-muted);
+      }
     }
 
     // 셀끼리 맞닿아 있으므로 포커스 링을 안쪽으로 그린다
@@ -26,7 +30,7 @@
   .cellOutside {
     background: var(--color-beige);
 
-    &:hover {
+    &[role='button']:hover {
       background: #efe9dd;
     }
   }
