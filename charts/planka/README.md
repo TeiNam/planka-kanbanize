@@ -227,6 +227,10 @@ extraEnv:
       key: api-key
 ```
 
+### Wiki Semantic Search
+
+Wiki semantic search needs a PostgreSQL with the [VectorChord](https://github.com/tensorchord/VectorChord) extension (for example `tensorchord/vchord-postgres:pg18-v1.1.1`) and the `ghcr.io/teinam/planka-kanbanize-embedder` sidecar (linux/amd64 only). The bundled Bitnami PostgreSQL does not include VectorChord, so use an external database and set `WIKI_SEARCH_EMBEDDER_URL` with `extraEnv`. Without it, the rest of PLANKA works as usual.
+
 ### Custom Terms of Service
 
 You can provide your own End User Terms of Service by passing the markdown files directly via `values.yaml` in the `terms` configuration block. This automates the creation of a corresponding ConfigMap and volume mount.
