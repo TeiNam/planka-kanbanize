@@ -20,6 +20,8 @@ services:
       - BASE_URL=http://localhost:1337
       - DATABASE_URL=postgresql://postgres@postgres/planka
       - SECRET_KEY=notsecretkey
+      # 위키 의미 검색 임베딩 서버. 비우면 의미 검색만 꺼진다
+      - WIKI_SEARCH_EMBEDDER_URL=http://embedder:8000
 
       # - LOG_LEVEL=warn
 
@@ -124,6 +126,15 @@ services:
       - 3000:3000
     environment:
       - PROXY_TARGET=http://planka-server:1337
+
+  # 위키 의미 검색용 KURE-v2 임베딩 서버. fast-plaid 가 arm64 wheel 이 없어 amd64 로 빌드한다
+  # (Apple Silicon 에선 에뮬레이션이라 호출 한 번에 수십 초 걸린다)
+  embedder:
+    build:
+      context: ./embedder
+    platform: linux/amd64
+    image: planka-kanbanize-embedder-dev
+    restart: on-failure
 
   postgres:
     # 위키 의미 검색용 VectorChord(vchord, pgvector 포함)가 든 PostgreSQL 18. 이미지 CMD 가
