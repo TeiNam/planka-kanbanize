@@ -73,6 +73,37 @@ describe('helpers/github-sync/sync-board', () => {
     });
   };
 
+  it('주기 동기화는 태스크에서만 이슈를 열고, 백로그에서 바로 완료·취소한 카드는 게시하지 않는다', async () => {
+    const fixture = await createFixture();
+    const backlogCards = await Promise.all(
+      [1, 2, 3].map(() => createCard(fixture, fixture.backlog)),
+    );
+    const [candidate, completed, discarded] = backlogCards;
+
+    await syncBoard(fixture);
+    expect(github.writes()).to.be.empty;
+
+    await Promise.all([
+      Card.qm.updateOne(candidate.id, { listId: fixture.task.id }),
+      Card.qm.updateOne(completed.id, { listId: fixture.closed.id }),
+      Card.qm.updateOne(discarded.id, { listId: fixture.discard.id }),
+    ]);
+    const directTask = await createCard(fixture, fixture.task);
+
+    await syncBoard({ board: await reloadBoard(fixture) });
+    await syncBoard({ board: await reloadBoard(fixture) });
+
+    const [task, closed, discard, direct] = await Promise.all(
+      [...backlogCards, directTask].map(({ id }) => Card.qm.getOneById(id)),
+    );
+    expect(task.githubIssue).to.include({ state: 'open' });
+    expect(direct.githubIssue).to.include({ state: 'open' });
+    expect(task.githubIssue.number).to.not.equal(direct.githubIssue.number);
+    expect(closed.githubIssue).to.equal(null);
+    expect(discard.githubIssue).to.equal(null);
+    expect(github.writes()).to.deep.equal(['createIssue', 'createIssue']);
+  });
+
   it('주기 도중 관리자가 토큰을 지우면 남은 카드는 GitHub 에 쓰지 않고 조회 시각도 넘기지 않는다', async () => {
     const syncedAt = Date.now() - 10 * MINUTE_MS;
     const fixture = await createFixture({ syncedAt });
@@ -328,11 +359,11 @@ describe('helpers/github-sync/sync-board', () => {
     expect(github.writes()).to.not.include('createIssue');
   });
 
-  it('이슈 없는 카드는 이번 조회 구간 밖의 원본 이슈도 찾아 묶는다(구간 안의 복사본에 묶지 않음)', async () => {
+  it('이슈 없는 백로그 카드도 이번 조회 구간 밖의 원본 이슈를 복구한다(구간 안의 복사본에 묶지 않음)', async () => {
     const now = Date.now();
     const fixture = await createFixture({ linkedAt: now - 3 * HOUR_MS, syncedAt: now });
     // 모델의 beforeCreate 가 createdAt 을 지금으로 덮어써서, 만든 뒤 두 시간 전으로 바꾼다
-    const { card } = await Card.qm.updateOne((await createCard(fixture, fixture.task)).id, {
+    const { card } = await Card.qm.updateOne((await createCard(fixture, fixture.backlog)).id, {
       createdAt: new Date(now - 2 * HOUR_MS).toISOString(),
     });
     // 만들기 응답을 못 받은 원본은 한 시간 전에 마지막으로 바뀌어 이번 조회 구간(마지막 조회 − 5분) 밖이다

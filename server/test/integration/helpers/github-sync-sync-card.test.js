@@ -272,7 +272,8 @@ describe('helpers/github-sync/sync-card', () => {
 
   it('다시 열림 → 마지막으로 있던 열린 리스트로 돌아온다', async () => {
     const fixture = await createFixture();
-    const card = await sync(fixture, await createCard(fixture, fixture.backlog));
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await moveDirectly(card, fixture.backlog);
     const closedIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
     const closedCard = await sync(fixture, card, { remoteIssue: closedIssue });
     const reopenedIssue = github.remoteChange(1, { state: 'open', state_reason: 'reopened' });
@@ -608,6 +609,21 @@ describe('helpers/github-sync/sync-card', () => {
     await sync(fixture, card);
 
     expect(github.writes()).to.deep.equal([]);
+  });
+
+  it('쓰기 직전 저장소를 묻는 사이 백로그로 돌아온 카드는 이슈를 만들지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const { getRepository } = github;
+    github.getRepository = async (...args) => {
+      await moveDirectly(card, fixture.backlog);
+      return getRepository(...args);
+    };
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.be.empty;
+    expect((await Card.qm.getOneById(card.id)).githubIssue).to.equal(null);
   });
 
   it('대기열에 있는 사이 다시 연결되면(새 연결·다른 사용자) 옛 연결로 잡힌 작업은 쓰지 않는다', async () => {
@@ -1003,17 +1019,25 @@ describe('helpers/github-sync/sync-card', () => {
     expect(synced.githubIssue.number).to.equal(2);
   });
 
-  it('앞선 생성 요청의 응답을 못 받았어도(표식 이슈가 이미 있음) 이슈를 다시 만들지 않는다', async () => {
+  it('이슈 생성 응답을 잃고 백로그로 이동해도 대기 중인 재시도가 표식 이슈를 복구한다', async () => {
     const fixture = await createFixture();
     const card = await createCard(fixture, fixture.task);
-    // POST 는 GitHub 에 닿았지만 응답 전에 끊겼다
-    const lostIssue = await github.createIssue('o/r', { title: '카드', body: signedBody(card.id) });
-    github.calls.length = 0;
+    const { createIssue } = github;
+    github.createIssue = async (...args) => {
+      await createIssue(...args);
+      await moveDirectly(card, fixture.backlog);
+      throw Object.assign(new Error('생성 응답을 받지 못함'), { isNetworkError: true });
+    };
 
-    const synced = await sync(fixture, card);
+    const [failure, synced] = await Promise.all([
+      sync(fixture, card).catch((error) => error),
+      sync(fixture, card),
+    ]);
 
-    expect(github.writes()).to.not.include('createIssue');
-    expect(synced.githubIssue).to.include({ number: lostIssue.number, state: 'open' });
+    expect(failure.message).to.include('생성 응답을 받지 못함');
+    expect(synced.listId).to.equal(fixture.backlog.id);
+    expect(synced.githubIssue).to.include({ number: 1, state: 'open' });
+    expect(github.writes().filter((method) => method === 'createIssue')).to.have.lengthOf(1);
   });
 
   it('복구한 이슈가 그사이 GitHub 에서 닫혔으면 다시 열지 않고 카드를 옮긴다', async () => {

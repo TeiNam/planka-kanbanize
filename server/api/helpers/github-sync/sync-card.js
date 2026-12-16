@@ -69,7 +69,7 @@ const isLinkActive = (currentBoard, board) =>
 const createWriteCheck = ({ board, cardId, client }) => {
   let repositoryCheck = null;
 
-  return async () => {
+  return async ({ requireTaskList = false } = {}) => {
     repositoryCheck =
       repositoryCheck ||
       client
@@ -88,7 +88,16 @@ const createWriteCheck = ({ board, cardId, client }) => {
       Card.qm.getOneById(cardId),
     ]);
 
-    return isLinkActive(currentBoard, board) && !!currentCard && currentCard.boardId === board.id;
+    if (!isLinkActive(currentBoard, board) || !currentCard || currentCard.boardId !== board.id) {
+      return false;
+    }
+
+    if (!requireTaskList) {
+      return true;
+    }
+
+    const currentList = await List.qm.getOneById(currentCard.listId, { boardId: board.id });
+    return !!currentList && currentList.type === List.Types.TASK;
   };
 };
 
@@ -274,7 +283,11 @@ const createIssueIfMissing = async (card, context) => {
     return ingestRemoteIssue(card, { ...context, remoteIssue: createdIssue });
   }
 
-  if (!(await context.canWrite())) {
+  // 응답을 못 받은 기존 이슈는 어느 리스트에서든 복구한다. 신규 생성 전에는 그사이 옮겼는지 다시 본다.
+  if (
+    context.list.type !== List.Types.TASK ||
+    !(await context.canWrite({ requireTaskList: true }))
+  ) {
     return card;
   }
 
