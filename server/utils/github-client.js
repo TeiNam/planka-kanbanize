@@ -3,8 +3,7 @@
  * 토큰은 Authorization 헤더에만 쓰고 오류 메시지·로그에는 넣지 않는다.
  */
 
-// 내장 fetch 와 패키지 undici 의 ProxyAgent 는 버전이 달라 프록시 응답 헤더(content-encoding 등)를 잃는다. 같은 패키지 것을 함께 쓴다
-const { ProxyAgent, fetch } = require('undici');
+const { ProxyAgent, fetch: undiciFetch } = require('undici');
 
 const GITHUB_API_BASE_URL = 'https://api.github.com';
 const GITHUB_API_VERSION = '2026-03-10';
@@ -92,13 +91,11 @@ const getNextLink = (response) => {
 const isGithubApiUrl = (url) => url.startsWith(`${GITHUB_API_BASE_URL}/`);
 
 // getToken 을 주면 요청마다 불러 지금 토큰으로 보낸다(주기 작업·카드 훅: 관리자가 그사이 바꾸면 새 토큰, 지우면 보내지 않는다)
-const createGithubClient = ({
-  token,
-  getToken = async () => token,
-  proxyUrl,
-  fetchImpl = fetch,
-}) => {
+const createGithubClient = ({ token, getToken = async () => token, proxyUrl, fetchImpl }) => {
   const dispatcher = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
+  // 패키지 undici 의 ProxyAgent 는 같은 패키지 fetch 와만 맞는다(내장 fetch 에 넘기면 응답 헤더·content-encoding 을
+  // 잃는다). 프록시가 없으면 내장 fetch 를 부를 때 찾는다(테스트가 global.fetch 를 바꿔 끼운다).
+  const sendRequest = fetchImpl || (dispatcher ? undiciFetch : (...args) => fetch(...args));
 
   const send = async (method, url, body) => {
     const { pathname } = new URL(url);
@@ -111,7 +108,7 @@ const createGithubClient = ({
     let response;
 
     try {
-      response = await fetchImpl(url, {
+      response = await sendRequest(url, {
         method,
         headers: {
           Accept: 'application/vnd.github+json',
