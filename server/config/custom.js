@@ -114,6 +114,9 @@ module.exports.custom = {
 
   gravatarBaseUrl: process.env.GRAVATAR_BASE_URL,
 
+  // 위키 의미 검색 임베더(planka-embedder) 주소. 비우면 의미 검색만 꺼진다
+  wikiSearchEmbedderUrl: process.env.WIKI_SEARCH_EMBEDDER_URL,
+
   /* Internal */
 
   internalAccessToken: process.env.INTERNAL_ACCESS_TOKEN,

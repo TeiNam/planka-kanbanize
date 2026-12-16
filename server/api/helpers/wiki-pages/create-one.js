@@ -82,6 +82,8 @@ module.exports = {
       request: inputs.request,
     });
 
+    sails.helpers.wikiSearch.schedulePage.with({ wikiPageId: page.id });
+
     return page;
   },
 };

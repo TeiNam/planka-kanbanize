@@ -20,6 +20,10 @@ module.exports = {
     user: {
       type: 'ref',
     },
+    isWikiSearchEnabled: {
+      type: 'boolean',
+      defaultsTo: false,
+    },
   },
 
   fn(inputs) {
@@ -29,6 +33,7 @@ module.exports = {
       oidc: inputs.oidc,
       termsLanguages: sails.hooks.terms.getLanguages(),
       version: sails.config.custom.version,
+      isWikiSearchEnabled: inputs.isWikiSearchEnabled,
     };
 
     if (inputs.user && inputs.user.role === User.Roles.ADMIN) {

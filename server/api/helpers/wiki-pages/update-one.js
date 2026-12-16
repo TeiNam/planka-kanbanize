@@ -131,6 +131,11 @@ module.exports = {
       request: inputs.request,
     });
 
+    // 제목·본문이 바뀐 판만 다시 색인한다(아카이브·권한·위치는 검색 때 거른다)
+    if (isRevisioned) {
+      sails.helpers.wikiSearch.schedulePage.with({ wikiPageId: page.id });
+    }
+
     return page;
   },
 };

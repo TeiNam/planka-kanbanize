@@ -22,6 +22,7 @@
  *               required:
  *                 - oidc
  *                 - version
+ *                 - isWikiSearchEnabled
  *               properties:
  *                 instanceName:
  *                   type: string
@@ -62,6 +63,10 @@
  *                   format: uri
  *                   description: URL to the customer management panel (conditionally added for admins if configured)
  *                   example: https://panel.example.com
+ *                 isWikiSearchEnabled:
+ *                   type: boolean
+ *                   description: Whether semantic search of wiki page content is available (embedder configured and VectorChord installed)
+ *                   example: true
  *                 termsLanguages:
  *                   type: array
  *                   description: List of available language codes for terms localization
@@ -84,9 +89,16 @@ module.exports = {
       Config.qm.getOneMain(),
     ]);
     const oidc = await sails.hooks.oidc.getBootstrap();
+    const isWikiSearchEnabled = await sails.helpers.wikiSearch.isEnabled();
 
     return {
-      item: sails.helpers.bootstrap.presentOne(internalConfig, config, oidc, currentUser),
+      item: sails.helpers.bootstrap.presentOne(
+        internalConfig,
+        config,
+        oidc,
+        currentUser,
+        isWikiSearchEnabled,
+      ),
     };
   },
 };
