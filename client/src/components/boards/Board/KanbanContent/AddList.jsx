@@ -6,12 +6,13 @@
 import React, { useCallback, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import classNames from 'classnames';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Button, Form, Icon, Input } from 'semantic-ui-react';
 import { useClickAwayListener, useDidUpdate, useToggle } from '../../../../lib/hooks';
 import { usePopup } from '../../../../lib/popup';
 
+import selectors from '../../../../selectors';
 import entryActions from '../../../../entry-actions';
 import { useClosable, useForm, useNestedRef } from '../../../../hooks';
 import { ListTypes } from '../../../../constants/Enums';
@@ -26,6 +27,15 @@ const DEFAULT_DATA = {
 };
 
 const AddList = React.memo(({ onClose, swimLaneId }) => {
+  // 이 레인에 이미 백로그가 있으면 종류 고르기에서 백로그를 막는다(서버가 둘째 백로그를 거절한다)
+  const hasBacklog = useSelector(
+    (state) =>
+      !!selectors.selectBacklogListIdForBoardAndLane(
+        state,
+        selectors.selectPath(state).boardId,
+        swimLaneId,
+      ),
+  );
   const dispatch = useDispatch();
   const [t] = useTranslation();
   const [data, handleFieldChange, setData] = useForm(DEFAULT_DATA);
@@ -132,7 +142,11 @@ const AddList = React.memo(({ onClose, swimLaneId }) => {
           content={t('action.addList')}
           className={styles.button}
         />
-        <SelectListTypePopup defaultValue={data.type} onSelect={handleTypeSelect}>
+        <SelectListTypePopup
+          defaultValue={data.type}
+          isBacklogDisabled={hasBacklog}
+          onSelect={handleTypeSelect}
+        >
           <Button
             {...clickAwayProps} // eslint-disable-line react/jsx-props-no-spreading
             ref={handleSelectTypeButtonRef}

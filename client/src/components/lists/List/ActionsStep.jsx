@@ -40,6 +40,9 @@ const ActionsStep = React.memo(({ listId, onNameEdit, onCardAdd, onClose }) => {
   const selectListById = useMemo(() => selectors.makeSelectListById(), []);
 
   const list = useSelector((state) => selectListById(state, listId));
+  const backlogListId = useSelector((state) =>
+    selectors.selectBacklogListIdForBoardAndLane(state, list.boardId, list.swimLaneId),
+  );
 
   const dispatch = useDispatch();
   const [t] = useTranslation();
@@ -109,6 +112,7 @@ const ActionsStep = React.memo(({ listId, onNameEdit, onCardAdd, onClose }) => {
           <SelectListTypeStep
             withButton
             defaultValue={list.type}
+            isBacklogDisabled={!!backlogListId && backlogListId !== listId}
             title="common.editType"
             buttonContent="action.save"
             onSelect={handleTypeSelect}

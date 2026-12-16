@@ -22,7 +22,16 @@ const DESCRIPTION_BY_TYPE = {
 };
 
 const SelectListTypeStep = React.memo(
-  ({ defaultValue, title, withButton, buttonContent, onSelect, onBack, onClose }) => {
+  ({
+    defaultValue,
+    title,
+    withButton,
+    buttonContent,
+    isBacklogDisabled,
+    onSelect,
+    onBack,
+    onClose,
+  }) => {
     const [t] = useTranslation();
     const [value, setValue] = useState(defaultValue);
 
@@ -59,19 +68,30 @@ const SelectListTypeStep = React.memo(
         <Popup.Content>
           <Form onSubmit={handleSubmit}>
             <Menu secondary vertical className={styles.menu}>
-              {KanbanListTypes.map((type) => (
-                <Menu.Item
-                  key={type}
-                  value={type}
-                  active={type === value}
-                  className={styles.menuItem}
-                  onClick={handleSelectClick}
-                >
-                  <Icon name={ListTypeIcons[type]} className={styles.menuItemIcon} />
-                  <div className={styles.menuItemTitle}>{t(`common.${type}`)}</div>
-                  <p className={styles.menuItemDescription}>{t(DESCRIPTION_BY_TYPE[type])}</p>
-                </Menu.Item>
-              ))}
+              {KanbanListTypes.map((type) => {
+                const isDisabled = isBacklogDisabled && type === ListTypes.BACKLOG;
+
+                return (
+                  <Menu.Item
+                    key={type}
+                    value={type}
+                    active={type === value}
+                    disabled={isDisabled}
+                    className={styles.menuItem}
+                    onClick={handleSelectClick}
+                  >
+                    <Icon name={ListTypeIcons[type]} className={styles.menuItemIcon} />
+                    <div className={styles.menuItemTitle}>{t(`common.${type}`)}</div>
+                    <p className={styles.menuItemDescription}>
+                      {t(
+                        isDisabled
+                          ? 'common.thisBoardAlreadyHasBacklog'
+                          : DESCRIPTION_BY_TYPE[type],
+                      )}
+                    </p>
+                  </Menu.Item>
+                );
+              })}
             </Menu>
             {withButton && <Button positive content={t(buttonContent)} />}
           </Form>
@@ -86,6 +106,7 @@ SelectListTypeStep.propTypes = {
   title: PropTypes.string,
   withButton: PropTypes.bool,
   buttonContent: PropTypes.string,
+  isBacklogDisabled: PropTypes.bool,
   onSelect: PropTypes.func.isRequired,
   onBack: PropTypes.func,
   onClose: PropTypes.func.isRequired,
@@ -95,6 +116,7 @@ SelectListTypeStep.defaultProps = {
   title: 'common.selectType',
   withButton: false,
   buttonContent: 'action.selectType',
+  isBacklogDisabled: false,
   onBack: undefined,
 };
 

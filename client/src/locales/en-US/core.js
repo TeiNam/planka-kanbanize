@@ -129,6 +129,7 @@ export default {
       cardsOnThisListAreCompleteAndReadyToBeArchived:
         'Cards on this list are complete and ready to be archived.',
       cardsOnThisListAreNotYetCommitted: 'Backlog: cards here are candidates not yet committed to.',
+      thisBoardAlreadyHasBacklog: 'This board already has a backlog. Only one backlog is allowed.',
       cardsOnThisListAreReadyToBeWorkedOn: 'Cards on this list are ready to be worked on.',
       cardsOnThisListHaveBeenDiscarded: 'Cards on this list have been discarded.',
       clickHereOrRefreshPageToUpdate: '<0>Click here</0> or refresh the page to update.',
