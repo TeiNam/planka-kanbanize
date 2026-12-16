@@ -22,6 +22,14 @@ jest.mock('react-router', () => ({
   ),
 }));
 
+// 본문 의미 검색은 훅을 바꿔 끼워 상태만 정한다(훅 자체는 useWikiSearch.test.js)
+let mockContentSearch;
+
+jest.mock('../../components/wiki/useWikiSearch', () => ({
+  __esModule: true,
+  default: (...args) => mockContentSearch(...args),
+}));
+
 jest.mock('../../lib/popup', () => ({
   usePopup:
     () =>
@@ -47,7 +55,15 @@ const renderTree = (treeProp = tree) =>
 const linkTitles = () => screen.queryAllByRole('link').map((link) => link.textContent);
 
 describe('WikiTree', () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => {
+    window.localStorage.clear();
+    mockContentSearch = jest.fn(() => ({
+      isEnabled: false,
+      status: 'idle',
+      items: [],
+      submit: jest.fn(),
+    }));
+  });
 
   it('하위가 있는 문서는 접고 펼 수 있다', () => {
     renderTree();
@@ -115,7 +131,8 @@ describe('WikiTree', () => {
     expect(screen.getByRole('button', { name: 'common.wikiArchivedGroup:1' }).disabled).toBe(true);
 
     fireEvent.change(search, { target: { value: '없는 말' } });
-    expect(screen.getByRole('status').textContent).toBe('common.wikiNoSearchResults');
+    // 본문 검색 알림 영역과 따로, 제목 거르기 결과를 읽어 주는 알림 영역
+    expect(screen.getAllByRole('status')[0].textContent).toBe('common.wikiNoSearchResults');
   });
 
   it('너비 핸들은 키보드로 조절되고, 두 번 누르면 기본 너비로 돌아간다', () => {
@@ -129,5 +146,34 @@ describe('WikiTree', () => {
 
     fireEvent.doubleClick(handle);
     expect(handle.getAttribute('aria-valuenow')).toBe(String(DEFAULT_WIDTH));
+  });
+
+  it('본문 검색을 쓸 수 있으면 질의를 넘기고, Enter 로 바로 찾고, 결과를 트리 아래 묶어 보인다', () => {
+    const submit = jest.fn();
+    mockContentSearch = jest.fn(() => ({
+      isEnabled: true,
+      status: 'done',
+      items: [
+        { wikiPageId: 'a1x', heading: '설치', snippet: '도커를 깐다' },
+        { wikiPageId: 'archived-or-gone', heading: null, snippet: '보이면 안 됨' },
+      ],
+      submit,
+    }));
+    renderTree();
+
+    const search = screen.getByRole('searchbox', { name: 'common.wikiSearchPagesAndContent' });
+    fireEvent.change(search, { target: { value: '컨테이너 준비' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    expect(mockContentSearch).toHaveBeenLastCalledWith('p1', '컨테이너 준비');
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('common.wikiNoTitleResults')).toBeTruthy();
+
+    const section = screen.getByRole('region', { name: 'common.wikiContentSearchResults' });
+    const resultLinks = Array.from(section.querySelectorAll('a'));
+
+    expect(resultLinks).toHaveLength(1);
+    expect(resultLinks[0].textContent).toContain('Docker 설치');
+    expect(resultLinks[0].textContent).toContain('도커를 깐다');
   });
 });

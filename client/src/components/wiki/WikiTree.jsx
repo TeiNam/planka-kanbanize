@@ -13,8 +13,10 @@ import { usePopup } from '../../lib/popup';
 
 import Paths from '../../constants/Paths';
 import WikiNewPageStep from './WikiNewPageStep';
+import WikiSearchResults from './WikiSearchResults';
+import useWikiSearch from './useWikiSearch';
 import useWikiSidebar, { DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, WIDTH_STEP } from './useWikiSidebar';
-import { countTreeNodes, filterTreeByTitle } from './wiki-utils';
+import { countTreeNodes, filterTreeByTitle, flattenTree } from './wiki-utils';
 
 import styles from './WikiTree.module.scss';
 
@@ -161,7 +163,7 @@ ResizeHandle.propTypes = {
   onResize: PropTypes.func.isRequired,
 };
 
-// 왼쪽 트리: 제목 검색, 사실상 아카이브가 아닌 문서, 그 아래 접힌 "아카이브 (n)" 묶음.
+// 왼쪽 트리: 제목 검색(+ 쓸 수 있으면 본문 의미 검색 결과), 사실상 아카이브가 아닌 문서, 그 아래 접힌 "아카이브 (n)" 묶음.
 // 사이드바 자체도 접고 너비를 바꿀 수 있다
 const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
   const [t] = useTranslation();
@@ -169,6 +171,7 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
   const [isArchivedOpened, setIsArchivedOpened] = useState(false);
   const [collapsedIds, setCollapsedIds] = useState(() => new Set());
   const [query, setQuery] = useState('');
+  const contentSearch = useWikiSearch(projectId, query);
 
   const NewPagePopup = usePopup(WikiNewPageStep);
 
@@ -200,6 +203,11 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
   const archivedNodes = useMemo(
     () => filterTreeByTitle(tree.archived, query),
     [tree.archived, query],
+  );
+  // 본문 검색 결과는 아카이브가 아닌 문서만 보인다(서버도 거르지만 그사이 바뀐 것까지)
+  const activePagesById = useMemo(
+    () => new Map(flattenTree(tree.active).map(({ page }) => [page.id, page])),
+    [tree.active],
   );
 
   const handleToggle = useCallback((id) => {
@@ -236,6 +244,17 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
   const nodeCollapsedIds = isSearching ? NO_COLLAPSED_IDS : collapsedIds;
   const nodeToggle = isSearching ? null : handleToggle;
   const isArchivedShown = isArchivedOpened || isSearching;
+  const searchPlaceholder = t(
+    contentSearch.isEnabled ? 'common.wikiSearchPagesAndContent' : 'common.wikiSearchPages',
+  );
+
+  const handleSearchKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      setQuery('');
+    } else if (event.key === 'Enter') {
+      contentSearch.submit();
+    }
+  };
 
   return (
     <nav aria-label={t('common.wiki')} className={styles.wrapper} style={{ width: `${width}px` }}>
@@ -259,11 +278,11 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
           size="small"
           type="search"
           value={query}
-          placeholder={t('common.wikiSearchPages')}
-          aria-label={t('common.wikiSearchPages')}
+          placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
           className={styles.search}
           onChange={(_, { value }) => setQuery(value)}
-          onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+          onKeyDown={handleSearchKeyDown}
         />
         <TreeNodes
           nodes={activeNodes}
@@ -276,9 +295,21 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
         {/* 낭독기가 바뀐 내용을 읽도록 알림 영역은 늘 두고 안의 문구만 넣고 뺀다 */}
         <div role="status">
           {isSearching && activeNodes.length === 0 && archivedNodes.length === 0 && (
-            <p className={styles.noResults}>{t('common.wikiNoSearchResults')}</p>
+            <p className={styles.noResults}>
+              {t(
+                contentSearch.isEnabled
+                  ? 'common.wikiNoTitleResults'
+                  : 'common.wikiNoSearchResults',
+              )}
+            </p>
           )}
         </div>
+        <WikiSearchResults
+          projectId={projectId}
+          status={contentSearch.status}
+          items={contentSearch.items}
+          pagesById={activePagesById}
+        />
         <NewPagePopup projectId={projectId}>
           <Button basic size="small" className={styles.newButton}>
             <Icon name="plus" />

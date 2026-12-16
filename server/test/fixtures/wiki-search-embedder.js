@@ -22,12 +22,13 @@ const embedText = (text) => {
 
 /**
  * @param {{ beforeRespond?: (body) => Promise<object | void> }} options
- * @returns {Promise<{ url: string, requests: object[], setDown: (isDown: boolean) => void, close: () => Promise<void> }>}
+ * @returns {Promise<{ url: string, requests: object[], setDown: (isDown: boolean) => void, setRevision: (revision: string) => void, close: () => Promise<void> }>}
  */
 const startStubEmbedder = async ({ beforeRespond } = {}) => {
   const requests = [];
   let isDown = false;
   let hook = beforeRespond;
+  let revision = 'test';
 
   const server = http.createServer((req, res) => {
     let raw = '';
@@ -42,6 +43,13 @@ const startStubEmbedder = async ({ beforeRespond } = {}) => {
         return;
       }
 
+      if (req.method === 'GET' && req.url === '/health') {
+        res
+          .writeHead(200, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify({ model: 'stub', revision, dims: DIMS }));
+        return;
+      }
+
       const body = JSON.parse(raw);
       requests.push(body);
 
@@ -52,7 +60,7 @@ const startStubEmbedder = async ({ beforeRespond } = {}) => {
         JSON.stringify(
           replaced || {
             model: 'stub',
-            revision: 'test',
+            revision,
             embeddings: body.texts.map(embedText),
           },
         ),
@@ -72,6 +80,10 @@ const startStubEmbedder = async ({ beforeRespond } = {}) => {
     },
     setBeforeRespond: (value) => {
       hook = value;
+    },
+    // 임베더 이미지를 새 모델로 바꾼 상황
+    setRevision: (value) => {
+      revision = value;
     },
     close: () =>
       new Promise((resolve) => {

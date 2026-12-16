@@ -16,8 +16,9 @@ const getExistingModel = (existing) => {
   return models.length === 1 ? models[0] : null;
 };
 
-// Node fetch 는 응답 헤더를 300초까지만 기다린다. 느린 CPU 에서도 한 요청이 넘지 않게 나눠 보낸다
-const EMBED_BATCH_SIZE = 8;
+// Node fetch 는 응답 헤더를 300초까지만 기다린다. 느린 CPU 에서도 한 요청이 넘지 않게, 그리고 임베더가
+// 요청을 하나씩 처리하므로 그 뒤에 줄 선 검색 질의가 오래 기다리지 않게 작게 나눠 보낸다
+const EMBED_BATCH_SIZE = 4;
 
 const embedBatch = (chunks) =>
   sails.helpers.wikiSearch.embed
@@ -43,11 +44,17 @@ const embedDocuments = async (chunks) => {
   };
 };
 
-// 새로 임베딩할 조각만 벡터를 붙인다. 모델이 바뀌었으면 전부 다시 임베딩
+const getCurrentModel = (shouldRefresh = false) =>
+  sails.helpers.wikiSearch.getModel
+    .with({ shouldRefresh })
+    .intercept('embedderUnavailable', () => 'embedderUnavailable');
+
+// 새로 임베딩할 조각만 벡터를 붙인다. 옛 벡터는 지금 임베더 모델과 같을 때만 다시 쓴다
 const buildIndexedChunks = async (chunks, existing) => {
   const existingModel = getExistingModel(existing);
+  const currentModel = await getCurrentModel();
   const reusableHashes = new Set(
-    existingModel ? existing.map(({ contentHash }) => contentHash) : [],
+    existingModel === currentModel ? existing.map(({ contentHash }) => contentHash) : [],
   );
   const missing = chunks.filter(({ contentHash }) => !reusableHashes.has(contentHash));
 
@@ -57,7 +64,12 @@ const buildIndexedChunks = async (chunks, existing) => {
 
   const embedded = await embedDocuments(missing);
 
-  if (embedded.model !== existingModel && missing.length < chunks.length) {
+  // 기억한 모델과 다른 모델이 답했다(임베더 교체) — 기억을 고치고, 옛 벡터와 섞지 않도록 전부 다시 임베딩
+  if (embedded.model !== currentModel) {
+    await getCurrentModel(true);
+  }
+
+  if (embedded.model !== currentModel && missing.length < chunks.length) {
     const all = await embedDocuments(chunks);
 
     return {

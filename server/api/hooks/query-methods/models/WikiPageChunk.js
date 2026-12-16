@@ -132,7 +132,15 @@ const replaceForPage = async ({ wikiPageId, projectId, pageVersion, model, chunk
  * 한 프로젝트 안에서 질의와 가까운 조각들(distance = -MaxSim, 작을수록 가깝다).
  * project_id 거르기는 vchordrq.prefilter 로 색인 탐색 중에 한다.
  */
-const searchInProject = async ({ projectId, model, queryEmbeddings, limit, maxsimRefine }) =>
+// wikiPageIds: 검색해도 되는 문서들(보관 문서 제외). 보관 조각이 후보 한도를 채우지 않도록 SQL 에서 거른다
+const searchInProject = async ({
+  projectId,
+  wikiPageIds,
+  model,
+  queryEmbeddings,
+  limit,
+  maxsimRefine,
+}) =>
   sails.getDatastore().transaction(async (db) => {
     await sails.sendNativeQuery('SET LOCAL vchordrq.prefilter = on').usingConnection(db);
     await sails
@@ -142,9 +150,9 @@ const searchInProject = async ({ projectId, model, queryEmbeddings, limit, maxsi
     const { rows } = await sails
       .sendNativeQuery(
         'SELECT wiki_page_id, chunk_index, heading, content, embeddings @# $2::vector(128)[] AS distance ' +
-          'FROM wiki_page_chunk WHERE project_id = $1 AND model = $3 ' +
+          'FROM wiki_page_chunk WHERE project_id = $1 AND model = $3 AND wiki_page_id = ANY($5::bigint[]) ' +
           'ORDER BY embeddings @# $2::vector(128)[] LIMIT $4',
-        [projectId, toVectorArrayLiteral(queryEmbeddings), model, limit],
+        [projectId, toVectorArrayLiteral(queryEmbeddings), model, limit, wikiPageIds],
       )
       .usingConnection(db);
 

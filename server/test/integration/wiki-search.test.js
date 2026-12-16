@@ -83,12 +83,14 @@ describe('wiki semantic search', () => {
     }
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     savedBroadcast = sails.sockets.broadcast;
     sails.sockets.broadcast = () => {};
     embedder.requests.length = 0;
     embedder.setDown(false);
     embedder.setBeforeRespond(null);
+    embedder.setRevision('test');
+    await sails.helpers.wikiSearch.getModel.with({ shouldRefresh: true });
   });
 
   afterEach(() => {
@@ -156,7 +158,60 @@ describe('wiki semantic search', () => {
 
       await waitFor(async () => (await chunksOf(page.id)).length === 10);
 
-      expect(embedder.requests.map(({ texts }) => texts.length)).to.deep.equal([8, 2]);
+      expect(embedder.requests.map(({ texts }) => texts.length)).to.deep.equal([4, 4, 2]);
+    });
+
+    it('re-embeds an unchanged page after the embedder model changes', async () => {
+      const page = await createPage({ title: '모델 교체', body: '# 하나\n내용' });
+      await waitFor(async () => (await chunksOf(page.id)).length === 1);
+      embedder.requests.length = 0;
+
+      embedder.setRevision('v2');
+      await sails.helpers.wikiSearch.getModel.with({ shouldRefresh: true });
+
+      expect(await sails.helpers.wikiSearch.syncPage.with({ wikiPageId: page.id })).to.equal(true);
+      expect((await chunksOf(page.id))[0].model).to.equal('stub@v2');
+      expect(embedder.requests).to.have.length(1);
+    });
+
+    it('re-embeds every section when an embed answers with a new model', async () => {
+      const page = await createPage({ title: '모델 교체 중', body: '# 하나\n가\n# 둘\n나' });
+      await waitFor(async () => (await chunksOf(page.id)).length === 2);
+      embedder.requests.length = 0;
+
+      // 캐시는 아직 옛 모델을 들고 있다
+      embedder.setRevision('v2');
+      const response = await patchPage(page.id, { body: '# 하나\n가\n# 둘\n다', baseVersion: 1 });
+      expect(response.status).to.equal(200);
+
+      const chunks = await waitFor(async () => {
+        const rows = await chunksOf(page.id);
+        return rows.every((row) => row.page_version === 2) && rows;
+      });
+
+      expect(chunks.map(({ model }) => model)).to.deep.equal(['stub@v2', 'stub@v2']);
+      expect(embedder.requests.map(({ texts }) => texts.length)).to.deep.equal([1, 2]);
+    });
+
+    it('catches up on pages whose sync was missed while the embedder was down', async () => {
+      embedder.setDown(true);
+      const page = await createPage({ title: '놓친 문서', body: '# 하나\n내용' });
+      await sleep(200);
+      expect(await chunksOf(page.id)).to.deep.equal([]);
+      embedder.setDown(false);
+
+      const results = [];
+      const summary = await sails.helpers.wikiSearch.syncStale.with({
+        onResult: (result) => results.push(result),
+      });
+
+      expect(await chunksOf(page.id)).to.have.length(1);
+      expect(summary).to.include({ model: 'stub@test', failedCount: 0 });
+      expect(results).to.deep.include({
+        index: results.length - 1,
+        wikiPageId: page.id,
+        status: 'ok',
+      });
     });
 
     it('does not write chunks when the page moved on while embedding', async () => {
@@ -271,6 +326,46 @@ describe('wiki semantic search', () => {
       expect(ids).to.not.include(child.id);
     });
 
+    it('keeps a visible page when archived sections are closer', async function testCallback() {
+      this.timeout(30000);
+
+      const crowdFixture = await createFixture({ user: member.user, token: null });
+      const projectId = crowdFixture.project.id;
+      await ProjectManager.create({ projectId, userId: member.user.id });
+
+      // 보관 문서 두 개가 후보 한도(100)보다 많은 128개 조각을 더 가까운 점수로 채운다
+      const archivedBody = Array.from(
+        { length: 64 },
+        (_, i) => `# 절 ${i}\n고유단어감마 고유단어델타`,
+      ).join('\n');
+
+      for (const i of [0, 1]) {
+        const archived = await createIndexedPage(
+          { title: `보관 ${i}`, body: archivedBody },
+          projectId,
+        );
+        expect((await patchPage(archived.id, { isArchived: true })).status).to.equal(200);
+      }
+
+      const visible = await createIndexedPage({ title: '보이는', body: '고유단어감마' }, projectId);
+
+      const response = await search(member, '고유단어감마 고유단어델타', projectId);
+
+      expect(response.body.items.map(({ wikiPageId }) => wikiPageId)).to.deep.equal([visible.id]);
+    });
+
+    it('returns nothing for a query unrelated to every page', async () => {
+      const lonelyFixture = await createFixture({ user: member.user, token: null });
+      const projectId = lonelyFixture.project.id;
+      await ProjectManager.create({ projectId, userId: member.user.id });
+      await createIndexedPage({ title: '잡담', body: '점심 메뉴 고르기' }, projectId);
+
+      const response = await search(member, '롤백 절차 이미지 태그', projectId);
+
+      expect(response.status).to.equal(200);
+      expect(response.body.items).to.deep.equal([]);
+    });
+
     it('returns at most 10 pages', async function testCallback() {
       this.timeout(30000);
 
@@ -342,6 +437,20 @@ describe('wiki semantic search', () => {
       } finally {
         sails.config.custom.wikiSearchEmbedderUrl = embedder.url;
       }
+    });
+
+    it('notices a search table created after it was found missing', async () => {
+      await sails.sendNativeQuery('ALTER TABLE wiki_page_chunk RENAME TO wiki_page_chunk_hidden');
+
+      try {
+        expect(await sails.helpers.wikiSearch.isEnabled.with({ shouldRefresh: true })).to.equal(
+          false,
+        );
+      } finally {
+        await sails.sendNativeQuery('ALTER TABLE wiki_page_chunk_hidden RENAME TO wiki_page_chunk');
+      }
+
+      expect(await sails.helpers.wikiSearch.isEnabled()).to.equal(true);
     });
 
     it('tells the client whether wiki search is enabled', async () => {
