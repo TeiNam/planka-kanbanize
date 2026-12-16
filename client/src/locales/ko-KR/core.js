@@ -578,6 +578,7 @@ export default {
       wikiTopLevel: '최상위',
       wikiUnarchivePage: '아카이브 풀기',
       wipLimit: 'WIP 제한',
+      wipLimitOver: 'WIP 제한 초과',
       withoutBaseGroup: '기본 그룹 없음',
       writeComment: '댓글 작성...',
     },
