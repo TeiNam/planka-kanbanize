@@ -373,4 +373,26 @@ describe('github-client', () => {
     expect(error.message).to.equal('GitHub API POST /repos/o/r/issues: token removed, not sent');
     expect(fetchCount).to.equal(0);
   });
+
+  it('프록시를 쓰면 내장 fetch 가 아닌 undici fetch 로 보내고, 프록시가 없으면 내장 fetch 로 보낸다', async () => {
+    const savedFetch = global.fetch;
+    let globalCalls = 0;
+    global.fetch = async () => {
+      globalCalls += 1;
+      return new Response('{}', { status: 200 });
+    };
+
+    try {
+      // 닫힌 포트라 undici 로 보내면 연결 실패, 내장 fetch 로 갔다면 가짜 응답(200)이 온다
+      const proxied = createGithubClient({ token: 'tok', proxyUrl: 'http://127.0.0.1:9' });
+      const error = await proxied.checkToken().catch((caught) => caught);
+      expect(error.isNetworkError).to.equal(true);
+      expect(globalCalls).to.equal(0);
+
+      await createGithubClient({ token: 'tok' }).checkToken();
+      expect(globalCalls).to.equal(1);
+    } finally {
+      global.fetch = savedFetch;
+    }
+  });
 });
