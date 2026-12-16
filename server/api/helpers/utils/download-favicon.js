@@ -4,7 +4,8 @@
  */
 
 const { URL } = require('url');
-const { ProxyAgent } = require('undici');
+// 내장 fetch 와 패키지 undici 의 ProxyAgent 는 버전이 달라 프록시 응답 헤더(content-encoding 등)를 잃는다. 같은 패키지 것을 함께 쓴다
+const { ProxyAgent, fetch } = require('undici');
 const icoToPng = require('ico-to-png');
 const sharp = require('sharp');
 

@@ -3,7 +3,8 @@
  * 토큰은 Authorization 헤더에만 쓰고 오류 메시지·로그에는 넣지 않는다.
  */
 
-const { ProxyAgent } = require('undici');
+// 내장 fetch 와 패키지 undici 의 ProxyAgent 는 버전이 달라 프록시 응답 헤더(content-encoding 등)를 잃는다. 같은 패키지 것을 함께 쓴다
+const { ProxyAgent, fetch } = require('undici');
 
 const GITHUB_API_BASE_URL = 'https://api.github.com';
 const GITHUB_API_VERSION = '2026-03-10';
