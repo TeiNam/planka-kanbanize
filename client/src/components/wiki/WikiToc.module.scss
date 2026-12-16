@@ -1,20 +1,115 @@
 :global(#app) {
+  // 본문 영역(WikiPageView .content, container 이름 wikiContent) 폭에 따라 배치가 바뀐다.
+  // 좁으면 목차가 본문 위 상자, 넓으면 본문 오른쪽에 붙어 스크롤해도 남는다
+  .layout {
+    display: grid;
+    grid-template-areas: "body";
+    grid-template-columns: minmax(0, var(--wiki-reading-width));
+    row-gap: 20px;
+  }
+
+  .layoutWithToc {
+    grid-template-areas:
+      "toc"
+      "body";
+  }
+
+  .body {
+    grid-area: body;
+    min-width: 0;
+
+    // 위키 본문만 읽기용 글자·색으로 바꾼다(카드 설명 등 다른 Markdown 은 그대로)
+    :global(.yfm) {
+      --yfm-color-accent: var(--color-taupe) !important;
+      --yfm-color-link: var(--color-taupe-ink) !important;
+      --yfm-color-text: var(--color-ink) !important;
+
+      font-size: 16px !important;
+
+      p,
+      li {
+        line-height: 1.7 !important;
+      }
+
+      // 코드는 회청색 대신 종이 톤: 블록은 옅은 종이 + 테두리, 줄 안 코드는 베이지
+      code {
+        background: var(--color-beige) !important;
+        color: var(--color-ink);
+      }
+
+      pre {
+        border-radius: var(--radius-sm) !important;
+      }
+
+      pre code {
+        background: var(--color-paper-muted) !important;
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius-sm) !important;
+      }
+
+      a {
+        text-decoration: underline;
+        text-decoration-color: var(--color-taupe);
+        text-underline-offset: 3px;
+      }
+
+      a:hover {
+        color: var(--color-ink) !important;
+      }
+
+      blockquote {
+        border-left-color: var(--color-taupe) !important;
+        color: var(--color-ink-secondary);
+      }
+
+      // 넓은 표는 본문 폭을 넘기지 않고 표 안에서 가로로 스크롤한다
+      table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        width: max-content;
+      }
+    }
+  }
+
   .wrapper {
+    align-self: start;
     background: var(--color-paper-muted);
     border: 1px solid var(--color-line);
-    border-radius: 6px;
-    display: inline-block;
-    margin-bottom: 16px;
+    border-radius: var(--radius-sm);
+    box-sizing: border-box;
+    grid-area: toc;
+    justify-self: start;
     max-width: 100%;
-    min-width: 240px;
-    padding: 10px 14px;
+    min-width: min(240px, 100%);
+    padding: 12px 8px;
+  }
+
+  @container wikiContent (min-width: 1100px) {
+    .layoutWithToc {
+      column-gap: 48px;
+      grid-template-areas: "body toc";
+      grid-template-columns: minmax(0, var(--wiki-reading-width)) 240px;
+    }
+
+    .layoutWithToc .wrapper {
+      background: transparent;
+      border-width: 0 0 0 1px;
+      max-height: calc(100dvh - var(--board-offset-top, 180px) - 80px);
+      min-width: 0;
+      overflow-y: auto;
+      position: sticky;
+      top: 16px;
+      width: 100%;
+    }
   }
 
   .heading {
     color: var(--color-ink-secondary);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
-    margin-bottom: 6px;
+    letter-spacing: 0.06em;
+    margin: 0 8px 8px;
   }
 
   .list {
@@ -26,15 +121,36 @@
   .item {
     background: none;
     border: 0;
-    color: var(--color-taupe-ink);
+    border-radius: var(--radius-sm);
+    box-shadow: inset 2px 0 0 transparent;
+    color: var(--color-ink-secondary);
     cursor: pointer;
+    display: block;
     font: inherit;
-    padding-bottom: 2px;
-    padding-top: 2px;
+    font-size: 14px;
+    line-height: 1.4;
+    padding-bottom: 4px;
+    padding-right: 8px;
+    padding-top: 4px;
     text-align: left;
+    transition: background-color var(--duration-hover) var(--ease-out),
+      color var(--duration-hover) var(--ease-out);
+    width: 100%;
 
     &:hover {
-      text-decoration: underline;
+      background: var(--color-beige);
+      color: var(--color-ink);
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-taupe-ink);
+      outline-offset: -2px;
+    }
+  }
+
+  .itemActive {
+    box-shadow: inset 2px 0 0 var(--color-taupe-ink);
+    color: var(--color-ink);
+    font-weight: 600;
   }
 }

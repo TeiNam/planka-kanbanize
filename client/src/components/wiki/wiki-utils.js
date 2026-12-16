@@ -64,6 +64,49 @@ export const findTreeNode = (nodes, id) => {
   return null;
 };
 
+const flattenTreePages = (nodes) =>
+  nodes.flatMap(({ page, children }) => [page, ...flattenTreePages(children)]);
+
+// 루트부터 대상 문서의 상위까지(대상 제외). 없거나 최상위면 빈 배열.
+// 아카이브로 잘려 따로 놓인 하위 트리도 이어지도록 트리 모양 대신 parentId 를 거슬러 올라간다(순환은 끊는다)
+export const findTreePath = (nodes, id) => {
+  const pagesById = new Map(flattenTreePages(nodes).map((page) => [page.id, page]));
+
+  const collect = (page, visitedIds) => {
+    const parent = pagesById.get(page.parentId);
+
+    if (!parent || visitedIds.has(parent.id)) {
+      return [];
+    }
+
+    return [...collect(parent, new Set([...visitedIds, parent.id])), parent];
+  };
+
+  const target = pagesById.get(id);
+
+  return target ? collect(target, new Set([target.id])) : [];
+};
+
+export const filterTreeByTitle = (nodes, query) => {
+  const needle = query.trim().toLowerCase();
+
+  if (!needle) {
+    return nodes;
+  }
+
+  const filter = (items) =>
+    items.reduce((result, node) => {
+      if (node.page.title.toLowerCase().includes(needle)) {
+        return [...result, node];
+      }
+
+      const children = filter(node.children);
+      return children.length > 0 ? [...result, { ...node, children }] : result;
+    }, []);
+
+  return filter(nodes);
+};
+
 // 들여쓰기 깊이를 붙여 펼친 목록. excludeId 문서와 그 하위는 뺀다(옮길 곳 후보)
 export const flattenTree = (nodes, excludeId, depth = 0) =>
   nodes.flatMap(({ page, children }) =>

@@ -18,6 +18,7 @@ import WikiPageEditor from './WikiPageEditor';
 import WikiPageMenu from './WikiPageMenu';
 import WikiRevisions from './WikiRevisions';
 import WikiAttachments from './WikiAttachments';
+import WikiBreadcrumb from './WikiBreadcrumb';
 import WikiChildPages from './WikiChildPages';
 import WikiToc from './WikiToc';
 import useWikiPagePermissions from './useWikiPagePermissions';
@@ -91,6 +92,7 @@ const WikiPageView = React.memo(({ page }) => {
   return (
     <article className={styles.wrapper}>
       <header className={styles.header}>
+        <WikiBreadcrumb page={page} />
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{page.title}</h1>
           {page.othersPermission === 'read' && (

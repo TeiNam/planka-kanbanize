@@ -35,17 +35,21 @@ const WikiChildPages = React.memo(({ page }) => {
         <Icon name="sitemap" />
         {t('common.wikiChildPages')}
       </div>
-      <ul className={styles.linkedCardList}>
+      <ul className={styles.childList}>
         {children.map(({ page: child }) => (
           <li key={child.id}>
-            <Icon name={child.type === 'html' ? 'code' : 'file alternate outline'} />
             <Link
               to={Paths.PROJECTS_WIKI_PAGE.replace(':id', child.projectId).replace(
                 ':pageId',
                 child.id,
               )}
+              className={styles.childCard}
             >
-              {child.title}
+              <Icon
+                name={child.type === 'html' ? 'code' : 'file alternate outline'}
+                className={styles.childIcon}
+              />
+              <span className={styles.childTitle}>{child.title}</span>
             </Link>
           </li>
         ))}

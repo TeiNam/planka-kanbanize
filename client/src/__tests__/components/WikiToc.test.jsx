@@ -5,7 +5,7 @@
 /* eslint-disable react/no-danger, react/prop-types */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import WikiToc from '../../components/wiki/WikiToc';
 
@@ -63,5 +63,104 @@ describe('WikiToc', () => {
     );
 
     expect(screen.getByRole('button', { name: '다' })).toBeTruthy();
+  });
+
+  describe('지금 읽는 제목 강조', () => {
+    let observerCallback;
+    const originalObserver = window.IntersectionObserver;
+
+    beforeEach(() => {
+      window.HTMLElement.prototype.scrollIntoView = jest.fn();
+      window.IntersectionObserver = jest.fn((callback) => {
+        observerCallback = callback;
+        return { observe: jest.fn(), disconnect: jest.fn() };
+      });
+    });
+
+    afterEach(() => {
+      window.IntersectionObserver = originalObserver;
+    });
+
+    const current = () =>
+      screen.getAllByRole('button').filter((button) => button.getAttribute('aria-current'));
+
+    it('화면 위쪽에 들어온 첫 제목을 강조하고, 아무 제목도 없으면 앞의 강조를 유지한다', () => {
+      render(
+        <WikiToc body="b1">
+          <Body html="<h2>가</h2><p>x</p><h2>나</h2><h2>다</h2>" />
+        </WikiToc>,
+      );
+      const [first, second, third] = document.querySelectorAll('h2');
+
+      act(() => {
+        observerCallback([
+          { target: second, isIntersecting: true },
+          { target: third, isIntersecting: true },
+        ]);
+      });
+      expect(current().map((button) => button.textContent)).toEqual(['나']);
+
+      act(() => {
+        observerCallback([
+          { target: second, isIntersecting: false },
+          { target: third, isIntersecting: false },
+          { target: first, isIntersecting: false },
+        ]);
+      });
+      expect(current().map((button) => button.textContent)).toEqual(['나']);
+    });
+
+    it('위로 스크롤해 띠 안에 제목이 없으면 화면 위로 지나간 마지막 제목을 강조한다', () => {
+      render(
+        <WikiToc body="b1">
+          <Body html="<h2>가</h2><p>x</p><h2>나</h2><h2>다</h2>" />
+        </WikiToc>,
+      );
+      const [first, second, third] = document.querySelectorAll('h2');
+      const placeAt = (element, top) => {
+        // eslint-disable-next-line no-param-reassign
+        element.getBoundingClientRect = () => ({ top });
+      };
+
+      act(() => {
+        observerCallback([{ target: third, isIntersecting: true }]);
+      });
+      expect(current().map((button) => button.textContent)).toEqual(['다']);
+
+      // 긴 '가' 절 본문을 읽는 중: '가' 는 화면 위로 지나갔고 '나'·'다' 는 띠 아래로 내려갔다
+      placeAt(first, -400);
+      placeAt(second, 600);
+      placeAt(third, 900);
+      act(() => {
+        observerCallback([{ target: third, isIntersecting: false }]);
+      });
+      expect(current().map((button) => button.textContent)).toEqual(['가']);
+    });
+
+    it('화면이 아니라 본문을 감싼 스크롤 영역을 기준으로 읽는 위치를 잰다', () => {
+      render(
+        <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+          <WikiToc body="b1">
+            <Body html="<h2>가</h2><h2>나</h2>" />
+          </WikiToc>
+        </div>,
+      );
+
+      expect(window.IntersectionObserver.mock.calls[0][1].root).toBe(
+        screen.getByTestId('scroller'),
+      );
+    });
+
+    it('목차를 누르면 그 제목을 바로 강조한다', () => {
+      render(
+        <WikiToc body="b1">
+          <Body html="<h2>가</h2><h2>나</h2>" />
+        </WikiToc>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: '나' }));
+
+      expect(current().map((button) => button.textContent)).toEqual(['나']);
+    });
   });
 });
