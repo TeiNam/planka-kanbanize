@@ -27,6 +27,8 @@ const checkGithubSyncToken = async (token) => {
     }
 
     if (error instanceof GithubApiError || error.isNetworkError) {
+      // 원인(상태 코드·네트워크 오류 코드)만 남긴다. 메시지에 토큰은 없다
+      sails.log.warn(`GitHub sync token check failed: ${error.message}`);
       return 'githubUnavailable';
     }
 
