@@ -359,11 +359,11 @@ describe('helpers/github-sync/sync-board', () => {
     expect(github.writes()).to.not.include('createIssue');
   });
 
-  it('이슈 없는 백로그 카드도 이번 조회 구간 밖의 원본 이슈를 복구한다(구간 안의 복사본에 묶지 않음)', async () => {
+  it('이슈 없는 카드는 이번 조회 구간 밖의 원본 이슈도 찾아 묶는다(구간 안의 복사본에 묶지 않음)', async () => {
     const now = Date.now();
     const fixture = await createFixture({ linkedAt: now - 3 * HOUR_MS, syncedAt: now });
     // 모델의 beforeCreate 가 createdAt 을 지금으로 덮어써서, 만든 뒤 두 시간 전으로 바꾼다
-    const { card } = await Card.qm.updateOne((await createCard(fixture, fixture.backlog)).id, {
+    const { card } = await Card.qm.updateOne((await createCard(fixture, fixture.task)).id, {
       createdAt: new Date(now - 2 * HOUR_MS).toISOString(),
     });
     // 만들기 응답을 못 받은 원본은 한 시간 전에 마지막으로 바뀌어 이번 조회 구간(마지막 조회 − 5분) 밖이다
