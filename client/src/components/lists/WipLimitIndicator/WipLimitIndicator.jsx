@@ -7,6 +7,7 @@ import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import classNames from 'classnames';
 import { useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 
 import selectors from '../../../selectors';
 
@@ -16,6 +17,7 @@ import styles from './WipLimitIndicator.module.scss';
 // WIP 제한 미설정 시 렌더링하지 않음
 // WIP 초과 시 빨간색 배경으로 경고 표시
 const WipLimitIndicator = React.memo(({ listId }) => {
+  const [t] = useTranslation();
   const selectListById = useMemo(() => selectors.makeSelectListById(), []);
   const selectWipCount = useMemo(() => selectors.makeSelectWipCount(), []);
 
@@ -32,9 +34,13 @@ const WipLimitIndicator = React.memo(({ listId }) => {
   return (
     <span
       className={classNames(styles.wrapper, isExceeded && styles.wrapperExceeded)}
-      title={isExceeded ? 'WIP limit exceeded' : `WIP Limit ${wipCount}/${list.wipLimit}`}
+      title={
+        isExceeded
+          ? t('common.wipLimitOver')
+          : `${t('common.wipLimit')} ${wipCount}/${list.wipLimit}`
+      }
     >
-      <span className={styles.label}>WIP Limit</span>
+      <span className={styles.label}>{t('common.wipLimit')}</span>
       <span className={styles.value}>
         {wipCount}/{list.wipLimit}
       </span>

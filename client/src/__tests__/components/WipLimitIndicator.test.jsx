@@ -14,6 +14,17 @@ jest.mock('react-redux', () => ({
   useSelector: (fn) => mockUseSelector(fn),
 }));
 
+// 번역은 키를 그대로 돌려준다
+jest.mock('react-i18next', () => ({
+  useTranslation: () => [(key) => key],
+}));
+
+// 라벨(번역)과 숫자를 따로 읽는다
+const readBadge = (container) => {
+  const [label, value] = container.firstChild.children;
+  return { label: label.textContent, value: value.textContent };
+};
+
 // selectors 모킹 (컴포넌트가 import하는 경로 기준)
 jest.mock('../../selectors', () => ({
   __esModule: true,
@@ -57,7 +68,7 @@ describe('WipLimitIndicator', () => {
 
     const { container } = render(<WipLimitIndicator listId="list-1" />);
 
-    expect(container.textContent).toBe('3/5');
+    expect(readBadge(container)).toEqual({ label: 'common.wipLimit', value: '3/5' });
   });
 
   it('WIP 초과 시 title에 exceeded 메시지가 표시되어야 함', () => {
@@ -69,8 +80,8 @@ describe('WipLimitIndicator', () => {
     const { container } = render(<WipLimitIndicator listId="list-1" />);
 
     const span = container.firstChild;
-    expect(span.getAttribute('title')).toBe('WIP limit exceeded');
-    expect(container.textContent).toBe('5/3');
+    expect(span.getAttribute('title')).toBe('common.wipLimitOver');
+    expect(readBadge(container).value).toBe('5/3');
   });
 
   it('WIP 미초과 시 title에 정상 WIP 정보가 표시되어야 함', () => {
@@ -82,7 +93,7 @@ describe('WipLimitIndicator', () => {
     const { container } = render(<WipLimitIndicator listId="list-1" />);
 
     const span = container.firstChild;
-    expect(span.getAttribute('title')).toBe('WIP: 3/10');
+    expect(span.getAttribute('title')).toBe('common.wipLimit 3/10');
   });
 
   it('WIP 제한이 null인 경우 null을 반환해야 함', () => {
@@ -127,7 +138,7 @@ describe('WipLimitIndicator', () => {
     const { container } = render(<WipLimitIndicator listId="list-1" />);
 
     const span = container.firstChild;
-    expect(span.getAttribute('title')).toBe('WIP: 5/5');
-    expect(container.textContent).toBe('5/5');
+    expect(span.getAttribute('title')).toBe('common.wipLimit 5/5');
+    expect(readBadge(container).value).toBe('5/5');
   });
 });

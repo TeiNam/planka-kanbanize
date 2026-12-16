@@ -580,6 +580,7 @@ export default {
       wikiTopLevel: 'Top level',
       wikiUnarchivePage: 'Unarchive',
       wipLimit: 'WIP Limit',
+      wipLimitOver: 'WIP limit exceeded',
       withoutBaseGroup: 'Without base group',
       writeComment: 'Write a comment...',
     },
