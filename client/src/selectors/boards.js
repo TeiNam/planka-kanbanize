@@ -347,6 +347,23 @@ export const makeSelectKanbanListIdsForBoardAndLane = () =>
 
 export const selectKanbanListIdsForBoardAndLane = makeSelectKanbanListIdsForBoardAndLane();
 
+// 같은 보드·레인의 백로그 리스트 id(없으면 null). 백로그는 레인마다 하나뿐이라 종류 고르기에서 막는 데 쓴다
+export const selectBacklogListIdForBoardAndLane = createSelector(
+  orm,
+  (_, boardId) => boardId,
+  (_, __, swimLaneId) => swimLaneId,
+  ({ Board }, boardId, swimLaneId) => {
+    const boardModel = boardId && Board.withId(boardId);
+    if (!boardModel) return null;
+    const target = swimLaneId || null;
+    const backlog = boardModel
+      .getKanbanListsQuerySet()
+      .toRefArray()
+      .find((list) => (list.swimLaneId || null) === target && list.type === ListTypes.BACKLOG);
+    return backlog ? backlog.id : null;
+  },
+);
+
 // TODO: rename?
 export const selectAvailableListsForCurrentBoard = createSelector(
   orm,
@@ -629,6 +646,7 @@ export default {
   selectKanbanListIdsForCurrentBoard,
   makeSelectKanbanListIdsForBoardAndLane,
   selectKanbanListIdsForBoardAndLane,
+  selectBacklogListIdForBoardAndLane,
   selectAvailableListsForCurrentBoard,
   selectCardsExceptCurrentForCurrentBoard,
   selectFilteredCardIdsForCurrentBoard,

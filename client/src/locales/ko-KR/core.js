@@ -126,6 +126,8 @@ export default {
       cardsOnThisListAreCompleteAndReadyToBeArchived:
         '이 목록의 카드들은 완료되어 보관할 준비가 되었습니다.',
       cardsOnThisListAreNotYetCommitted: '백로그: 아직 약속되지 않은 후보 작업들입니다.',
+      thisBoardAlreadyHasBacklog:
+        '이 보드에는 이미 백로그가 있습니다. 백로그는 하나만 둘 수 있습니다.',
       cardsOnThisListAreReadyToBeWorkedOn: '이 목록의 카드들은 작업할 준비가 되었습니다.',
       cardsOnThisListHaveBeenDiscarded: '이 목록의 카드들은 폐기되었습니다.',
       clickHereOrRefreshPageToUpdate:
