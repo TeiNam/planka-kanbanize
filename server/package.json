@@ -10,6 +10,7 @@
     "db:migrate": "knex migrate:latest --cwd db",
     "db:seed": "knex seed:run --cwd db",
     "db:upgrade": "node db/upgrade.js",
+    "wiki-search:reindex": "node db/wiki-search-reindex.js",
     "postinstall": "patch-package && npm run setup-python",
     "lint": "eslint . --max-warnings=0 --report-unused-disable-directives && echo '✔  Your .js files look good.'",
     "setup-python": "node setup-python.js",
