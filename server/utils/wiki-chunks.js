@@ -8,6 +8,8 @@ const MAX_CHUNK_CHARS = 1200;
 // 임베더 한 요청 한도(MAX_TEXTS)와 같게 둬서 문서 하나를 요청 한 번에 색인한다
 const MAX_CHUNKS_PER_PAGE = 64;
 const HEADING_SEPARATOR = ' › ';
+const SNIPPET_CHARS = 160;
+const SNIPPET_LEAD_CHARS = 40;
 
 const MARKDOWN_HEADING_REGEX = /^ {0,3}(#{1,3})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
 const MARKDOWN_FENCE_REGEX = /^ {0,3}(`{3,}|~{3,})/;
@@ -176,8 +178,33 @@ const splitIntoChunks = ({ type, title, body }) => {
   return kept.map((part, i) => toChunk(title, part, i));
 };
 
+/**
+ * 검색 결과에 보일 본문 일부. 질의 단어가 보이면 그 앞부터, 아니면 처음부터 160자.
+ * @param {string} content
+ * @param {string} query
+ * @returns {string}
+ */
+const buildSnippet = (content, query) => {
+  const text = Array.from(content.replace(/\s+/g, ' ').trim());
+  const lowered = text.join('').toLowerCase();
+  const positions = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => Array.from(word).length >= 2)
+    .map((word) => lowered.indexOf(word))
+    .filter((index) => index >= 0);
+  // indexOf 는 UTF-16 위치라 코드 포인트 위치로 바꾼다
+  const matchAt =
+    positions.length > 0 ? Array.from(lowered.slice(0, Math.min(...positions))).length : 0;
+  const start = Math.max(0, matchAt - SNIPPET_LEAD_CHARS);
+  const end = start + SNIPPET_CHARS;
+
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).join('')}${end < text.length ? '…' : ''}`;
+};
+
 module.exports = {
   MAX_CHUNK_CHARS,
   MAX_CHUNKS_PER_PAGE,
   splitIntoChunks,
+  buildSnippet,
 };

@@ -8,6 +8,7 @@ const {
   MAX_CHUNK_CHARS,
   MAX_CHUNKS_PER_PAGE,
   splitIntoChunks,
+  buildSnippet,
 } = require('../../utils/wiki-chunks');
 const { getEffectivelyArchivedIds } = require('../../utils/wiki-archive');
 
@@ -108,6 +109,28 @@ describe('utils/wiki-chunks', () => {
       [null, '요약 & 개요'],
       ['결과', '성능이 2배\n\n좋아졌다\n\n부록\n\n표 1'],
     ]);
+  });
+});
+
+describe('utils/wiki-chunks buildSnippet', () => {
+  it('returns short content as it is, with whitespace collapsed', () => {
+    expect(buildSnippet('이미지 태그\n\n  롤백 절차', '롤백')).to.equal('이미지 태그 롤백 절차');
+  });
+
+  it('starts a little before the first matching query word', () => {
+    const content = `${'가'.repeat(100)} 롤백 ${'나'.repeat(300)}`;
+    const snippet = buildSnippet(content, '롤백 절차');
+
+    expect(snippet.startsWith('…')).to.equal(true);
+    expect(snippet.endsWith('…')).to.equal(true);
+    expect(snippet).to.include('롤백');
+    expect(Array.from(snippet).length).to.equal(160 + 2);
+  });
+
+  it('starts at the beginning when no query word matches', () => {
+    const snippet = buildSnippet('다'.repeat(200), '없는말');
+
+    expect(snippet).to.equal(`${'다'.repeat(160)}…`);
   });
 });
 

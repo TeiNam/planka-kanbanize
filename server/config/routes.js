@@ -181,6 +181,7 @@ module.exports.routes = {
   'DELETE /api/calendar-events/:id': 'calendar-events/delete',
 
   'GET /api/projects/:projectId/wiki-pages': 'wiki-pages/index',
+  'GET /api/projects/:projectId/wiki-search': 'wiki-pages/search',
   'GET /api/wiki-pages/:id': 'wiki-pages/show',
   'POST /api/projects/:projectId/wiki-pages': 'wiki-pages/create',
   'POST /api/projects/:projectId/wiki-pages/html': 'wiki-pages/create-html',

@@ -49,6 +49,7 @@ describe('wiki semantic search', () => {
   let embedder;
   let fixture;
   let member;
+  let outsider;
   let savedUrl;
   let savedBroadcast;
 
@@ -69,6 +70,7 @@ describe('wiki semantic search', () => {
     await sails.helpers.wikiSearch.isEnabled.with({ shouldRefresh: true });
 
     member = await createApiKeyUser('wiki-search-member');
+    outsider = await createApiKeyUser('wiki-search-outsider');
     fixture = await createFixture({ user: member.user, token: null });
     await ProjectManager.create({ projectId: fixture.project.id, userId: member.user.id });
   });
@@ -195,6 +197,153 @@ describe('wiki semantic search', () => {
         .tolerate('embedderUnavailable', () => 'unavailable');
 
       expect(result).to.equal('unavailable');
+    });
+  });
+
+  describe('search API', () => {
+    const search = (who, q, projectId = fixture.project.id) =>
+      api('get', who, `/api/projects/${projectId}/wiki-search?q=${encodeURIComponent(q)}`);
+
+    // 만들고 색인이 끝날 때까지 기다린다
+    const createIndexedPage = async (body, projectId) => {
+      const page = await createPage(body, projectId);
+      await waitFor(async () => (await chunksOf(page.id)).length > 0);
+      return page;
+    };
+
+    let searchFixture;
+
+    before(async () => {
+      searchFixture = await createFixture({ user: member.user, token: null });
+      await ProjectManager.create({ projectId: searchFixture.project.id, userId: member.user.id });
+    });
+
+    it('returns the closest section of each page', async () => {
+      const projectId = searchFixture.project.id;
+      const deploy = await createIndexedPage(
+        { title: '운영', body: '# 배포\n이미지 태그 롤백 절차\n# 회의\n점심 메뉴' },
+        projectId,
+      );
+      await createIndexedPage({ title: '잡담', body: '점심 메뉴 고르기' }, projectId);
+
+      const response = await search(member, '롤백 절차', projectId);
+
+      expect(response.status).to.equal(200);
+      expect(response.body.items[0]).to.include({ wikiPageId: deploy.id, heading: '배포' });
+      expect(response.body.items[0].snippet).to.equal('이미지 태그 롤백 절차');
+      expect(
+        response.body.items.filter(({ wikiPageId }) => wikiPageId === deploy.id),
+      ).to.have.length(1);
+      expect(embedder.requests.at(-1)).to.deep.equal({ kind: 'query', texts: ['롤백 절차'] });
+    });
+
+    it('excludes archived pages and pages under an archived ancestor', async () => {
+      const projectId = searchFixture.project.id;
+      const parent = await createIndexedPage(
+        { title: '보관 부모', body: '고유단어알파' },
+        projectId,
+      );
+      const child = await createIndexedPage(
+        { title: '보관 자식', body: '고유단어알파', parentId: parent.id },
+        projectId,
+      );
+      const visible = await createIndexedPage(
+        { title: '보이는 문서', body: '고유단어알파' },
+        projectId,
+      );
+
+      expect((await patchPage(parent.id, { isArchived: true })).status).to.equal(200);
+
+      const response = await search(member, '고유단어알파', projectId);
+      const ids = response.body.items.map(({ wikiPageId }) => wikiPageId);
+
+      expect(ids).to.include(visible.id);
+      expect(ids).to.not.include(parent.id);
+      expect(ids).to.not.include(child.id);
+    });
+
+    it('returns at most 10 pages', async function testCallback() {
+      this.timeout(30000);
+
+      const crowdFixture = await createFixture({ user: member.user, token: null });
+      await ProjectManager.create({ projectId: crowdFixture.project.id, userId: member.user.id });
+
+      for (const i of Array.from({ length: 12 }, (_, index) => index)) {
+        await createIndexedPage({ title: `문서 ${i}`, body: '공통단어' }, crowdFixture.project.id);
+      }
+
+      const response = await search(member, '공통단어', crowdFixture.project.id);
+
+      expect(response.status).to.equal(200);
+      expect(response.body.items).to.have.length(10);
+    });
+
+    it('finds pages of a small project next to a large one', async function testCallback() {
+      this.timeout(30000);
+
+      const bigFixture = await createFixture({ user: member.user, token: null });
+      const smallFixture = await createFixture({ user: member.user, token: null });
+      await ProjectManager.create({ projectId: bigFixture.project.id, userId: member.user.id });
+      await ProjectManager.create({ projectId: smallFixture.project.id, userId: member.user.id });
+
+      for (const i of Array.from({ length: 40 }, (_, index) => index)) {
+        await createIndexedPage(
+          { title: `큰 ${i}`, body: '희귀어베타 희귀어베타' },
+          bigFixture.project.id,
+        );
+      }
+
+      const small = await createIndexedPage(
+        { title: '작은', body: '희귀어베타 다른 말' },
+        smallFixture.project.id,
+      );
+
+      const response = await search(member, '희귀어베타', smallFixture.project.id);
+
+      expect(response.body.items.map(({ wikiPageId }) => wikiPageId)).to.deep.equal([small.id]);
+    });
+
+    it('rejects an empty or too long query', async () => {
+      expect((await search(member, '   ')).status).to.equal(400);
+      expect((await search(member, '가'.repeat(201))).status).to.equal(400);
+      expect((await search(member, '가'.repeat(200))).status).to.equal(200);
+    });
+
+    it('hides the project from non-members', async () => {
+      expect((await search(outsider, '배포')).status).to.equal(404);
+    });
+
+    it('answers 503 when the embedder is down', async () => {
+      embedder.setDown(true);
+
+      const response = await search(member, '배포');
+
+      expect(response.status).to.equal(503);
+      expect(response.body.code).to.equal('E_SERVICE_UNAVAILABLE');
+    });
+
+    it('answers 404 when wiki search is not enabled', async () => {
+      sails.config.custom.wikiSearchEmbedderUrl = undefined;
+
+      try {
+        const response = await search(member, '배포');
+
+        expect(response.status).to.equal(404);
+        expect(response.body.message).to.equal('Wiki search is not enabled');
+      } finally {
+        sails.config.custom.wikiSearchEmbedderUrl = embedder.url;
+      }
+    });
+
+    it('tells the client whether wiki search is enabled', async () => {
+      const enabled = await api('get', member, '/api/bootstrap');
+
+      sails.config.custom.wikiSearchEmbedderUrl = undefined;
+      const disabled = await api('get', member, '/api/bootstrap');
+      sails.config.custom.wikiSearchEmbedderUrl = embedder.url;
+
+      expect(enabled.body.item.isWikiSearchEnabled).to.equal(true);
+      expect(disabled.body.item.isWikiSearchEnabled).to.equal(false);
     });
   });
 });
