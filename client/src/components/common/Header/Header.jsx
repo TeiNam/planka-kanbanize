@@ -3,7 +3,7 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import classNames from 'classnames';
 import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,39 @@ import styles from './Header.module.scss';
 
 const POPUP_PROPS = {
   position: 'bottom right',
+};
+
+const HEADER_HEIGHT = 56;
+const EXTRA_HEIGHT_PROPERTY = '--header-extra-height';
+
+// 긴 로고 이름으로 머리말이 두 줄이 되면, 고정 머리말 아래 내용(Static)이 그만큼 내려가도록 알린다
+const useHeaderExtraHeight = () => {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const element = ref.current;
+
+    if (!element || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    const { style } = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      style.setProperty(
+        EXTRA_HEIGHT_PROPERTY,
+        `${Math.max(0, element.offsetHeight - HEADER_HEIGHT)}px`,
+      );
+    });
+
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+      style.removeProperty(EXTRA_HEIGHT_PROPERTY);
+    };
+  }, []);
+
+  return ref;
 };
 
 const Header = React.memo(() => {
@@ -94,9 +127,10 @@ const Header = React.memo(() => {
 
   const NotificationsPopup = usePopup(NotificationsStep, POPUP_PROPS);
   const UserActionsPopup = usePopup(UserActionsStep, POPUP_PROPS);
+  const wrapperRef = useHeaderExtraHeight();
 
   return (
-    <div className={styles.wrapper}>
+    <div ref={wrapperRef} className={styles.wrapper}>
       {!project && (
         <Link to={Paths.ROOT} className={classNames(styles.logo, styles.title)}>
           {instanceName}
