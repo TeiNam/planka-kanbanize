@@ -131,7 +131,8 @@ describe('WikiTree', () => {
     expect(screen.getByRole('button', { name: 'common.wikiArchivedGroup:1' }).disabled).toBe(true);
 
     fireEvent.change(search, { target: { value: '없는 말' } });
-    expect(screen.getByRole('status').textContent).toBe('common.wikiNoSearchResults');
+    // 본문 검색 알림 영역과 따로, 제목 거르기 결과를 읽어 주는 알림 영역
+    expect(screen.getAllByRole('status')[0].textContent).toBe('common.wikiNoSearchResults');
   });
 
   it('너비 핸들은 키보드로 조절되고, 두 번 누르면 기본 너비로 돌아간다', () => {

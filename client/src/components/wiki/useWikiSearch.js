@@ -34,6 +34,8 @@ const useWikiSearch = (projectId, query) => {
   const accessToken = useSelector(selectors.selectAccessToken);
   const normalizedQuery = isEnabled ? normalizeQuery(query) : '';
   const [searchedQuery, setSearchedQuery] = useState('');
+  // Enter 마다 늘린다 — 같은 질의라도 다시 찾는다(임베더 장애 뒤 다시 해 보기)
+  const [submitCount, setSubmitCount] = useState(0);
   const [result, setResult] = useState(IDLE_RESULT);
 
   useEffect(() => {
@@ -76,12 +78,13 @@ const useWikiSearch = (projectId, query) => {
     return () => {
       isCancelled = true;
     };
-  }, [projectId, searchedQuery, accessToken]);
+  }, [projectId, searchedQuery, submitCount, accessToken]);
 
   // Enter: 기다리지 않고 바로 찾는다
   const submit = useCallback(() => {
     if (normalizedQuery) {
       setSearchedQuery(normalizedQuery);
+      setSubmitCount((prevCount) => prevCount + 1);
     }
   }, [normalizedQuery]);
 

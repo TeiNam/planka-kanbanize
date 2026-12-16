@@ -74,8 +74,9 @@
     font-size: 14px;
     margin: 4px 8px 0;
 
+    // 비어 있어도 접근성 트리에 남겨 둔다(display: none 이면 알림이 안 읽힐 수 있다)
     &:empty {
-      display: none;
+      margin: 0;
     }
   }
 }

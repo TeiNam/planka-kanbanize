@@ -187,4 +187,27 @@ describe('useWikiSearch', () => {
 
     expect(result.current.status).toBe('error');
   });
+
+  it('searches the same query again on submit after a failure', async () => {
+    api.searchWikiPages
+      .mockRejectedValueOnce({ code: 'E_SERVICE_UNAVAILABLE' })
+      .mockResolvedValueOnce({ items: [{ wikiPageId: 'w1' }] });
+    const { result } = renderSearch('배포');
+
+    act(() => {
+      result.current.submit();
+    });
+    await flush();
+
+    expect(result.current.status).toBe('unavailable');
+
+    act(() => {
+      result.current.submit();
+    });
+    await flush();
+
+    expect(api.searchWikiPages).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe('done');
+    expect(result.current.items).toEqual([{ wikiPageId: 'w1' }]);
+  });
 });

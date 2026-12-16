@@ -539,6 +539,8 @@ export default {
       wikiCollapseSidebar: 'Collapse page list',
       wikiCreateChildPage: 'Create subpage',
       wikiContentSearchFailed: 'Content search failed.',
+      wikiContentSearchResultCount_one: 'Found {{count}} page in content.',
+      wikiContentSearchResultCount_other: 'Found {{count}} pages in content.',
       wikiContentSearchResults: 'Found in content',
       wikiContentSearchUnavailable: 'Content search is unavailable right now. Try again later.',
       wikiContentSearching: 'Searching content...',

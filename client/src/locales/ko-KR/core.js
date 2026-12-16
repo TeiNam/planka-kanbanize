@@ -538,6 +538,7 @@ export default {
       wikiCollapseSidebar: '문서 목록 접기',
       wikiCreateChildPage: '하위 문서 만들기',
       wikiContentSearchFailed: '본문 검색에 실패했습니다.',
+      wikiContentSearchResultCount_other: '본문에서 문서 {{count}}개를 찾았습니다.',
       wikiContentSearchResults: '본문에서 찾은 문서',
       wikiContentSearchUnavailable: '지금은 본문 검색을 쓸 수 없습니다. 잠시 뒤 다시 해 보세요.',
       wikiContentSearching: '본문을 찾는 중...',

@@ -11,7 +11,7 @@ import Paths from '../../constants/Paths';
 import WikiSearchResults from '../../components/wiki/WikiSearchResults';
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => [(key) => key],
+  useTranslation: () => [(key, options) => (options ? `${key} ${JSON.stringify(options)}` : key)],
 }));
 
 const pagesById = new Map([
@@ -27,10 +27,26 @@ const renderResults = ({ status, items = [] }) =>
   );
 
 describe('WikiSearchResults', () => {
-  it('renders nothing while idle', () => {
-    const { container } = renderResults({ status: 'idle' });
+  // 알림 영역이 글자를 든 채 새로 붙으면 낭독기가 읽지 않으므로, 쉬는 동안에도 빈 채로 둔다
+  it('keeps only an empty live region while idle', () => {
+    renderResults({ status: 'idle' });
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByText('common.wikiContentSearchResults')).not.toBeInTheDocument();
+  });
+
+  it('announces how many pages were found', () => {
+    renderResults({
+      status: 'done',
+      items: [
+        { wikiPageId: 'w1', heading: null, snippet: '가' },
+        { wikiPageId: 'gone', heading: null, snippet: '나' },
+      ],
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'common.wikiContentSearchResultCount {"count":1}',
+    );
   });
 
   it('links each result to its page with heading and snippet', () => {
