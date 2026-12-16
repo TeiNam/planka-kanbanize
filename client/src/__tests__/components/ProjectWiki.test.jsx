@@ -59,6 +59,7 @@ jest.mock('../../selectors', () => ({
     selectCurrentProject: () => ({ id: 'p1', name: 'Project' }),
     selectCurrentUserId: () => 'u1',
     selectAccessToken: () => 'token',
+    selectIsWikiSearchEnabled: () => false,
     selectIsProjectWithIdExternalAccessibleForCurrentUser: () => false,
     makeSelectWikiTreeByProjectId: () => (state) => state.tree,
     selectWikiPageById: (state, id) => state.pages[id] || null,

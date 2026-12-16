@@ -36,6 +36,10 @@ const deleteWikiPage = (id, headers) => socket.delete(`/wiki-pages/${id}`, undef
 const getWikiPageRevisions = (id, headers) =>
   socket.get(`/wiki-pages/${id}/revisions`, undefined, headers);
 
+// 본문 의미 검색(제목 거르기와 별개, 서버가 임베더로 찾는다)
+const searchWikiPages = (projectId, q, headers) =>
+  socket.get(`/projects/${projectId}/wiki-search`, { q }, headers);
+
 const getWikiPageRevision = (id, headers) =>
   socket.get(`/wiki-page-revisions/${id}`, undefined, headers);
 
@@ -67,6 +71,7 @@ export default {
   deleteWikiPage,
   getWikiPageRevisions,
   getWikiPageRevision,
+  searchWikiPages,
   restoreWikiPageRevision,
   createWikiPageAttachment,
   updateWikiPageAttachment,

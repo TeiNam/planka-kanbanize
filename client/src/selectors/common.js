@@ -15,6 +15,10 @@ export const selectBootstrap = ({ common: { bootstrap } }) => bootstrap;
 export const selectInstanceName = (state) =>
   (selectBootstrap(state) || {}).instanceName || DEFAULT_INSTANCE_NAME;
 
+// 위키 본문 의미 검색을 쓸 수 있는지(서버에 임베더·vchord 가 있을 때만)
+export const selectIsWikiSearchEnabled = (state) =>
+  !!(selectBootstrap(state) || {}).isWikiSearchEnabled;
+
 export const selectOidcBootstrap = (state) => selectBootstrap(state).oidc;
 
 export const selectActiveUsersLimit = (state) => selectBootstrap(state).activeUsersLimit;
@@ -38,6 +42,7 @@ export default {
   selectIsInitializing,
   selectBootstrap,
   selectInstanceName,
+  selectIsWikiSearchEnabled,
   selectOidcBootstrap,
   selectActiveUsersLimit,
   selectAccessToken,
