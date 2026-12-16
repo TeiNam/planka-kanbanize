@@ -64,6 +64,47 @@ export const findTreeNode = (nodes, id) => {
   return null;
 };
 
+// 루트부터 대상 문서의 상위까지(대상 제외). 없거나 최상위면 빈 배열
+export const findTreePath = (nodes, id, ancestors = []) => {
+  for (let index = 0; index < nodes.length; index += 1) {
+    const { page, children } = nodes[index];
+
+    if (page.id === id) {
+      return ancestors;
+    }
+
+    const path = findTreePath(children, id, [...ancestors, page]);
+
+    // 재귀 안에서는 상위가 하나 이상이라 찾았으면 비어 있지 않다
+    if (path.length > 0) {
+      return path;
+    }
+  }
+
+  return [];
+};
+
+// 제목 검색: 맞는 문서와 그 상위만 남긴다. 상위가 맞으면 하위는 모두 보인다. 원본은 바꾸지 않는다
+export const filterTreeByTitle = (nodes, query) => {
+  const needle = query.trim().toLowerCase();
+
+  if (!needle) {
+    return nodes;
+  }
+
+  const filter = (items) =>
+    items.reduce((result, node) => {
+      if (node.page.title.toLowerCase().includes(needle)) {
+        return [...result, node];
+      }
+
+      const children = filter(node.children);
+      return children.length > 0 ? [...result, { ...node, children }] : result;
+    }, []);
+
+  return filter(nodes);
+};
+
 // 들여쓰기 깊이를 붙여 펼친 목록. excludeId 문서와 그 하위는 뺀다(옮길 곳 후보)
 export const flattenTree = (nodes, excludeId, depth = 0) =>
   nodes.flatMap(({ page, children }) =>

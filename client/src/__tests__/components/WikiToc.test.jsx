@@ -5,7 +5,7 @@
 /* eslint-disable react/no-danger, react/prop-types */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import WikiToc from '../../components/wiki/WikiToc';
 
@@ -63,5 +63,63 @@ describe('WikiToc', () => {
     );
 
     expect(screen.getByRole('button', { name: '다' })).toBeTruthy();
+  });
+
+  describe('지금 읽는 제목 강조', () => {
+    let observerCallback;
+    const originalObserver = window.IntersectionObserver;
+
+    beforeEach(() => {
+      window.HTMLElement.prototype.scrollIntoView = jest.fn();
+      window.IntersectionObserver = jest.fn((callback) => {
+        observerCallback = callback;
+        return { observe: jest.fn(), disconnect: jest.fn() };
+      });
+    });
+
+    afterEach(() => {
+      window.IntersectionObserver = originalObserver;
+    });
+
+    const current = () =>
+      screen.getAllByRole('button').filter((button) => button.getAttribute('aria-current'));
+
+    it('화면 위쪽에 들어온 첫 제목을 강조하고, 아무 제목도 없으면 앞의 강조를 유지한다', () => {
+      render(
+        <WikiToc body="b1">
+          <Body html="<h2>가</h2><p>x</p><h2>나</h2><h2>다</h2>" />
+        </WikiToc>,
+      );
+      const [first, second, third] = document.querySelectorAll('h2');
+
+      act(() => {
+        observerCallback([
+          { target: second, isIntersecting: true },
+          { target: third, isIntersecting: true },
+        ]);
+      });
+      expect(current().map((button) => button.textContent)).toEqual(['나']);
+
+      act(() => {
+        observerCallback([
+          { target: second, isIntersecting: false },
+          { target: third, isIntersecting: false },
+          { target: first, isIntersecting: false },
+        ]);
+      });
+      expect(current().map((button) => button.textContent)).toEqual(['나']);
+    });
+
+    it('목차를 누르면 그 제목을 바로 강조한다', () => {
+      render(
+        <WikiToc body="b1">
+          <Body html="<h2>가</h2><h2>나</h2>" />
+        </WikiToc>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: '나' }));
+
+      expect(current().map((button) => button.textContent)).toEqual(['나']);
+    });
   });
 });
