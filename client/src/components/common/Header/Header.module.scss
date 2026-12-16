@@ -54,18 +54,21 @@
   }
 
   .logo {
+    align-items: center;
+    box-sizing: border-box;
     color: #fff;
+    display: flex;
     flex: 0 1 auto;
     letter-spacing: 3.5px;
-    line-height: 56px;
-    // 관리자가 정한 긴 이름이 좁은 화면에서 오른쪽 메뉴를 밀어내지 않게 줄여 말줄임한다
-    max-width: 50%;
-    min-width: 0;
-    overflow: hidden;
-    padding: 0 16px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
+    // 관리자가 정한 이름은 말줄임하지 않는다. 한 줄에 다 안 들어가면 메뉴가 아래 줄로 내려가고,
+    // 화면보다 길면 이름이 줄바꿈된다(한글은 낱말 단위, 띄어쓰기 없는 긴 낱말만 아무 데서나)
+    max-width: 100%;
+    min-height: 56px;
+    overflow-wrap: anywhere;
+    padding: 6px 16px;
     text-transform: uppercase;
+    word-break: keep-all;
 
     &:before {
       background: none;
@@ -78,10 +81,11 @@
     border-radius: 0;
     box-shadow: none;
     color: #fff;
-    flex: 1 1 auto;
+    // 기준 너비 0 으로 남는 자리만 채운다. width: 100% 이면 넓은 화면에서도 로고 몫까지 깎여 "PLAN…" 으로 잘렸다.
+    // min-width 는 그대로(내용 너비) 둬서, 로고 옆에 다 안 들어가면 메뉴가 줄지 않고 아래 줄로 내려간다
+    flex: 1 1 0;
     height: 56px;
     margin: 0;
-    width: 100%;
   }
 
   .notification {
@@ -117,5 +121,6 @@
     background: rgba(0, 0, 0, 0.24);
     display: flex;
     flex: 0 0 auto;
+    flex-wrap: wrap;
   }
 }

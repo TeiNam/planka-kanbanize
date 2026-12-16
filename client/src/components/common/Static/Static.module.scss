@@ -35,9 +35,10 @@
     text-align: center;
   }
 
+  // --header-extra-height: 로고 이름이 길어 머리말이 두 줄이 된 만큼(Header 가 잰다). 로고는 프로젝트 밖 화면에만 있다
   .wrapper {
     height: 100%;
-    margin-top: 122px;
+    margin-top: calc(122px + var(--header-extra-height, 0px));
   }
 
   // --board-offset-top: 고정 헤더 아래 보드 영역 시작점. 화면을 꽉 채우는 뷰(캘린더)가 높이 계산에 쓴다.
@@ -53,12 +54,12 @@
 
   // 전체 캘린더 — 머리말 아래(홈 동작 줄 없음)에 종이 둘레와 같은 20px 를 띄운다.
   .wrapperCalendar {
-    --board-offset-top: 76px;
+    --board-offset-top: calc(76px + var(--header-extra-height, 0px));
     margin-top: var(--board-offset-top);
   }
 
   .wrapperCalendarWithFavorites {
-    --board-offset-top: 166px;
+    --board-offset-top: calc(166px + var(--header-extra-height, 0px));
     margin-top: var(--board-offset-top);
   }
 
@@ -90,6 +91,6 @@
   }
 
   .wrapperWithFavorites {
-    margin-top: 212px;
+    margin-top: calc(212px + var(--header-extra-height, 0px));
   }
 }
