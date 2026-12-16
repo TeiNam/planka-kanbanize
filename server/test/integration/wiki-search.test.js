@@ -158,7 +158,7 @@ describe('wiki semantic search', () => {
 
       await waitFor(async () => (await chunksOf(page.id)).length === 10);
 
-      expect(embedder.requests.map(({ texts }) => texts.length)).to.deep.equal([8, 2]);
+      expect(embedder.requests.map(({ texts }) => texts.length)).to.deep.equal([4, 4, 2]);
     });
 
     it('re-embeds an unchanged page after the embedder model changes', async () => {
@@ -191,6 +191,27 @@ describe('wiki semantic search', () => {
 
       expect(chunks.map(({ model }) => model)).to.deep.equal(['stub@v2', 'stub@v2']);
       expect(embedder.requests.map(({ texts }) => texts.length)).to.deep.equal([1, 2]);
+    });
+
+    it('catches up on pages whose sync was missed while the embedder was down', async () => {
+      embedder.setDown(true);
+      const page = await createPage({ title: '놓친 문서', body: '# 하나\n내용' });
+      await sleep(200);
+      expect(await chunksOf(page.id)).to.deep.equal([]);
+      embedder.setDown(false);
+
+      const results = [];
+      const summary = await sails.helpers.wikiSearch.syncStale.with({
+        onResult: (result) => results.push(result),
+      });
+
+      expect(await chunksOf(page.id)).to.have.length(1);
+      expect(summary).to.include({ model: 'stub@test', failedCount: 0 });
+      expect(results).to.deep.include({
+        index: results.length - 1,
+        wikiPageId: page.id,
+        status: 'ok',
+      });
     });
 
     it('does not write chunks when the page moved on while embedding', async () => {
@@ -416,6 +437,20 @@ describe('wiki semantic search', () => {
       } finally {
         sails.config.custom.wikiSearchEmbedderUrl = embedder.url;
       }
+    });
+
+    it('notices a search table created after it was found missing', async () => {
+      await sails.sendNativeQuery('ALTER TABLE wiki_page_chunk RENAME TO wiki_page_chunk_hidden');
+
+      try {
+        expect(await sails.helpers.wikiSearch.isEnabled.with({ shouldRefresh: true })).to.equal(
+          false,
+        );
+      } finally {
+        await sails.sendNativeQuery('ALTER TABLE wiki_page_chunk_hidden RENAME TO wiki_page_chunk');
+      }
+
+      expect(await sails.helpers.wikiSearch.isEnabled()).to.equal(true);
     });
 
     it('tells the client whether wiki search is enabled', async () => {

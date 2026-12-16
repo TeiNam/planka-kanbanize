@@ -16,8 +16,9 @@ const getExistingModel = (existing) => {
   return models.length === 1 ? models[0] : null;
 };
 
-// Node fetch 는 응답 헤더를 300초까지만 기다린다. 느린 CPU 에서도 한 요청이 넘지 않게 나눠 보낸다
-const EMBED_BATCH_SIZE = 8;
+// Node fetch 는 응답 헤더를 300초까지만 기다린다. 느린 CPU 에서도 한 요청이 넘지 않게, 그리고 임베더가
+// 요청을 하나씩 처리하므로 그 뒤에 줄 선 검색 질의가 오래 기다리지 않게 작게 나눠 보낸다
+const EMBED_BATCH_SIZE = 4;
 
 const embedBatch = (chunks) =>
   sails.helpers.wikiSearch.embed
