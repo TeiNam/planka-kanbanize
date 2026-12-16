@@ -13,6 +13,7 @@ import actions from '../../../actions';
 import api from '../../../api';
 import { createLocalId } from '../../../utils/local-id';
 import ToastTypes from '../../../constants/ToastTypes';
+import { ListTypes } from '../../../constants/Enums';
 
 const isWipLimitSumExceededError = (error) => {
   if (!error) return false;
@@ -23,12 +24,14 @@ const isWipLimitSumExceededError = (error) => {
 export function* createList(boardId, data) {
   const localId = yield call(createLocalId);
 
+  // 백로그는 늘 맨 왼쪽이라 첫 자리에, 나머지는 맨 뒤에 넣는다
+  const index = data && data.type === ListTypes.BACKLOG ? 0 : undefined;
   const nextData = {
     ...data,
     position: yield select(
       selectors.selectNextListPosition,
       boardId,
-      undefined,
+      index,
       undefined,
       data && data.swimLaneId,
     ),
