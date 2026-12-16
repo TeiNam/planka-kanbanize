@@ -46,15 +46,19 @@ module.exports = {
       }
     }
 
-    // backlog 위치 강제: 항상 같은 레인 내 가장 왼쪽이어야 한다
-    if (values.type === List.Types.BACKLOG && !_.isUndefined(values.position)) {
+    // backlog 는 항상 같은 레인 내 가장 왼쪽이다. 다른 자리를 요청해도(리스트 추가 버튼은 맨 오른쪽으로 보낸다)
+    // 거절하지 않고 맨 앞에 만든다
+    let { position: requestedPosition } = values;
+
+    if (values.type === List.Types.BACKLOG && !_.isUndefined(requestedPosition)) {
       const otherTopLevel = lists.filter((l) => l.parentListId === null);
       const minPosition = otherTopLevel.reduce(
         (min, l) => (l.position !== null && (min === null || l.position < min) ? l.position : min),
         null,
       );
-      if (minPosition !== null && values.position >= minPosition) {
-        throw 'backlogMustBeLeftmost';
+      if (minPosition !== null && requestedPosition >= minPosition) {
+        // 맨 앞 리스트와 0 사이. 틈이 모자라면 insertToPositionables 가 뒤 리스트들을 밀어 준다
+        requestedPosition = minPosition / 2;
       }
     }
 
@@ -96,7 +100,7 @@ module.exports = {
     // 같은 레인의 최상위 리스트들로만 reposition 계산
     const samePositionScope = lists.filter((l) => l.parentListId === null);
     const { position, repositions } = sails.helpers.utils.insertToPositionables(
-      values.position,
+      requestedPosition,
       samePositionScope,
     );
 
