@@ -29,19 +29,27 @@ jest.mock('../../selectors', () => ({
   default: { makeSelectWikiTreeByProjectId: () => () => mockTree },
 }));
 
-const mk = (id, title) => ({ id, title, projectId: 'p1' });
+const mk = (id, title, parentId = null) => ({ id, title, parentId, projectId: 'p1' });
 const node = (page, children = []) => ({ page, children });
 
 describe('WikiBreadcrumb', () => {
   beforeEach(() => {
     mockTree = {
-      active: [node(mk('a', '온보딩'), [node(mk('a1', '개발 환경'), [node(mk('a1x', 'Docker'))])])],
-      archived: [node(mk('z', '옛 문서'), [node(mk('z1', '옛 하위'))])],
+      active: [
+        node(mk('a', '온보딩'), [
+          node(mk('a1', '개발 환경', 'a'), [node(mk('a1x', 'Docker', 'a1'))]),
+        ]),
+      ],
+      // 중간 문서만 아카이브되면 셀렉터가 그 하위 트리를 잘라 archived 로 옮긴다
+      archived: [
+        node(mk('z', '옛 문서'), [node(mk('z1', '옛 하위', 'z'))]),
+        node(mk('a2', '옛 절차', 'a'), [node(mk('a2x', '옛 절차 하위', 'a2'))]),
+      ],
     };
   });
 
   it('상위 문서를 루트부터 링크로 잇는다', () => {
-    render(<WikiBreadcrumb page={mk('a1x', 'Docker')} />);
+    render(<WikiBreadcrumb page={mk('a1x', 'Docker', 'a1')} />);
 
     expect(screen.getByRole('navigation', { name: 'common.wikiBreadcrumb' })).toBeTruthy();
     const links = screen.getAllByRole('link');
@@ -52,10 +60,21 @@ describe('WikiBreadcrumb', () => {
   });
 
   it('아카이브된 문서의 경로도 보여 주고, 최상위 문서에는 그리지 않는다', () => {
-    const { container, rerender } = render(<WikiBreadcrumb page={mk('z1', '옛 하위')} />);
+    const { container, rerender } = render(<WikiBreadcrumb page={mk('z1', '옛 하위', 'z')} />);
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['옛 문서']);
 
     rerender(<WikiBreadcrumb page={mk('a', '온보딩')} />);
     expect(container.innerHTML).toBe('');
+  });
+
+  it('중간 문서가 아카이브돼도 잘린 위쪽 경로까지 잇는다', () => {
+    const { rerender } = render(<WikiBreadcrumb page={mk('a2x', '옛 절차 하위', 'a2')} />);
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      '온보딩',
+      '옛 절차',
+    ]);
+
+    rerender(<WikiBreadcrumb page={mk('a2', '옛 절차', 'a')} />);
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['온보딩']);
   });
 });

@@ -6,6 +6,8 @@
     box-sizing: border-box;
     display: flex;
     flex: 0 0 auto;
+    // 기억한 너비가 좁아진 창의 본문을 다 덮지 않게 위키 폭의 절반에서 멈춘다
+    max-width: 50%;
     min-width: 0;
     position: relative;
   }

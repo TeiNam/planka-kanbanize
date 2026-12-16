@@ -16,8 +16,21 @@ import styles from './WikiToc.module.scss';
 // 제목이 이보다 적으면 목차가 오히려 군더더기다
 const MIN_HEADINGS = 2;
 
-// 화면 위쪽 이 비율 안에 들어온 첫 제목을 "지금 읽는 곳"으로 본다
+// 스크롤 영역 위쪽 이 비율 안에 들어온 첫 제목을 "지금 읽는 곳"으로 본다
 const READING_BAND_MARGIN = '0px 0px -60% 0px';
+
+// 위키 본문은 창이 아니라 안쪽 영역이 스크롤된다. 창을 기준으로 재면 띠가 위쪽 헤더 밑에 묻힌다
+const findScrollParent = (element) => {
+  for (let node = element && element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = window.getComputedStyle(node);
+
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      return node;
+    }
+  }
+
+  return null;
+};
 
 // 움직임 줄이기 설정이면 부드러운 스크롤 대신 바로 옮긴다
 const getScrollBehavior = () =>
@@ -52,12 +65,26 @@ const WikiToc = React.memo(({ body, children }) => {
         entries.forEach(({ target, isIntersecting }) => visibility.set(target, isIntersecting));
         const firstVisibleIndex = headings.findIndex(({ element }) => visibility.get(element));
 
-        // 긴 절을 읽는 중이라 띠 안에 제목이 없으면 앞의 강조를 그대로 둔다
         if (firstVisibleIndex !== -1) {
           setActiveIndex(firstVisibleIndex);
+          return;
+        }
+
+        // 띠 안에 제목이 없으면 긴 절을 읽는 중이다. 영역 위로 지나간 마지막 제목의 절이다
+        // (위로 스크롤할 때 앞 강조를 그대로 두면 아래 절이 남는다). 그런 제목도 없으면 앞 강조를 둔다
+        const { rootBounds } = entries[0];
+        const rootTop = rootBounds ? rootBounds.top : 0;
+        const passedIndex = headings.reduce(
+          (found, { element }, index) =>
+            element.getBoundingClientRect().top < rootTop ? index : found,
+          -1,
+        );
+
+        if (passedIndex !== -1) {
+          setActiveIndex(passedIndex);
         }
       },
-      { rootMargin: READING_BAND_MARGIN },
+      { root: findScrollParent(containerRef.current), rootMargin: READING_BAND_MARGIN },
     );
 
     headings.forEach(({ element }) => observer.observe(element));

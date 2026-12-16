@@ -84,11 +84,14 @@ describe('wiki-utils', () => {
   });
 
   describe('트리 경로·검색', () => {
-    const node = (id, title, children = []) => ({ page: { id, title }, children });
+    const node = (id, title, children = [], parentId = null) => ({
+      page: { id, title, parentId },
+      children,
+    });
     const tree = [
       node('a', '온보딩 가이드', [
-        node('a1', '개발 환경', [node('a1x', 'Docker 설치')]),
-        node('a2', '배포 절차'),
+        node('a1', '개발 환경', [node('a1x', 'Docker 설치', [], 'a1')], 'a'),
+        node('a2', '배포 절차', [], 'a'),
       ]),
       node('b', '회의록'),
     ];
@@ -98,6 +101,17 @@ describe('wiki-utils', () => {
       expect(findTreePath(tree, 'a1x').map(({ id }) => id)).toEqual(['a', 'a1']);
       expect(findTreePath(tree, 'a')).toEqual([]);
       expect(findTreePath(tree, 'none')).toEqual([]);
+    });
+
+    it('findTreePath 는 트리에서 잘려 따로 놓인 하위 트리도 parentId 로 이어 붙이고 순환은 끊는다', () => {
+      const split = [
+        node('a', '온보딩'),
+        node('a2', '옛 절차', [node('a2x', '하위', [], 'a2')], 'a'),
+      ];
+      expect(findTreePath(split, 'a2x').map(({ id }) => id)).toEqual(['a', 'a2']);
+
+      const cycle = [node('x', '엑스', [], 'y'), node('y', '와이', [], 'x')];
+      expect(findTreePath(cycle, 'x').map(({ id }) => id)).toEqual(['y']);
     });
 
     it('filterTreeByTitle 은 맞는 문서와 그 상위만 남기고 원본은 그대로 둔다', () => {

@@ -64,27 +64,29 @@ export const findTreeNode = (nodes, id) => {
   return null;
 };
 
-// 루트부터 대상 문서의 상위까지(대상 제외). 없거나 최상위면 빈 배열
-export const findTreePath = (nodes, id, ancestors = []) => {
-  for (let index = 0; index < nodes.length; index += 1) {
-    const { page, children } = nodes[index];
+const flattenTreePages = (nodes) =>
+  nodes.flatMap(({ page, children }) => [page, ...flattenTreePages(children)]);
 
-    if (page.id === id) {
-      return ancestors;
+// 루트부터 대상 문서의 상위까지(대상 제외). 없거나 최상위면 빈 배열.
+// 아카이브로 잘려 따로 놓인 하위 트리도 이어지도록 트리 모양 대신 parentId 를 거슬러 올라간다(순환은 끊는다)
+export const findTreePath = (nodes, id) => {
+  const pagesById = new Map(flattenTreePages(nodes).map((page) => [page.id, page]));
+
+  const collect = (page, visitedIds) => {
+    const parent = pagesById.get(page.parentId);
+
+    if (!parent || visitedIds.has(parent.id)) {
+      return [];
     }
 
-    const path = findTreePath(children, id, [...ancestors, page]);
+    return [...collect(parent, new Set([...visitedIds, parent.id])), parent];
+  };
 
-    // 재귀 안에서는 상위가 하나 이상이라 찾았으면 비어 있지 않다
-    if (path.length > 0) {
-      return path;
-    }
-  }
+  const target = pagesById.get(id);
 
-  return [];
+  return target ? collect(target, new Set([target.id])) : [];
 };
 
-// 제목 검색: 맞는 문서와 그 상위만 남긴다. 상위가 맞으면 하위는 모두 보인다. 원본은 바꾸지 않는다
 export const filterTreeByTitle = (nodes, query) => {
   const needle = query.trim().toLowerCase();
 

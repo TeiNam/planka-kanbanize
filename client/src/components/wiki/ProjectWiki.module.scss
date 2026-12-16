@@ -12,6 +12,19 @@
     min-height: 560px;
     min-width: 0;
 
+    // 주 버튼은 차콜 채움(DESIGN.md). Semantic 의 초록 positive 가 같은 무게라 위키 안(빈 위키 포함)에서 확실히 덮는다.
+    // shortcut: body 로 포털되는 팝업 안 버튼은 앱 전체 팝업처럼 초록으로 남는다. 전역 규칙을 고칠 때 함께 바뀐다
+    :global(.ui.positive.button) {
+      background-color: var(--color-ink);
+      color: var(--color-paper);
+    }
+
+    :global(.ui.positive.button:hover),
+    :global(.ui.positive.button:focus) {
+      background-color: var(--color-ink-secondary);
+      color: var(--color-paper);
+    }
+
     @keyframes wikiEnter {
       from {
         opacity: 0;

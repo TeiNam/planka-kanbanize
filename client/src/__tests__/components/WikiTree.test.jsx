@@ -42,7 +42,8 @@ const tree = {
   archived: [],
 };
 
-const renderTree = () => render(<WikiTree tree={tree} projectId="p1" selectedId="a1" />);
+const renderTree = (treeProp = tree) =>
+  render(<WikiTree tree={treeProp} projectId="p1" selectedId="a1" />);
 const linkTitles = () => screen.queryAllByRole('link').map((link) => link.textContent);
 
 describe('WikiTree', () => {
@@ -88,6 +89,33 @@ describe('WikiTree', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'common.wikiExpandSidebar' }));
     expect(linkTitles()).toContain('회의록');
+  });
+
+  it('사이드바를 접고 펼 때 포커스가 반대쪽 버튼으로 옮겨 간다', () => {
+    renderTree();
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.wikiCollapseSidebar' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'common.wikiExpandSidebar' }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.wikiExpandSidebar' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'common.wikiCollapseSidebar' }),
+    );
+  });
+
+  it('검색 중에는 눌러도 소용없는 접기 버튼을 감추고, 결과 없음은 읽어 준다', () => {
+    renderTree({ ...tree, archived: [node('z', '옛 온보딩')] });
+    const search = screen.getByRole('searchbox', { name: 'common.wikiSearchPages' });
+
+    fireEvent.change(search, { target: { value: '온보딩' } });
+
+    expect(screen.queryAllByRole('button', { name: /common.wikiToggleChildren/ })).toEqual([]);
+    expect(screen.getByRole('button', { name: 'common.wikiArchivedGroup:1' }).disabled).toBe(true);
+
+    fireEvent.change(search, { target: { value: '없는 말' } });
+    expect(screen.getByRole('status').textContent).toBe('common.wikiNoSearchResults');
   });
 
   it('너비 핸들은 키보드로 조절되고, 두 번 누르면 기본 너비로 돌아간다', () => {

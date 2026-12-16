@@ -81,7 +81,7 @@
     grid-area: toc;
     justify-self: start;
     max-width: 100%;
-    min-width: 240px;
+    min-width: min(240px, 100%);
     padding: 12px 8px;
   }
 

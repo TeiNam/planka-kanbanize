@@ -3,7 +3,7 @@
  * Licensed under the Fair Use License: https://github.com/plankanban/planka/blob/master/LICENSE.md
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +18,7 @@ import { countTreeNodes, filterTreeByTitle } from './wiki-utils';
 
 import styles from './WikiTree.module.scss';
 
-// 검색 중에는 접어 둔 노드도 모두 펼쳐 맞는 문서까지 길을 보여 준다
+// 검색 중에는 접어 둔 노드도 모두 펼쳐 맞는 문서까지 길을 보여 준다(그동안 노드 접기 버튼은 감춘다)
 const NO_COLLAPSED_IDS = new Set();
 
 const TreeNodes = React.memo(
@@ -34,7 +34,7 @@ const TreeNodes = React.memo(
           return (
             <li key={page.id}>
               <div className={styles.row}>
-                {hasChildren ? (
+                {hasChildren && onToggle ? (
                   <button
                     type="button"
                     aria-expanded={isExpanded}
@@ -87,11 +87,12 @@ TreeNodes.propTypes = {
   selectedId: PropTypes.string,
   isArchived: PropTypes.bool.isRequired,
   collapsedIds: PropTypes.instanceOf(Set).isRequired,
-  onToggle: PropTypes.func.isRequired,
+  onToggle: PropTypes.func,
 };
 
 TreeNodes.defaultProps = {
   selectedId: null,
+  onToggle: null,
 };
 
 // 사이드바 오른쪽 끝의 너비 핸들: 끌거나 ←/→ 로 조절, 두 번 누르면 기본 너비
@@ -171,6 +172,29 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
 
   const NewPagePopup = usePopup(WikiNewPageStep);
 
+  // 접기·펼치기 버튼은 서로 다른 자리에 그려져 누르는 순간 사라진다. 키보드 포커스를 반대쪽 버튼으로 넘긴다
+  const collapseButtonRef = useRef(null);
+  const expandButtonRef = useRef(null);
+  const isSidebarToggledRef = useRef(false);
+
+  useEffect(() => {
+    if (!isSidebarToggledRef.current) {
+      return;
+    }
+
+    isSidebarToggledRef.current = false;
+    const button = (isCollapsed ? expandButtonRef : collapseButtonRef).current;
+
+    if (button) {
+      button.focus();
+    }
+  }, [isCollapsed]);
+
+  const handleSidebarToggle = useCallback(() => {
+    isSidebarToggledRef.current = true;
+    toggleCollapsed();
+  }, [toggleCollapsed]);
+
   const isSearching = query.trim() !== '';
   const activeNodes = useMemo(() => filterTreeByTitle(tree.active, query), [tree.active, query]);
   const archivedNodes = useMemo(
@@ -196,19 +220,21 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
     return (
       <nav aria-label={t('common.wiki')} className={classNames(styles.wrapper, styles.collapsed)}>
         <Button
+          ref={expandButtonRef}
           basic
           icon="angle double right"
           size="small"
           aria-expanded={false}
           aria-label={t('common.wikiExpandSidebar')}
           className={styles.sidebarToggle}
-          onClick={toggleCollapsed}
+          onClick={handleSidebarToggle}
         />
       </nav>
     );
   }
 
   const nodeCollapsedIds = isSearching ? NO_COLLAPSED_IDS : collapsedIds;
+  const nodeToggle = isSearching ? null : handleToggle;
   const isArchivedShown = isArchivedOpened || isSearching;
 
   return (
@@ -217,13 +243,14 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
         <div className={styles.headingRow}>
           <div className={styles.heading}>{t('common.wikiPages')}</div>
           <Button
+            ref={collapseButtonRef}
             basic
             icon="angle double left"
             size="mini"
             aria-expanded
             aria-label={t('common.wikiCollapseSidebar')}
             className={styles.sidebarToggle}
-            onClick={toggleCollapsed}
+            onClick={handleSidebarToggle}
           />
         </div>
         <Input
@@ -244,11 +271,14 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
           selectedId={selectedId}
           isArchived={false}
           collapsedIds={nodeCollapsedIds}
-          onToggle={handleToggle}
+          onToggle={nodeToggle}
         />
-        {isSearching && activeNodes.length === 0 && archivedNodes.length === 0 && (
-          <p className={styles.noResults}>{t('common.wikiNoSearchResults')}</p>
-        )}
+        {/* 낭독기가 바뀐 내용을 읽도록 알림 영역은 늘 두고 안의 문구만 넣고 뺀다 */}
+        <div role="status">
+          {isSearching && activeNodes.length === 0 && archivedNodes.length === 0 && (
+            <p className={styles.noResults}>{t('common.wikiNoSearchResults')}</p>
+          )}
+        </div>
         <NewPagePopup projectId={projectId}>
           <Button basic size="small" className={styles.newButton}>
             <Icon name="plus" />
@@ -260,6 +290,7 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
             <button
               type="button"
               aria-expanded={isArchivedShown}
+              disabled={isSearching}
               className={styles.archivedToggle}
               onClick={() => setIsArchivedOpened(!isArchivedOpened)}
             >
@@ -273,7 +304,7 @@ const WikiTree = React.memo(({ tree, projectId, selectedId }) => {
                 projectId={projectId}
                 selectedId={selectedId}
                 collapsedIds={nodeCollapsedIds}
-                onToggle={handleToggle}
+                onToggle={nodeToggle}
               />
             )}
           </div>

@@ -7,18 +7,6 @@
     flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
-
-    // 주 버튼은 차콜 채움(DESIGN.md). Semantic 의 초록 positive 가 같은 무게라 위키 안에서 확실히 덮는다
-    :global(.ui.positive.button) {
-      background-color: var(--color-ink);
-      color: var(--color-paper);
-    }
-
-    :global(.ui.positive.button:hover),
-    :global(.ui.positive.button:focus) {
-      background-color: var(--color-ink-secondary);
-      color: var(--color-paper);
-    }
   }
 
   .breadcrumb {
@@ -171,7 +159,7 @@
   .childList {
     display: grid;
     gap: 8px;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
     list-style: none;
     margin: 0;
     padding: 0;
