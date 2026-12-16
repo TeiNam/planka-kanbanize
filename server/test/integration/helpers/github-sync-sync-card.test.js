@@ -75,6 +75,19 @@ describe('helpers/github-sync/sync-card', () => {
     return moved;
   };
 
+  // 화면에서 옮긴 것처럼 이동 기록도 남긴다(작업 리스트를 거쳤는지는 이 기록으로 본다)
+  const moveLogged = async (card, fromList, toList) => {
+    await CardMovementLog.qm.createOne({
+      cardId: card.id,
+      boardId: card.boardId,
+      fromListId: fromList.id,
+      toListId: toList.id,
+      userId: user.id,
+      movedAt: new Date().toISOString(),
+    });
+    return moveDirectly(card, toList);
+  };
+
   const unlink = (fixture) =>
     Board.qm.updateOne(fixture.board.id, {
       githubRepository: null,
@@ -272,7 +285,8 @@ describe('helpers/github-sync/sync-card', () => {
 
   it('다시 열림 → 마지막으로 있던 열린 리스트로 돌아온다', async () => {
     const fixture = await createFixture();
-    const card = await sync(fixture, await createCard(fixture, fixture.backlog));
+    const card = await sync(fixture, await createCard(fixture, fixture.task));
+    await moveDirectly(card, fixture.backlog);
     const closedIssue = github.remoteChange(1, { state: 'closed', state_reason: 'completed' });
     const closedCard = await sync(fixture, card, { remoteIssue: closedIssue });
     const reopenedIssue = github.remoteChange(1, { state: 'open', state_reason: 'reopened' });
@@ -608,6 +622,21 @@ describe('helpers/github-sync/sync-card', () => {
     await sync(fixture, card);
 
     expect(github.writes()).to.deep.equal([]);
+  });
+
+  it('쓰기 직전 저장소를 묻는 사이 백로그로 돌아온 카드는 이슈를 만들지 않는다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const { getRepository } = github;
+    github.getRepository = async (...args) => {
+      await moveDirectly(card, fixture.backlog);
+      return getRepository(...args);
+    };
+
+    await sync(fixture, card);
+
+    expect(github.writes()).to.be.empty;
+    expect((await Card.qm.getOneById(card.id)).githubIssue).to.equal(null);
   });
 
   it('대기열에 있는 사이 다시 연결되면(새 연결·다른 사용자) 옛 연결로 잡힌 작업은 쓰지 않는다', async () => {
@@ -1014,6 +1043,53 @@ describe('helpers/github-sync/sync-card', () => {
 
     expect(github.writes()).to.not.include('createIssue');
     expect(synced.githubIssue).to.include({ number: lostIssue.number, state: 'open' });
+  });
+
+  it('작업 리스트를 거친 적 없는 백로그·완료 카드는 GitHub 에 표식 이슈를 묻지도 않는다', async () => {
+    const fixture = await createFixture();
+    const backlogCard = await createCard(fixture, fixture.backlog);
+    const closedCard = await createCard(fixture, fixture.closed);
+
+    await sync(fixture, backlogCard);
+    await sync(fixture, closedCard);
+
+    expect(github.methods()).to.not.include('listIssuesSince');
+    expect(github.writes()).to.be.empty;
+  });
+
+  it('동기화가 멈춘 사이 작업 리스트를 거쳐 완료한 카드는 이슈를 만들고 닫는다', async () => {
+    const fixture = await createFixture();
+    const card = await moveLogged(
+      await createCard(fixture, fixture.task),
+      fixture.task,
+      fixture.closed,
+    );
+
+    const synced = await sync(fixture, card);
+
+    expect(synced.githubIssue).to.include({ number: 1, state: 'completed' });
+    expect(github.writes().filter((method) => method === 'createIssue')).to.have.lengthOf(1);
+  });
+
+  it('이슈 생성 응답을 잃고 백로그로 이동해도 대기 중인 재시도가 표식 이슈를 복구한다', async () => {
+    const fixture = await createFixture();
+    const card = await createCard(fixture, fixture.task);
+    const { createIssue } = github;
+    github.createIssue = async (...args) => {
+      await createIssue(...args);
+      await moveLogged(card, fixture.task, fixture.backlog);
+      throw Object.assign(new Error('생성 응답을 받지 못함'), { isNetworkError: true });
+    };
+
+    const [failure, synced] = await Promise.all([
+      sync(fixture, card).catch((error) => error),
+      sync(fixture, card),
+    ]);
+
+    expect(failure.message).to.include('생성 응답을 받지 못함');
+    expect(synced.listId).to.equal(fixture.backlog.id);
+    expect(synced.githubIssue).to.include({ number: 1, state: 'open' });
+    expect(github.writes().filter((method) => method === 'createIssue')).to.have.lengthOf(1);
   });
 
   it('복구한 이슈가 그사이 GitHub 에서 닫혔으면 다시 열지 않고 카드를 옮긴다', async () => {

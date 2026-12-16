@@ -6,6 +6,7 @@
 const { expect } = require('chai');
 
 const {
+  createFakeGithub,
   createGithubUser,
   createFixture: createGithubFixture,
   createCard,
@@ -149,6 +150,52 @@ describe('helpers/github-sync/schedule-card-sync', () => {
 
   afterEach(() => {
     sails.helpers.githubSync.syncCard = savedSyncCard;
+  });
+
+  it('백로그 생성 훅은 이슈를 열지 않고 태스크로 옮긴 훅이 같은 카드에 이슈를 연다', async () => {
+    const fixture = await createGithubFixture({ user });
+    const github = createFakeGithub();
+    const nextSync = () =>
+      new Promise((resolve, reject) => {
+        sails.helpers.githubSync.syncCard = {
+          with: (inputs) => savedSyncCard.with({ ...inputs, client: github }).then(resolve, reject),
+        };
+      });
+
+    const backlogSync = nextSync();
+    const card = await sails.helpers.cards.createOne.with({
+      project: fixture.project,
+      values: {
+        board: fixture.board,
+        list: fixture.backlog,
+        position: 65536,
+        name: '후보',
+        type: Card.Types.PROJECT,
+        creatorUser: user,
+      },
+    });
+    expect((await backlogSync).githubIssue).to.equal(null);
+    expect(github.writes()).to.be.empty;
+
+    const taskSync = nextSync();
+    await sails.helpers.cards.updateOne.with({
+      record: card,
+      values: { list: fixture.task, position: 65536 },
+      project: fixture.project,
+      board: fixture.board,
+      list: fixture.backlog,
+      actorUser: user,
+    });
+
+    expect(await taskSync).to.deep.include({
+      id: card.id,
+      listId: fixture.task.id,
+    });
+    expect((await Card.qm.getOneById(card.id)).githubIssue).to.include({
+      number: 1,
+      state: 'open',
+    });
+    expect(github.writes()).to.deep.equal(['createIssue']);
   });
 
   it('동기화를 멈춘 문제(저장소 바뀜 등)가 있는 보드의 카드는 즉시 동기화하지 않는다', async () => {

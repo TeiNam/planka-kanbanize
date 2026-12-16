@@ -73,6 +73,37 @@ describe('helpers/github-sync/sync-board', () => {
     });
   };
 
+  it('주기 동기화는 태스크에서만 이슈를 열고, 백로그에서 바로 완료·취소한 카드는 게시하지 않는다', async () => {
+    const fixture = await createFixture();
+    const backlogCards = await Promise.all(
+      [1, 2, 3].map(() => createCard(fixture, fixture.backlog)),
+    );
+    const [candidate, completed, discarded] = backlogCards;
+
+    await syncBoard(fixture);
+    expect(github.writes()).to.be.empty;
+
+    await Promise.all([
+      Card.qm.updateOne(candidate.id, { listId: fixture.task.id }),
+      Card.qm.updateOne(completed.id, { listId: fixture.closed.id }),
+      Card.qm.updateOne(discarded.id, { listId: fixture.discard.id }),
+    ]);
+    const directTask = await createCard(fixture, fixture.task);
+
+    await syncBoard({ board: await reloadBoard(fixture) });
+    await syncBoard({ board: await reloadBoard(fixture) });
+
+    const [task, closed, discard, direct] = await Promise.all(
+      [...backlogCards, directTask].map(({ id }) => Card.qm.getOneById(id)),
+    );
+    expect(task.githubIssue).to.include({ state: 'open' });
+    expect(direct.githubIssue).to.include({ state: 'open' });
+    expect(task.githubIssue.number).to.not.equal(direct.githubIssue.number);
+    expect(closed.githubIssue).to.equal(null);
+    expect(discard.githubIssue).to.equal(null);
+    expect(github.writes()).to.deep.equal(['createIssue', 'createIssue']);
+  });
+
   it('주기 도중 관리자가 토큰을 지우면 남은 카드는 GitHub 에 쓰지 않고 조회 시각도 넘기지 않는다', async () => {
     const syncedAt = Date.now() - 10 * MINUTE_MS;
     const fixture = await createFixture({ syncedAt });

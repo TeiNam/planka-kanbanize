@@ -63,13 +63,34 @@ const isLinkActive = (currentBoard, board) =>
   !isBlockingSyncError(currentBoard.githubSyncError);
 
 // GitHub 에 쓰기 직전마다 본다. 응답을 기다리는 사이 연결이 끊기거나 바뀌었거나, 주기 작업이 동기화를 멈췄거나,
+// 이슈는 작업이 시작된 카드만 연다: 지금 작업 리스트에 있거나, 작업 리스트를 거쳐 완료·취소한 카드(동기화가 멈춘 사이
+// 끝낸 작업도 기록을 남긴다). 백로그로 되돌아간 카드는 다음에 작업 리스트로 들어갈 때까지 보류한다.
+const isIssueCreatableList = (list) =>
+  [List.Types.TASK, List.Types.CLOSED, List.Types.DISCARD].includes(list.type);
+
+// 작업(task) 리스트를 거친 카드인지. 이동 기록의 출발·도착을 지금 이 보드의 리스트 종류로 본다
+const hasEnteredTaskList = async (card, { list, lists }) => {
+  if (list.type === List.Types.TASK) {
+    return true;
+  }
+
+  const taskListIds = new Set(
+    lists.filter(({ type }) => type === List.Types.TASK).map(({ id }) => id),
+  );
+  const movements = await CardMovementLog.qm.getByCardId(card.id);
+
+  return movements.some(
+    ({ fromListId, toListId }) => taskListIds.has(fromListId) || taskListIds.has(toListId),
+  );
+};
+
 // 카드가 다른 보드로 갔을 수 있다. 저장소(공개 전환·이름 재사용·보관 등)는 한 번 실행에 한 번 묻는다
 // (주기를 시작할 때 본 결과나 공개 동의만 믿으면 그 뒤 바뀐 저장소에 카드 내용을 쓴다).
 // 저장소를 묻는 사이에도 연결이 끊길 수 있어 DB 는 GitHub 응답 뒤에 읽는다.
 const createWriteCheck = ({ board, cardId, client }) => {
   let repositoryCheck = null;
 
-  return async () => {
+  return async ({ requireCreatableList = false } = {}) => {
     repositoryCheck =
       repositoryCheck ||
       client
@@ -88,7 +109,16 @@ const createWriteCheck = ({ board, cardId, client }) => {
       Card.qm.getOneById(cardId),
     ]);
 
-    return isLinkActive(currentBoard, board) && !!currentCard && currentCard.boardId === board.id;
+    if (!isLinkActive(currentBoard, board) || !currentCard || currentCard.boardId !== board.id) {
+      return false;
+    }
+
+    if (!requireCreatableList) {
+      return true;
+    }
+
+    const currentList = await List.qm.getOneById(currentCard.listId, { boardId: board.id });
+    return !!currentList && isIssueCreatableList(currentList);
   };
 };
 
@@ -268,13 +298,25 @@ const createIssueIfMissing = async (card, context) => {
     return card;
   }
 
+  // 작업 리스트를 거친 적 없는 후보(백로그에서 곧바로 완료·취소한 것 포함)는 GitHub 에 묻지도 않는다.
+  // 묻기만 해도 주기마다 이슈 목록을 처음부터 훑어 호출 한도를 깎는다.
+  // shortcut: 작업 리스트를 거쳤다가 이슈 없이 백로그로 돌아간 카드는 다시 작업에 들어갈 때까지 주기마다 표식을
+  // 조회한다(응답을 잃은 이슈 복구용). 그런 카드가 많아지면 생성 시도 표식을 카드에 남겨 조회 대상을 좁힐 것.
+  if (!(await hasEnteredTaskList(card, context))) {
+    return card;
+  }
+
   const createdIssue = await findCreatedIssue(card, context);
 
   if (createdIssue) {
     return ingestRemoteIssue(card, { ...context, remoteIssue: createdIssue });
   }
 
-  if (!(await context.canWrite())) {
+  // 응답을 못 받은 기존 이슈는 어느 리스트에서든 복구한다. 신규 생성 전에는 그사이 옮겼는지 다시 본다.
+  if (
+    !isIssueCreatableList(context.list) ||
+    !(await context.canWrite({ requireCreatableList: true }))
+  ) {
     return card;
   }
 
