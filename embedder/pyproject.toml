@@ -1,0 +1,35 @@
+[project]
+name = "planka-embedder"
+version = "0.1.0"
+description = "Planka 위키 의미 검색용 KURE-v2(ColBERT) 임베딩 사이드카"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.168.1",
+    "huggingface-hub>=1.33.0",
+    "pylate>=1.6.0",
+    "torch",
+    "transformers==5.3.0",
+    "uvicorn>=0.57.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'", "sys_platform == 'darwin'"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -136,9 +136,22 @@ services:
       # Only these IPs/hostnames will be reachable
       # - OUTGOING_ALLOWED_IPS=
       # - OUTGOING_ALLOWED_HOSTS=
+
+      # --------------------------------------------------------------------
+      # Wiki semantic search (planka-embedder sidecar + VectorChord)
+      # --------------------------------------------------------------------
+
+      # 아래 embedder 서비스 주소. 비우면 위키 의미 검색만 꺼진다(내부 호출이라 outgoing 프록시를 거치지 않는다)
+      - WIKI_SEARCH_EMBEDDER_URL=http://embedder:8000
     depends_on:
       postgres:
         condition: service_healthy
+
+  # 위키 의미 검색용 KURE-v2 임베딩 서버(linux/amd64 전용). 포트를 밖에 열지 않는다
+  embedder:
+    image: ghcr.io/teinam/planka-kanbanize-embedder:latest
+    platform: linux/amd64
+    restart: on-failure
 
   postgres:
     # 위키 의미 검색용 VectorChord(vchord, pgvector 포함)가 든 PostgreSQL 18. 이미지 CMD 가
