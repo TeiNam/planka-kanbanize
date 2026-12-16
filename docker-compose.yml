@@ -141,10 +141,13 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:19-alpine
+    # 위키 의미 검색용 VectorChord(vchord, pgvector 포함)가 든 PostgreSQL 18. 이미지 CMD 가
+    # shared_preload_libraries=vchord,vector 를 넣으므로 command 를 덮어쓰지 않는다.
+    # 다른 메이저(예: 19) 데이터 볼륨은 그대로 못 쓴다 — 새 볼륨으로 시작하거나 덤프 후 복원
+    image: tensorchord/vchord-postgres:pg18-v1.1.1
     restart: on-failure
     volumes:
-      # 18+ 이미지는 데이터를 /var/lib/postgresql/<메이저>/docker 에 둔다. 16 이하 데이터 볼륨은 그대로 못 쓴다(덤프 후 복원)
+      # 18+ 이미지는 데이터를 /var/lib/postgresql/<메이저>/docker 에 둔다(이 이미지는 /var/lib/postgresql/18/docker)
       - db-data:/var/lib/postgresql
     environment:
       - POSTGRES_DB=planka
