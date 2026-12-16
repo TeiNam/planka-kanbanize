@@ -33,11 +33,7 @@ const prepareSchema = async () => {
 };
 
 // 지금 임베더의 모델 이름(색인된 모델과 비교용)
-const getCurrentModel = async () => {
-  const { model } = await sails.helpers.wikiSearch.embed.with({ kind: 'query', texts: ['ping'] });
-
-  return model;
-};
+const getCurrentModel = () => sails.helpers.wikiSearch.getModel.with({ shouldRefresh: true });
 
 const isStale = (page, indexed, currentModel) =>
   !indexed || indexed.pageVersion !== page.version || indexed.model !== currentModel;
