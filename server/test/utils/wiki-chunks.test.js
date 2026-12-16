@@ -97,6 +97,42 @@ describe('utils/wiki-chunks', () => {
     expect(markdown('많은 절', body)).to.have.length(MAX_CHUNKS_PER_PAGE);
   });
 
+  // 본문 한도(900KB)에서도 저장 경로가 막히지 않도록, 백트래킹·복사로 이차 시간이 되는 입력들
+  const ADVERSARIAL_SIZE = 200000;
+  const TIME_LIMIT_MS = 300;
+
+  [
+    ['markdown', 'many short lines', 'a\n'.repeat(ADVERSARIAL_SIZE / 2)],
+    ['markdown', 'a heading with trailing spaces', `# a${' '.repeat(ADVERSARIAL_SIZE)}b`],
+    ['markdown', 'a heading with many hashes', `# a ${'#'.repeat(ADVERSARIAL_SIZE)}b`],
+    ['markdown', 'many blank-ish paragraphs', '\n \n'.repeat(ADVERSARIAL_SIZE / 3)],
+    ['html', 'unclosed angle brackets', '<'.repeat(ADVERSARIAL_SIZE)],
+    ['html', 'unclosed block tags', '<p'.repeat(ADVERSARIAL_SIZE / 2)],
+    ['html', 'unclosed script tags', '<script'.repeat(ADVERSARIAL_SIZE / 7)],
+    ['html', 'unclosed comments', '<!--'.repeat(ADVERSARIAL_SIZE / 4)],
+    ['html', 'unclosed headings', '<h1>a'.repeat(ADVERSARIAL_SIZE / 5)],
+  ].forEach(([type, label, body]) => {
+    it(`splits ${type} with ${label} in linear time`, () => {
+      const startedAt = Date.now();
+
+      splitIntoChunks({ type, title: '큰 문서', body });
+
+      expect(Date.now() - startedAt).to.be.below(TIME_LIMIT_MS);
+    });
+  });
+
+  it('strips a closing hash sequence from markdown headings', () => {
+    const chunks = markdown('문서', '# 제목 ##\n내용\n## C# #\n본문\n### #\n끝');
+
+    expect(chunks.map(({ heading }) => heading)).to.deep.equal(['제목', 'C#', null]);
+  });
+
+  it('keeps html text around unclosed tags and drops unclosed scripts to the end', () => {
+    const chunks = html('문서', '<p>a < b</p><h2>절<h2>본문<script>secret');
+
+    expect(chunks.map(({ content }) => content)).to.deep.equal(['a < b\n\n절\n\n본문']);
+  });
+
   it('strips script/style and tags from html and splits on h1-h3', () => {
     const chunks = html(
       '보고서',
