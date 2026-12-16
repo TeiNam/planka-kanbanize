@@ -12,19 +12,10 @@ const isVchordAvailable = async (knex) => {
   return rows.length > 0;
 };
 
-// 확장이 없으면 false(아무것도 하지 않음), 표가 있거나 만들었으면 true
-const ensureSchema = async (knex) => {
-  if (!(await isVchordAvailable(knex))) {
-    return false;
-  }
+const createSchema = async (trx) => {
+  await trx.raw('CREATE EXTENSION IF NOT EXISTS vchord CASCADE');
 
-  if (await knex.schema.hasTable(TABLE_NAME)) {
-    return true;
-  }
-
-  await knex.raw('CREATE EXTENSION IF NOT EXISTS vchord CASCADE');
-
-  await knex.raw(`
+  await trx.raw(`
     CREATE TABLE ${TABLE_NAME} (
       id bigint PRIMARY KEY DEFAULT next_id(),
       wiki_page_id bigint NOT NULL REFERENCES wiki_page (id) ON DELETE CASCADE,
@@ -42,11 +33,32 @@ const ensureSchema = async (knex) => {
     )
   `);
 
-  await knex.raw(`CREATE INDEX ${TABLE_NAME}_project_id_index ON ${TABLE_NAME} (project_id)`);
+  await trx.raw(`CREATE INDEX ${TABLE_NAME}_project_id_index ON ${TABLE_NAME} (project_id)`);
 
-  await knex.raw(
+  await trx.raw(
     `CREATE INDEX ${TABLE_NAME}_embeddings_index ON ${TABLE_NAME} USING vchordrq (embeddings vector_maxsim_ops)`,
   );
+};
+
+// 확장이 없거나 만들 수 없으면 false(검색만 꺼지고 앱은 뜬다), 표가 있거나 만들었으면 true
+const ensureSchema = async (knex) => {
+  if (!(await isVchordAvailable(knex))) {
+    return false;
+  }
+
+  if (await knex.schema.hasTable(TABLE_NAME)) {
+    return true;
+  }
+
+  try {
+    // 마이그레이션 트랜잭션 안에서는 savepoint 라 실패해도 바깥 트랜잭션이 살아 있다
+    await knex.transaction(createSchema);
+  } catch (error) {
+    // 권한 없음(42501), shared_preload_libraries 미설정 등 — 의미 검색만 끈다
+    console.warn(`wiki semantic search is disabled: ${error.message}`); // eslint-disable-line no-console
+
+    return false;
+  }
 
   return true;
 };
