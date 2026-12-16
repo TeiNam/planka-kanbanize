@@ -16,13 +16,32 @@ const getExistingModel = (existing) => {
   return models.length === 1 ? models[0] : null;
 };
 
-const embedDocuments = async (chunks) =>
+// Node fetch 는 응답 헤더를 300초까지만 기다린다. 느린 CPU 에서도 한 요청이 넘지 않게 나눠 보낸다
+const EMBED_BATCH_SIZE = 8;
+
+const embedBatch = (chunks) =>
   sails.helpers.wikiSearch.embed
     .with({
       kind: 'document',
       texts: chunks.map(({ embedText }) => embedText),
     })
     .intercept('embedderUnavailable', () => 'embedderUnavailable');
+
+// 임베더는 요청을 하나씩 처리하므로 차례로 보낸다. 모델은 마지막 응답의 것(같은 서버라 같다)
+const embedDocuments = async (chunks) => {
+  const results = [];
+
+  // eslint-disable-next-line no-restricted-syntax
+  for (const batch of _.chunk(chunks, EMBED_BATCH_SIZE)) {
+    // eslint-disable-next-line no-await-in-loop
+    results.push(await embedBatch(batch));
+  }
+
+  return {
+    model: results[results.length - 1].model,
+    embeddings: results.flatMap(({ embeddings }) => embeddings),
+  };
+};
 
 // 새로 임베딩할 조각만 벡터를 붙인다. 모델이 바뀌었으면 전부 다시 임베딩
 const buildIndexedChunks = async (chunks, existing) => {

@@ -150,6 +150,15 @@ describe('wiki semantic search', () => {
       ]);
     });
 
+    it('embeds a long page in small batches', async () => {
+      const body = Array.from({ length: 10 }, (_, i) => `# 절 ${i}\n내용 ${i}`).join('\n');
+      const page = await createPage({ title: '긴 문서', body });
+
+      await waitFor(async () => (await chunksOf(page.id)).length === 10);
+
+      expect(embedder.requests.map(({ texts }) => texts.length)).to.deep.equal([8, 2]);
+    });
+
     it('does not write chunks when the page moved on while embedding', async () => {
       const page = await createPage({ title: '경쟁', body: '첫 내용' });
       await waitFor(async () => (await chunksOf(page.id)).length === 1);
